@@ -42,7 +42,7 @@ dev = [
     "hypothesis>=6,<7",
     "pip-audit>=2.7,<3",
     "ruff==0.17.6",
-    "ty==0.0.111",
+    "ty==0.0.112",
     "boto3>=1.35,<2",
     "botocore[crt]>=1.35,<2",
     "psycopg[binary]>=3.2,<4",
