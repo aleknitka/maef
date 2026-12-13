@@ -2,7 +2,8 @@ import json
 
 from ..credentials import Credentials
 from ..egress import EgressPolicy
-from ..models import ModelEndpointProfile, OpenAICompatibleEndpoint, ServedModel
+from ..model_settings import resolve, sent_extras
+from ..models import ModelEndpointProfile, ModelSettings, OpenAICompatibleEndpoint, ServedModel
 from .base import (
     Message,
     ModelResponse,
@@ -70,6 +71,8 @@ class OpenAICompatibleAdapter:
         tools: list[ToolSpec],
         max_output_tokens: int,
         timeout_seconds: float,
+        settings: ModelSettings | None = None,
+        dropped: frozenset[str] = frozenset(),
     ) -> ModelResponse:
         ep = self._endpoint
         key = self._credentials.resolve(self.profile.credential_ref)
@@ -78,8 +81,12 @@ class OpenAICompatibleAdapter:
             ep.token_param: max_output_tokens,
             "messages": [{"role": "system", "content": system}, *map(_wire_message, messages)],
         }
-        if ep.reasoning_effort:
-            body["reasoning_effort"] = ep.reasoning_effort
+        # Only settings that are set are sent; the output cap above already carries max_output_tokens.
+        resolved = resolve(self.profile, settings, dropped)
+        for name in ("reasoning_effort", "temperature", "top_p", "seed"):
+            if resolved[name].status == "sent":
+                body[name] = resolved[name].value
+        body.update(sent_extras(resolved))
         if self.profile.provider_pin:
             pin = self.profile.provider_pin
             body["provider"] = {"order": list(pin.order), "allow_fallbacks": pin.allow_fallbacks}

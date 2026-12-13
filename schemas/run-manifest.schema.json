@@ -278,6 +278,7 @@
       "title": "HarnessConditions",
       "type": "object"
     },
+    "JsonValue": {},
     "ManifestContext": {
       "additionalProperties": false,
       "description": "Stored with the manifest but not digested: it differs between otherwise identical runs.",
@@ -466,28 +467,16 @@
         "status": {
           "enum": [
             "sent",
-            "unset"
+            "unset",
+            "ignored",
+            "rejected"
           ],
           "title": "Status",
           "type": "string"
         },
         "value": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "integer"
-            },
-            {
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Value"
+          "$ref": "#/$defs/JsonValue",
+          "default": null
         },
         "wire_name": {
           "anyOf": [

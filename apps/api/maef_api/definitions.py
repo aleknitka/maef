@@ -13,6 +13,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .gitrepo import GitError, GitRepo, safe_relpath
+from .model_settings import settings_problems
 from .models import (
     AgentDefinition,
     McpServerManifest,
@@ -345,6 +346,9 @@ class Definitions:
             profile = ModelEndpointProfile.model_validate(yaml.safe_load(profile_bytes))
         except (OSError, yaml.YAMLError, ValidationError):
             raise ResolveError(f"Model profile unreadable or invalid: {profile_id}") from None
+
+        if problems := settings_problems(profile, agent.runtime.model):
+            raise ResolveError("; ".join(problems))
 
         sandbox, sandbox_digest = self._pin_sandbox(
             agent.runtime.sandbox_profile, required=any(t in SANDBOXED_TOOLS for t in agent.tools), src=src

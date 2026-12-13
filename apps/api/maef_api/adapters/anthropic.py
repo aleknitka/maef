@@ -1,6 +1,7 @@
 from ..credentials import CredentialError, Credentials
 from ..egress import EgressPolicy
-from ..models import AnthropicEndpoint, ModelEndpointProfile, ServedModel
+from ..model_settings import resolve, sent_extras
+from ..models import AnthropicEndpoint, ModelEndpointProfile, ModelSettings, ServedModel
 from .base import (
     Message,
     ModelResponse,
@@ -69,6 +70,8 @@ class AnthropicAdapter:
         tools: list[ToolSpec],
         max_output_tokens: int,
         timeout_seconds: float,
+        settings: ModelSettings | None = None,
+        dropped: frozenset[str] = frozenset(),
     ) -> ModelResponse:
         ep = self._endpoint
         key = self._credentials.resolve(self.profile.credential_ref)
@@ -80,6 +83,11 @@ class AnthropicAdapter:
             "system": system,
             "messages": _wire_messages(messages),
         }
+        resolved = resolve(self.profile, settings, dropped)
+        for name, r in resolved.items():
+            if r.status == "sent" and name in ("temperature", "top_p"):
+                body[name] = r.value
+        body.update(sent_extras(resolved))
         if tools:
             body["tools"] = [
                 {"name": t.name, "description": t.description, "input_schema": t.input_schema} for t in tools

@@ -6,7 +6,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
-from ..models import ServedModel
+from ..models import ModelSettings, ServedModel
 
 
 @dataclass(frozen=True)
@@ -106,8 +106,11 @@ class ModelAdapter(Protocol):
         tools: list[ToolSpec],
         max_output_tokens: int,
         timeout_seconds: float,
+        settings: ModelSettings | None = None,
+        dropped: frozenset[str] = frozenset(),
     ) -> ModelResponse:
-        """One model call. Raises on transport or service errors."""
+        """One model call. Raises on transport or service errors. `settings` is the agent's `runtime.model`
+        (sent only where set); `dropped` names settings the provider rejected earlier in the run."""
         ...
 
 
@@ -120,3 +123,16 @@ def model_error_reason(exc: BaseException) -> str:
         status = (response.get("ResponseMetadata") or {}).get("HTTPStatusCode")
     name = f"model_error:{type(exc).__name__}"
     return f"{name}:http_{status}" if isinstance(status, int) and 100 <= status <= 599 else name
+
+
+def model_error_text(exc: BaseException) -> tuple[int | None, str]:
+    """(HTTP status, the provider's error text) of a failed model call, for matching request settings only.
+    The text is never recorded."""
+    response = getattr(exc, "response", None)
+    if isinstance(response, dict):  # botocore ClientError
+        status = (response.get("ResponseMetadata") or {}).get("HTTPStatusCode")
+        message = (response.get("Error") or {}).get("Message")
+        return (status if isinstance(status, int) else None), (message if isinstance(message, str) else "")
+    status = getattr(exc, "status", None)
+    body = getattr(exc, "body", "")
+    return (status if isinstance(status, int) else None), (body if isinstance(body, str) else "")

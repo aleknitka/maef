@@ -9,13 +9,14 @@ the factors under test.
 Merge rules:
 - an unset variant field keeps the base value;
 - scalars (`instructions`) replace;
-- maps (`runtime`, `permissions`, `budget`) merge field by field;
+- maps (`runtime`, `permissions`, `budget`) merge field by field; `runtime.model` merges field by field too
+  (a field the variant sets replaces the base's, `extra` and `optional` as a whole; null unsets it);
 - lists (`skills`, `tools`, `mcp_servers`) are replaced by a plain list, or edited with
   `{add: [...], remove: [...]}`: `remove` drops names (each must be present), then `add` appends names
   not already there, keeping order.
 """
 
-from .models import _VARIANT_NAME, AgentDefinition, ListChange, ListEdit, Variant
+from .models import _VARIANT_NAME, AgentDefinition, ListChange, ListEdit, ModelSettings, Variant
 
 
 class VariantError(ValueError):
@@ -88,7 +89,16 @@ def apply_variant(agent: AgentDefinition, variant: str | None) -> AgentDefinitio
     problems = _widening(agent, v, tools, mcp, network_open)
     if problems:
         raise VariantError("variant_widens", f"variant {variant!r} widens the base agent: " + "; ".join(problems))
-    runtime = agent.runtime.model_copy(update=(v.runtime.model_dump(exclude_none=True) if v.runtime else {}))
+    own = v.runtime.model_dump(exclude_none=True, exclude={"model"}) if v.runtime else {}
+    runtime = agent.runtime.model_copy(update=own)
+    if v.runtime is not None and v.runtime.model is not None:
+        # Field by field: a field the variant sets (null included) wins, one it leaves out keeps the base value.
+        merged = {**(agent.runtime.model.model_dump() if agent.runtime.model else {})}
+        merged.update(v.runtime.model.model_dump(exclude_unset=True))
+        try:
+            runtime = runtime.model_copy(update={"model": ModelSettings.model_validate(merged)})
+        except ValueError as exc:
+            raise VariantError("invalid_variant", f"variant {variant!r}: runtime.model: {exc}") from None
     budget = agent.budget.model_copy(update=(v.budget.model_dump(exclude_none=True) if v.budget else {}))
     return agent.model_copy(
         update={

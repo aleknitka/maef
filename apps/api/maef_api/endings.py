@@ -36,6 +36,10 @@ INFRASTRUCTURE_REASONS: frozenset[str] = frozenset(
         "worker_lost",  # lease expired or the worker gave up on the control plane
         "provider_error",  # model endpoint failed after the adapter's own retries
         "provider_mismatch",  # a provider-pinned call was served by a provider outside the pin's order
+        # The provider rejected a non-optional runtime.model setting. A configuration fault, not the agent's skill,
+        # so it is kept out of the score. There is no configuration class: infrastructure is the closest, and the
+        # experiment scheduler therefore retries it (it fails again, then the slot is abandoned and reported).
+        "setting_rejected",
         "sandbox_error",
         "artifact_error",  # artifact store failed (for example ENOSPC)
         "internal_error",

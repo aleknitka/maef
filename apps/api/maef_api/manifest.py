@@ -27,17 +27,12 @@ from importlib import metadata
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from .adapters.base import ToolSpec
 from .definitions import PinnedDefinition
-from .models import (
-    AnthropicEndpoint,
-    BedrockEndpoint,
-    Budget,
-    OpenAICompatibleEndpoint,
-    is_pinned_image,
-)
+from .model_settings import resolve
+from .models import MODEL_SETTING_NAMES, Budget, is_pinned_image
 from .tools import DEFAULT_EXEC_TIMEOUT, MAX_RESULT_BYTES
 
 MANIFEST_VERSION = "1"
@@ -47,7 +42,7 @@ DISTRIBUTION = "maef-control-plane"
 
 # Request settings MAEF knows about. Every one is listed in every manifest, sent or not, so an absent
 # setting is visibly `unset` rather than silently missing.
-SETTING_NAMES = ("max_output_tokens", "reasoning_effort", "temperature", "top_p", "seed")
+SETTING_NAMES = MODEL_SETTING_NAMES
 
 
 class _Strict(BaseModel):
@@ -55,8 +50,10 @@ class _Strict(BaseModel):
 
 
 class RequestSetting(_Strict):
-    status: Literal["sent", "unset"]
-    value: str | int | float | None = None
+    # `ignored`: set by the agent but unsupported by the adapter (optional). `rejected` appears in the run.settings
+    # event only (see request_settings); the manifest is written before the run.
+    status: Literal["sent", "unset", "ignored", "rejected"]
+    value: JsonValue = None
     # The parameter name on the wire, e.g. `max_completion_tokens` or `inferenceConfig.maxTokens`.
     wire_name: str | None = None
 
@@ -219,23 +216,13 @@ def verify(manifest: dict) -> bool:
 
 
 def request_settings(pinned: PinnedDefinition) -> dict[str, RequestSetting]:
-    """What the adapter for this profile puts in every request, mirroring adapters/*.py.
-    Keep in step with the adapters: a setting an adapter sends must be `sent` here."""
-    profile, endpoint = pinned.profile, pinned.profile.endpoint
-    settings = {name: RequestSetting(status="unset") for name in SETTING_NAMES}
-    wire = None
-    if isinstance(endpoint, OpenAICompatibleEndpoint):
-        wire = endpoint.token_param
-        if endpoint.reasoning_effort:
-            settings["reasoning_effort"] = RequestSetting(
-                status="sent", value=endpoint.reasoning_effort, wire_name="reasoning_effort"
-            )
-    elif isinstance(endpoint, AnthropicEndpoint):
-        wire = "max_tokens"
-    elif isinstance(endpoint, BedrockEndpoint):
-        wire = "inferenceConfig.maxTokens"
-    settings["max_output_tokens"] = RequestSetting(status="sent", value=profile.max_output_tokens, wire_name=wire)
-    return settings
+    """What the adapter for this profile puts in every request, mirroring adapters/*.py (both go through
+    model_settings.resolve, so they cannot drift). Every setting is listed: `sent` with its value and wire
+    name, `unset`, or `ignored` (the agent set it, the adapter cannot send it and it is optional).
+    `rejected` is never here: the manifest is written before the first call and a provider rejection happens
+    during the run, so the final per-setting status is the `run.settings` event instead."""
+    resolved = resolve(pinned.profile, pinned.agent.runtime.model)
+    return {n: RequestSetting(status=r.status, value=r.value, wire_name=r.wire_name) for n, r in resolved.items()}
 
 
 def _image_digest(image: str) -> str | None:

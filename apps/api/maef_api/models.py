@@ -4,7 +4,7 @@ from ipaddress import ip_address
 from typing import Annotated, Literal
 from urllib.parse import urlparse
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, computed_field, field_validator, model_validator
 
 from .artifacts import ArtifactRef
 from .endings import Ending, ending_of
@@ -263,9 +263,68 @@ class Budget(BaseModel):
     max_turns: int = Field(default=20, ge=1, le=100000)
 
 
+# The request settings an agent can set (the typed fields of ModelSettings); the manifest lists every one.
+MODEL_SETTING_NAMES = ("max_output_tokens", "reasoning_effort", "temperature", "top_p", "seed")
+# Request keys an adapter controls: `runtime.model.extra` may never set them, on any adapter.
+RESERVED_REQUEST_KEYS = frozenset(
+    {
+        *MODEL_SETTING_NAMES,
+        "model",
+        "messages",
+        "system",
+        "tools",
+        "tool_choice",
+        "stream",
+        "stream_options",
+        "provider",
+        "max_tokens",
+        "max_completion_tokens",
+        "modelId",
+        "inferenceConfig",
+        "toolConfig",
+        "additionalModelRequestFields",
+    }
+)
+
+
+class ModelSettings(BaseModel):
+    """Per-agent request settings (`runtime.model`). Only the fields that are set are sent. An agent can narrow
+    or override the profile (a lower output cap, its own reasoning_effort) but never widen it. A setting the
+    profile's adapter cannot send is refused at load unless it is listed in `optional`, which also lets the
+    run drop a setting the provider rejects."""
+
+    model_config = ConfigDict(extra="forbid")
+    reasoning_effort: str | None = Field(default=None, min_length=1)
+    temperature: float | None = Field(default=None, ge=0)
+    top_p: float | None = Field(default=None, gt=0, le=1)
+    seed: int | None = None
+    max_output_tokens: int | None = Field(default=None, gt=0)
+    # Extra request parameters, merged into the request body (Bedrock: additionalModelRequestFields).
+    extra: dict[str, JsonValue] = Field(default_factory=dict)
+    # Settings (typed names or `extra` keys) that may be ignored when unsupported or dropped when rejected.
+    optional: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _check(self):
+        for key in self.extra:
+            if key in RESERVED_REQUEST_KEYS:
+                raise ValueError(f"runtime.model.extra key {key!r} collides with a request key MAEF controls")
+        known = {*MODEL_SETTING_NAMES, *self.extra}
+        for name in self.optional:
+            if name not in known:
+                raise ValueError(f"runtime.model.optional names {name!r}, which is not a setting or an extra key")
+            if name == "max_output_tokens":
+                raise ValueError("runtime.model.optional cannot name max_output_tokens: it is always sent")
+        if len(set(self.optional)) != len(self.optional):
+            raise ValueError("runtime.model.optional lists a name twice")
+        return self
+
+
 class Runtime(BaseModel):
     model_profile: str = "local-default"
     sandbox_profile: str = "restricted-local"
+    # Unset sends nothing beyond the profile; the manifest digest of such a run is unchanged.
+    model: ModelSettings | None = None
 
 
 class AgentPermissions(BaseModel):
@@ -303,6 +362,8 @@ class RuntimeOverlay(BaseModel):
     model_config = ConfigDict(extra="forbid")
     model_profile: str | None = None
     sandbox_profile: str | None = None
+    # Merged field by field over the base `runtime.model`; a field set to null unsets it.
+    model: ModelSettings | None = None
 
 
 class PermissionsOverlay(BaseModel):
