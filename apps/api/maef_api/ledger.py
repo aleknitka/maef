@@ -34,7 +34,7 @@ from .artifacts import (
     ArtifactRejected,
 )
 from .definitions import PinnedDefinition
-from .endings import ending_of
+from .endings import ending_of, is_loss
 from .leases import DecisionTask, FencingError, Lease, SequenceGap, TaskPayload
 from .models import (
     EXPERIMENT_STATUSES,
@@ -213,7 +213,7 @@ def _experiment_record(d, row, slot_rows) -> ExperimentRecord:
             continue  # an abandoned slot's run is not an outcome: it counts as abandoned only
         if status not in TERMINAL:
             counts["in_flight"] += 1
-        elif ending_of(s["terminal_reason"]) == "infrastructure":
+        elif is_loss(ending_of(s["terminal_reason"])):
             counts["infrastructure_loss"] += 1
         else:
             counts[status] += 1
@@ -592,7 +592,7 @@ class Ledger:
 
     def add_attempt(self, key: SlotKey) -> int:
         """Add the next attempt of a slot. Allowed only when the latest attempt's run ended as an
-        infrastructure loss (the result says nothing about the agent). Returns the new attempt number."""
+        infrastructure or configuration loss (the result says nothing about the agent). Returns the new attempt number."""
         with self._transaction() as conn:
             exp = conn.execute(
                 "SELECT status FROM experiments WHERE id=?" + self.d.row_lock, (key.experiment_id,)
@@ -604,9 +604,9 @@ class Ledger:
             latest = _latest_slot(self.d, conn, key, join_run=True)
             if latest is None:
                 raise AdmissionError("slot_unknown", f"Unknown slot: {_describe(key)}")
-            if latest["run_id"] is None or ending_of(latest["terminal_reason"]) != "infrastructure":
+            if latest["run_id"] is None or not is_loss(ending_of(latest["terminal_reason"])):
                 raise AdmissionError(
-                    "attempt_not_allowed", f"Slot {_describe(key)} did not end as an infrastructure loss."
+                    "attempt_not_allowed", f"Slot {_describe(key)} did not end as an infrastructure or configuration loss."
                 )
             attempt = latest["attempt"] + 1
             conn.execute(
@@ -935,7 +935,7 @@ class Ledger:
                 f"ORDER BY r.finished_at DESC, r.id DESC LIMIT ?",
                 (definition_digest, profile_digest, limit * 2),
             ).fetchall()
-        kept = [r for r in rows if r["n"] and ending_of(r["reason"]) != "infrastructure"]
+        kept = [r for r in rows if r["n"] and not is_loss(ending_of(r["reason"]))]
         return [{"input_tokens": int(r["i"]), "output_tokens": int(r["o"])} for r in kept[:limit]]
 
     def admit_decision(

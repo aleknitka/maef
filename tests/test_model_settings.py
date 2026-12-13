@@ -353,7 +353,7 @@ def test_model_settings_rejected_non_optional_ends_the_run_unscored(store):
     adapter = Recording(rejection("Temperature"))  # matched case-insensitively
     run = run_with(store, settings(temperature=0.3, seed=2), adapter)
     assert (run.status, run.terminal_reason) == ("failed", "setting_rejected")
-    assert run.ending == "infrastructure" and ending_of("setting_rejected") == "infrastructure"
+    assert run.ending == "configuration" and ending_of("setting_rejected") == "configuration"
     (err,) = events(run, "model.error")
     assert err == {"turn": 1, "code": "setting_rejected", "setting": "temperature", "wire_name": "temperature"}
     (final,) = events(run, "run.settings")
@@ -376,19 +376,20 @@ def test_model_settings_rejected_optional_is_resent_once_and_dropped_for_the_run
 
 
 def test_model_settings_rejection_matching_is_conservative(store):
-    # a 4xx that names no sent setting, a name that only contains one, a 5xx and a 401: all stay provider errors
-    for error in (
-        rejection("top_k"),
-        rejection("seeded"),
-        rejection("seed", status=500),
-        rejection("seed", status=401),
-        ModelHTTPError(400, "http_error", ""),
+    # a name that only contains a setting and a 5xx stay provider errors (retried); a 401, or a 400 on turn 1 that
+    # sent no tokens and names no sent setting, is a provider_auth_failed configuration ending
+    for error, reason in (
+        (rejection("top_k"), "provider_auth_failed"),
+        (rejection("seeded"), "provider_auth_failed"),
+        (rejection("seed", status=500), "provider_error"),
+        (rejection("seed", status=401), "provider_auth_failed"),
+        (ModelHTTPError(400, "http_error", ""), "provider_auth_failed"),
     ):
         run = run_with(store, settings(seed=2, optional=["seed"]), Recording(error))
-        assert run.terminal_reason == "provider_error", error.body
+        assert run.terminal_reason == reason, error.body
     # the profile's own cap is not an agent setting: naming it is not a setting rejection
     run = run_with(store, settings(seed=2), Recording(rejection("max_tokens")))
-    assert run.terminal_reason == "provider_error"
+    assert run.terminal_reason == "provider_auth_failed" and run.ending == "configuration"
 
 
 def test_model_settings_http_rejection_end_to_end_via_the_fake_server(store):

@@ -8,7 +8,7 @@ tokens (a token is at least one byte), so an unmetered response cannot be free.
 import json
 from collections.abc import Callable
 
-from .adapters.base import model_error_reason
+from .adapters.base import auth_failed, model_error_reason
 from .adapters.decision import DecisionAdapter
 from .adapters.http import ModelHTTPError
 from .artifacts import ArtifactRejected, ArtifactStoreError
@@ -89,7 +89,7 @@ def execute_decision(
         if str(exc).startswith("invalid_decision"):
             reason = "invalid_decision"
         else:
-            reason = "provider_error"
+            reason = "provider_auth_failed" if auth_failed(exc, turn=1, tokens_used=0) else "provider_error"
             sink.append("model.error", {"turn": 1, "code": model_error_reason(exc)})
     except ArtifactStoreError:
         status, reason = "failed", "artifact_error"

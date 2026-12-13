@@ -125,6 +125,13 @@ def model_error_reason(exc: BaseException) -> str:
     return f"{name}:http_{status}" if isinstance(status, int) and 100 <= status <= 599 else name
 
 
+def auth_failed(exc: BaseException, *, turn: int, tokens_used: int) -> bool:
+    """Did the provider refuse the credentials? HTTP 401 or 403 on any turn, or 400 on turn 1 with no tokens used
+    yet (a malformed key is answered 400 by some providers). Only the status is read, never the message."""
+    status, _ = model_error_text(exc)
+    return status in (401, 403) or (status == 400 and turn == 1 and tokens_used == 0)
+
+
 def model_error_text(exc: BaseException) -> tuple[int | None, str]:
     """(HTTP status, the provider's error text) of a failed model call, for matching request settings only.
     The text is never recorded."""

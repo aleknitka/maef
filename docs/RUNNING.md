@@ -65,6 +65,11 @@ Free models (ids ending in `:free`) are rate-limited and their providers may log
 and non-sensitive work. Agents with tools need a model whose OpenRouter page lists tool support. Prompts and tool
 results leave your machine.
 
+A key pasted with its terminal paste markers (`ESC[200~` and `ESC[201~`) is not a valid key. The experiment script
+`scripts/run-first-experiment.sh` refuses a key file that contains control characters, and every call with such a key
+gets HTTP 400. Write the bare key into the file, without quotes or markers. Without the script, the run fails with
+`provider_auth_failed` (see the next section).
+
 **OpenAI** (or any other OpenAI-compatible service):
 
 ```yaml
@@ -278,8 +283,9 @@ Run it with `maef run tdd-engineer@cold "Build the slugify module" --wait`.
   [packages/contracts/CONTRACTS.md](../packages/contracts/CONTRACTS.md) ("runtime.model").
 - `optional` lets a run ignore a setting the adapter cannot send, or drop one the provider rejects. A dropped setting
   is not sent again in that run, and its turn is resent without it.
-- A provider rejection of a setting that is not optional ends the run as `setting_rejected`. It is an infrastructure
-  loss, so it is not scored. The experiment scheduler retries it for now.
+- A provider rejection of a setting that is not optional ends the run as `setting_rejected`. It is a configuration
+  ending, so it is not scored, and the experiment scheduler does not retry it (see
+  [When an experiment stops on a configuration failure](#when-an-experiment-stops-on-a-configuration-failure)).
 - The run's `run.settings` event gives each setting's final status (`sent`, `ignored` or `rejected`).
 
 ### Skills inline or on demand (`runtime.skills_mode`, experimental)
@@ -586,6 +592,26 @@ Exit codes for `maef experiment run`:
 
 At the cost prompt, a closed stdin counts as a decline. The CLI prints `no answer (stdin closed); pass --yes to run
 non-interactively`, creates nothing and exits 1. Scripts should pass `--yes`.
+
+### When an experiment stops on a configuration failure
+
+A configuration failure repeats on every attempt: a provider refuses the key or a setting, a sandbox profile cannot
+start, or the agent definition no longer matches its digest. The scheduler does not retry these runs. When two slots
+end with the same reason, the experiment stops with that reason. The stop line is followed by a hint:
+
+```text
+stopped: provider_auth_failed: the provider refused the call (401, 403 or an early 400): check the API key and settings
+resume with: maef experiment run --resume tdd-factors
+```
+
+The command exits 1. To continue:
+
+1. Read the hint and fix its cause. For a key, export the corrected value in the worker's terminal, because the worker
+   reads model keys from its own environment. Restart the worker if it was already running.
+2. Resume the experiment with the same command: `maef experiment run --resume <id>`.
+
+On resume, the slots abandoned for a configuration failure get a fresh attempt. Slots that used up their infrastructure
+attempts stay abandoned. If the cause is still there, the experiment stops again after two more endings.
 
 Grading: after each finished run, the CLI grades it on this machine, the way `maef bench run` does. Grading needs
 `podman` or `docker` locally. Without one, the run is still recorded, but it gets no `hidden_pass_rate` score, and the

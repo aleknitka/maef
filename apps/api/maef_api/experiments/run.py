@@ -6,7 +6,12 @@ so a crash, a stop or a new process resumes by running a new `Scheduler` on the 
 How a slot ends decides what happens next:
 - an agent ending (succeeded, failed, cancelled) is the result; the slot is done;
 - an infrastructure ending says nothing about the agent: the slot gets a new attempt (up to `max_attempts`,
-  put back at the front of the queue) and is abandoned once the attempts are used up.
+  put back at the front of the queue) and is abandoned once the attempts are used up;
+- a configuration ending (see endings.py) repeats identically on every retry: the slot is abandoned at once,
+  never retried. When `CONFIG_STOP_AFTER` slots have ended with the same reason the scheduler stops with that
+  reason as `stop_reason` and submits nothing more (runs in flight finish on their own, as in any stop). A resume
+  counts afresh, so after fixing the cause it starts again: slots abandoned for a configuration ending are planned
+  again with a fresh attempt (slots abandoned after exhausting infrastructure attempts stay abandoned).
 
 Cost guard (phase 3.4): with a dollar `ceiling_usd` the scheduler refuses to start when an arm's price is
 unknown (`price_unknown`), and before each submit adds up what is spent, what unsettled runs may still cost
@@ -34,6 +39,7 @@ import yaml
 
 from ..bench.families import FAMILIES
 from ..definitions import ResolveError
+from ..endings import is_loss
 from ..ledger import Ledger, Spend
 from ..models import (
     BudgetOverride,
@@ -51,6 +57,9 @@ from .spec import ExperimentSpec
 
 # No arm runs more than this many times in a row in `order_slots` (when every block has every arm).
 MAX_RUN_OF_SAME_ARM = 2
+
+# Slots that must end with the same configuration reason before the experiment stops.
+CONFIG_STOP_AFTER = 2
 
 LIVE_STATUSES = ("admitted", "leased", "running")
 TERMINAL_STATUSES = ("succeeded", "failed", "cancelled")
@@ -306,6 +315,7 @@ class Scheduler:
         self._sleep, self._on_finished, self._on_progress = sleep, on_finished, on_progress
         self._stop = threading.Event()
         self._stop_reason = "stopped_by_user"
+        self._config_endings: dict[str, int] = {}
         self._lock = threading.Lock()
 
     def stop(self, reason: str = "stopped_by_user") -> None:
@@ -323,6 +333,7 @@ class Scheduler:
         with self._lock:
             self._stop.clear()
             self._stop_reason = "stopped_by_user"
+        self._config_endings = {}
         record = self.backend.experiment(self.experiment_id)
         if record.status == "finished":
             raise SchedulerError("experiment_finished", f"Experiment {self.experiment_id} is finished.")
@@ -363,7 +374,12 @@ class Scheduler:
         self._inflight: dict[_Key, str] = {}
         for s in order:
             k = _tuple(s)
-            if s.state == "abandoned":
+            if s.state == "abandoned" and s.ending == "configuration" and s.run_id is not None:
+                # Abandoned for a configuration ending: the owner has presumably fixed the cause, so plan it
+                # again with a fresh attempt. (Abandoned for exhausted infrastructure attempts stays abandoned.)
+                self._attempts_seen[k] = self.backend.add_attempt(self._key(k))
+                self._queue.append(k)
+            elif s.state == "abandoned":
                 self._done += 1
             elif s.state == "planned" and s.run_id is None:
                 self._queue.append(k)
@@ -475,6 +491,16 @@ class Scheduler:
                 "slot_missing", f"Run {run.id} has no slot {k} in experiment {self.experiment_id}; the store changed."
             )
         self._attempts_seen[k] = slot.attempt
+        if run.ending == "configuration":
+            # The same inputs fail the same way: abandon the slot, and stop once two slots agree on the cause.
+            self.backend.abandon(self._key(k))
+            self._done += 1
+            self._progress("abandoned", k, run.id)
+            cause = run.terminal_reason or "configuration"
+            self._config_endings[cause] = self._config_endings.get(cause, 0) + 1
+            if self._config_endings[cause] >= CONFIG_STOP_AFTER:
+                self.stop(cause)
+            return
         if run.ending == "infrastructure":
             if slot.attempt < self.max_attempts:
                 self._attempts_seen[k] = self.backend.add_attempt(self._key(k))
@@ -509,7 +535,7 @@ class Scheduler:
                 result.abandoned.append(self._key(k))
             elif s.state == "planned":
                 outcomes["planned"] += 1
-            elif s.run_status in TERMINAL_STATUSES and s.ending != "infrastructure":
+            elif s.run_status in TERMINAL_STATUSES and not is_loss(s.ending):
                 outcomes[s.run_status] += 1
             elif s.run_status in TERMINAL_STATUSES:
                 outcomes["awaiting_retry"] += 1  # an infrastructure loss with no new attempt yet
@@ -519,6 +545,7 @@ class Scheduler:
 
 
 __all__ = [
+    "CONFIG_STOP_AFTER",
     "MAX_RUN_OF_SAME_ARM",
     "ExperimentBackend",
     "LocalBackend",

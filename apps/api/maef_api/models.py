@@ -567,7 +567,8 @@ class RunRecord(BaseModel):
     @computed_field  # type: ignore[prop-decorator]
     @property
     def ending(self) -> Ending | None:
-        """`agent` (the agent's own outcome) or `infrastructure` (a loss); None until the run ends."""
+        """`agent` (the agent's own outcome), `infrastructure` (a loss) or `configuration` (a deterministic rejection,
+        never retried); None until the run ends."""
         return ending_of(self.terminal_reason)
 
 

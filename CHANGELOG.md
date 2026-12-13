@@ -134,6 +134,12 @@ Phase 1 of the roadmap: runs you can trust.
 
 ### Changed
 
+- Configuration endings (maef#491): a third class, `configuration`, covers deterministic rejections such as
+  `sandbox_unavailable`, `definition_mismatch`, `network_not_permitted`, `setup_error:*`, `setting_rejected` and the new
+  `provider_auth_failed` (HTTP 401/403, or an early 400). Like a loss, it is not scored, but the experiment scheduler
+  never retries it: two slots with the same reason stop the experiment with that reason. Resuming gives those slots a
+  fresh attempt. **API change:** `RunRecord.ending` can now be `"configuration"`. Clients that switch on `ending` must
+  handle it.
 - A worker without a project folder needs `MAEF_WORKER_ALLOWED_CREDENTIALS` to resolve any `env:` credential.
 - `success` and `hidden_pass_rate` are version 2. An infrastructure loss gets no value (note `infrastructure loss`)
   instead of a score. Version 1 stays registered, so old rows keep their meaning.
