@@ -116,6 +116,10 @@ MIGRATIONS = [
     CREATE TRIGGER audit_log_no_truncate BEFORE TRUNCATE ON audit_log
         FOR EACH STATEMENT EXECUTE FUNCTION maef_append_only();
     """,
+    # Run manifest (phase 2.1): sha256 of the conditions the run was started under, set once.
+    """
+    ALTER TABLE runs ADD COLUMN manifest_digest TEXT;
+    """,
 ]
 
 _MIGRATION_LOCK = 727_001  # pg_advisory_xact_lock key: serialises concurrent first starts

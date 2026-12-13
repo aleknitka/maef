@@ -24,6 +24,12 @@ Phase 1 of the roadmap: runs you can trust.
 
 ### Added
 
+- Run manifest (phase 2.1): every agent run stores `run-manifest.json` before its first model call. It records the
+  agent files, prompt and first message, the exact tool definitions, request settings (sent or unset), the model
+  endpoint, sandbox and image digest, MCP manifests, the harness version and commit, and the host and container
+  runtime. Its sha256 (`manifest_digest`) is on the run record, so runs with equal digests had equal inputs. The
+  schema is in `schemas/run-manifest.schema.json`. A run whose manifest cannot be stored ends `artifact_error`
+  without calling the model.
 - Run endings: every terminal reason is an agent outcome or an infrastructure loss (`ending` on the run record);
   bench reports leave losses out of the score. Model endpoint failures end as `provider_error`.
 - `maef admin account reset` starts a new budget period (audited).

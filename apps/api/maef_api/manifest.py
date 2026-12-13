@@ -1,0 +1,397 @@
+"""Run manifest: every condition that could change a run, written down before the first model call.
+
+Two runs whose manifests have the same `digest` were given the same inputs: the same agent files,
+prompt, tool definitions, request settings, model endpoint, sandbox, MCP servers, harness and host
+software. Any difference between them is then model randomness, not an unrecorded setting.
+
+The manifest is stored as the `run-manifest.json` artifact and announced by a `manifest.recorded`
+event; the ledger copies its digest onto the run record (`manifest_digest`).
+
+`digest` is sha256 over the canonical JSON of `conditions` only. Values that differ between otherwise
+identical runs (run id, time, host name) live in `context`, which is stored but never digested.
+`sections` holds one digest per top-level part of `conditions`, so two runs can be compared part by
+part ("these arms differ only in `settings`").
+
+Canonical JSON: keys sorted, no whitespace, UTF-8, no ASCII escaping. A field that is unknown is
+recorded as null, never guessed.
+"""
+
+import functools
+import hashlib
+import json
+import platform
+import socket
+import subprocess
+from datetime import UTC, datetime
+from importlib import metadata
+from pathlib import Path
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from .adapters.base import ToolSpec
+from .definitions import PinnedDefinition
+from .models import (
+    AnthropicEndpoint,
+    BedrockEndpoint,
+    Budget,
+    OpenAICompatibleEndpoint,
+    is_pinned_image,
+)
+from .tools import DEFAULT_EXEC_TIMEOUT, MAX_RESULT_BYTES
+
+MANIFEST_VERSION = "1"
+ARTIFACT_NAME = "run-manifest.json"
+EVENT_TYPE = "manifest.recorded"
+DISTRIBUTION = "maef-control-plane"
+
+# Request settings MAEF knows about. Every one is listed in every manifest, sent or not, so an absent
+# setting is visibly `unset` rather than silently missing.
+SETTING_NAMES = ("max_output_tokens", "reasoning_effort", "temperature", "top_p", "seed")
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class RequestSetting(_Strict):
+    status: Literal["sent", "unset"]
+    value: str | int | float | None = None
+    # The parameter name on the wire, e.g. `max_completion_tokens` or `inferenceConfig.maxTokens`.
+    wire_name: str | None = None
+
+
+class AgentConditions(_Strict):
+    id: str
+    version: str
+    git_rev: str | None
+    dirty: bool
+    definition_digest: str
+    # sha256 of every pinned file by agent-relative path, agent.yaml and MCP manifests included.
+    files: dict[str, str]
+    skills: list[str]
+    tools: list[str]
+    mcp_servers: list[str]
+    budget: Budget
+
+
+class ModelConditions(_Strict):
+    profile_id: str
+    profile_version: str
+    profile_digest: str
+    api_dialect: str
+    vendor: str
+    # The endpoint as requested (kind, base URL or region, model id, routing). Never a credential.
+    endpoint: dict
+    credential_ref: str
+    timeout_seconds: int
+    max_retries: int
+
+
+class PromptConditions(_Strict):
+    system: str
+    first_message: str
+
+
+class ToolDefinition(_Strict):
+    name: str
+    description: str
+    input_schema: dict
+    # The MCP server that provides the tool; None for built-in tools.
+    server: str | None = None
+
+
+class SandboxConditions(_Strict):
+    profile_id: str
+    profile_digest: str | None
+    image: str
+    # The sha256 the image reference pins; None when the profile names a tag only.
+    image_digest: str | None
+    image_pinned: bool
+    cpus: float
+    memory_mb: int
+    pids_limit: int
+    workspace_mb: int
+    network: str
+    user: str
+    require_rootless: bool
+
+
+class McpConditions(_Strict):
+    id: str
+    version: str
+    manifest_digest: str
+    image: str
+    image_pinned: bool
+    network: str
+    allowed_hosts: list[str]
+    allowed_ports: list[int]
+    permission: str
+    max_tools: int
+
+
+class HarnessConditions(_Strict):
+    name: Literal["maef"] = "maef"
+    version: str
+    # The git commit of the MAEF source the worker runs; None for an installed wheel.
+    source_commit: str | None
+    source_dirty: bool | None
+    skills_mode: Literal["on_demand"] = "on_demand"
+    exec_timeout_seconds: float
+    max_tool_result_bytes: int
+
+
+class RuntimeConditions(_Strict):
+    """The container runtime that runs sandboxes and MCP servers; None fields when no runtime was used."""
+
+    runtime: str | None = None
+    version: str | None = None
+    rootless: bool | None = None
+
+
+class EnvironmentConditions(_Strict):
+    os: str
+    os_release: str
+    machine: str
+    python_implementation: str
+    python_version: str
+    container: RuntimeConditions
+
+
+class Conditions(_Strict):
+    agent: AgentConditions
+    model: ModelConditions
+    settings: dict[str, RequestSetting]
+    prompt: PromptConditions
+    tools: list[ToolDefinition]
+    sandbox: SandboxConditions | None
+    mcp_servers: list[McpConditions]
+    harness: HarnessConditions
+    environment: EnvironmentConditions
+
+
+class ManifestContext(_Strict):
+    """Stored with the manifest but not digested: it differs between otherwise identical runs."""
+
+    run_id: str
+    recorded_at: str
+    hostname: str
+    record_transcript: bool
+
+
+class RunManifest(_Strict):
+    manifest_version: Literal["1"] = MANIFEST_VERSION
+    # sha256 hex of canonical_json(conditions).
+    digest: str = Field(pattern=r"^[0-9a-f]{64}$")
+    # sha256 hex of canonical_json(conditions.<part>) for each top-level part.
+    sections: dict[str, str]
+    conditions: Conditions
+    context: ManifestContext
+
+
+def canonical_json(value) -> bytes:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+
+
+def _sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def digest_conditions(conditions: Conditions) -> tuple[str, dict[str, str]]:
+    """(digest, per-section digests) of `conditions`, recomputable by anyone from the stored JSON."""
+    data = conditions.model_dump(mode="json")
+    return _sha256(canonical_json(data)), {k: _sha256(canonical_json(v)) for k, v in sorted(data.items())}
+
+
+def verify(manifest: dict) -> bool:
+    """True when a stored manifest's `digest` and `sections` match its `conditions`."""
+    try:
+        parsed = RunManifest.model_validate(manifest)
+    except ValueError:
+        return False
+    digest, sections = digest_conditions(parsed.conditions)
+    return digest == parsed.digest and sections == parsed.sections
+
+
+def request_settings(pinned: PinnedDefinition) -> dict[str, RequestSetting]:
+    """What the adapter for this profile puts in every request, mirroring adapters/*.py.
+    Keep in step with the adapters: a setting an adapter sends must be `sent` here."""
+    profile, endpoint = pinned.profile, pinned.profile.endpoint
+    settings = {name: RequestSetting(status="unset") for name in SETTING_NAMES}
+    wire = None
+    if isinstance(endpoint, OpenAICompatibleEndpoint):
+        wire = endpoint.token_param
+        if endpoint.reasoning_effort:
+            settings["reasoning_effort"] = RequestSetting(
+                status="sent", value=endpoint.reasoning_effort, wire_name="reasoning_effort"
+            )
+    elif isinstance(endpoint, AnthropicEndpoint):
+        wire = "max_tokens"
+    elif isinstance(endpoint, BedrockEndpoint):
+        wire = "inferenceConfig.maxTokens"
+    settings["max_output_tokens"] = RequestSetting(status="sent", value=profile.max_output_tokens, wire_name=wire)
+    return settings
+
+
+def _image_digest(image: str) -> str | None:
+    return image.rsplit("@sha256:", 1)[1] if is_pinned_image(image) else None
+
+
+def _git(source: Path, *args: str) -> str | None:
+    try:
+        done = subprocess.run(  # noqa: S603  argv list, no shell
+            ["git", "-C", str(source), *args],  # noqa: S607  fixed 'git' executable resolved from PATH
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=True,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return done.stdout.strip()
+
+
+@functools.cache
+def harness_source() -> tuple[str, str | None, bool | None]:
+    """(version, source commit, source dirty) of the running MAEF code; computed once per process.
+    The commit is only known when MAEF runs from a git checkout of its own source."""
+    try:
+        version = metadata.version(DISTRIBUTION)
+    except metadata.PackageNotFoundError:
+        version = "unknown"
+    source = Path(__file__).resolve().parent
+    commit = _git(source, "rev-parse", "HEAD")
+    if commit is None:
+        return version, None, None
+    status = _git(source, "status", "--porcelain", "--", ".")
+    return version, commit, (status is None or status != "")
+
+
+def environment(container: dict | None = None) -> EnvironmentConditions:
+    c = container or {}
+    return EnvironmentConditions(
+        os=platform.system(),
+        os_release=platform.release(),
+        machine=platform.machine(),
+        python_implementation=platform.python_implementation(),
+        python_version=platform.python_version(),
+        container=RuntimeConditions(runtime=c.get("runtime"), version=c.get("version"), rootless=c.get("rootless")),
+    )
+
+
+def build_conditions(
+    pinned: PinnedDefinition,
+    budget: Budget,
+    instruction: str,
+    tools: list[ToolSpec],
+    *,
+    tool_servers: dict[str, str] | None = None,
+    container: dict | None = None,
+    harness: tuple[str, str | None, bool | None] | None = None,
+    env: EnvironmentConditions | None = None,
+) -> Conditions:
+    """Everything that could change this run. `tools` are the exact definitions sent to the model;
+    `container` is the sandbox runtime's info() when one is used; `harness` and `env` default to the
+    running process (tests pass them to stay independent of the host)."""
+    servers = tool_servers or {}
+    agent = pinned.agent
+    files = {"agent.yaml": _sha256(pinned.definition_bytes)}
+    files.update({name: _sha256(data) for name, data in pinned.files.items()})
+    files.update({f"mcp-servers/{sid}.yaml": _sha256(data) for sid, data in sorted(pinned.mcp_bytes.items())})
+    profile = pinned.profile
+    sandbox = None
+    if pinned.sandbox is not None:
+        s = pinned.sandbox
+        sandbox = SandboxConditions(
+            profile_id=s.id,
+            profile_digest=pinned.sandbox_digest,
+            image=s.image,
+            image_digest=_image_digest(s.image),
+            image_pinned=is_pinned_image(s.image),
+            cpus=s.cpus,
+            memory_mb=s.memory_mb,
+            pids_limit=s.pids_limit,
+            workspace_mb=s.workspace_mb,
+            network=s.network,
+            user=s.user,
+            require_rootless=s.require_rootless,
+        )
+    version, commit, dirty = harness if harness is not None else harness_source()
+    used_container = container if (pinned.sandbox is not None or pinned.mcp_servers) else None
+    return Conditions(
+        agent=AgentConditions(
+            id=agent.id,
+            version=agent.version,
+            git_rev=pinned.git_rev,
+            dirty=pinned.dirty,
+            definition_digest=pinned.definition_digest,
+            files=files,
+            skills=list(agent.skills),
+            tools=list(agent.tools),
+            mcp_servers=list(agent.mcp_servers),
+            budget=budget,
+        ),
+        model=ModelConditions(
+            profile_id=profile.id,
+            profile_version=profile.version,
+            profile_digest=pinned.profile_digest,
+            api_dialect=profile.api_dialect,
+            vendor=profile.vendor,
+            endpoint=profile.endpoint.model_dump(mode="json"),
+            credential_ref=profile.credential_ref,
+            timeout_seconds=profile.timeout_seconds,
+            max_retries=profile.max_retries,
+        ),
+        settings=request_settings(pinned),
+        prompt=PromptConditions(system=pinned.instructions, first_message=instruction),
+        tools=[
+            ToolDefinition(
+                name=t.name, description=t.description, input_schema=t.input_schema, server=servers.get(t.name)
+            )
+            for t in tools
+        ],
+        sandbox=sandbox,
+        mcp_servers=[
+            McpConditions(
+                id=m.id,
+                version=m.version,
+                manifest_digest=_sha256(pinned.mcp_bytes.get(m.id, b"")),
+                image=m.image,
+                image_pinned=is_pinned_image(m.image),
+                network=m.network,
+                allowed_hosts=list(m.allowed_hosts),
+                allowed_ports=list(m.allowed_ports),
+                permission=m.permission,
+                max_tools=m.max_tools,
+            )
+            for m in pinned.mcp_servers
+        ],
+        harness=HarnessConditions(
+            version=version,
+            source_commit=commit,
+            source_dirty=dirty,
+            exec_timeout_seconds=DEFAULT_EXEC_TIMEOUT,
+            max_tool_result_bytes=MAX_RESULT_BYTES,
+        ),
+        environment=env if env is not None else environment(used_container),
+    )
+
+
+def build_manifest(conditions: Conditions, *, run_id: str, record_transcript: bool = False) -> RunManifest:
+    digest, sections = digest_conditions(conditions)
+    return RunManifest(
+        digest=digest,
+        sections=sections,
+        conditions=conditions,
+        context=ManifestContext(
+            run_id=run_id,
+            recorded_at=datetime.now(UTC).isoformat(timespec="milliseconds"),
+            hostname=socket.gethostname(),
+            record_transcript=record_transcript,
+        ),
+    )
+
+
+def manifest_bytes(manifest: RunManifest) -> bytes:
+    """The stored artifact: canonical JSON, so the same manifest is always the same bytes."""
+    return canonical_json(manifest.model_dump(mode="json"))

@@ -265,7 +265,8 @@ def test_final_answer_is_stored_as_output_md(store, tmp_path):
     assert channel.artifacts.read(run_output["digest"]) == MarkdownAnswer.TEXT.encode()
 
     manifest = next(e.payload for e in detail.events if e.type == "run.manifest")
-    assert manifest["artifacts"] == [run_output]
+    assert [a["name"] for a in manifest["artifacts"]] == ["run-manifest.json", "output.md"]
+    assert manifest["artifacts"][1] == run_output
 
 
 def test_collected_sandbox_files_are_stored_and_listed_in_manifest(store, tmp_path):
@@ -289,6 +290,7 @@ def test_collected_sandbox_files_are_stored_and_listed_in_manifest(store, tmp_pa
     assert detail.status == "succeeded"
     manifest = next(e.payload for e in detail.events if e.type == "run.manifest")
     assert [(a["name"], a["mime"]) for a in manifest["artifacts"]] == [
+        ("run-manifest.json", "application/json"),
         ("output.md", "text/markdown"),
         ("report.md", "text/markdown"),
     ]

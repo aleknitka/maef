@@ -70,7 +70,7 @@ def test_instruction_dash_reads_stdin(live_api, monkeypatch):
 
 def test_get_writes_bytes_and_refuses_overwrite_without_force(live_api, tmp_path):
     run_id = submit_and_finish(live_api)
-    digest = MaefClient(live_api.transport).artifacts(run_id)[0]["digest"]
+    digest = next(a["digest"] for a in MaefClient(live_api.transport).artifacts(run_id) if a["name"] == "output.md")
     dest = tmp_path / "out.md"
     assert cli(live_api, "get", digest, "-o", str(dest)) == 0
     assert dest.read_bytes() == b"Final answer."

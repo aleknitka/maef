@@ -9,6 +9,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
+from .manifest import RunManifest
 from .models import (
     AgentDefinition,
     McpServerManifest,
@@ -33,6 +34,7 @@ SCHEMA_MODELS: dict[str, type[BaseModel]] = {
     "model-endpoint-profile": ModelEndpointProfile,
     "sandbox-profile": SandboxProfile,
     "mcp-server-manifest": McpServerManifest,
+    "run-manifest": RunManifest,
 }
 
 

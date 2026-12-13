@@ -320,6 +320,8 @@ class RunRecord(BaseModel):
     created_at: str
     finished_at: str | None
     cancel_requested: bool = False
+    # sha256 of the run's conditions (manifest.py); None until the worker records the manifest.
+    manifest_digest: str | None = None
 
     @computed_field  # type: ignore[prop-decorator]
     @property

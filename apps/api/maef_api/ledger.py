@@ -13,6 +13,7 @@ provider-neutral and exact. Fails closed on a dirty or unknown git state.
 """
 
 import builtins  # `list` is shadowed by Ledger.list in annotations
+import re
 import uuid
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -79,9 +80,23 @@ def _lock_run(d, conn, run_id: str) -> None:
         conn.execute("SELECT 1 FROM runs WHERE id=?" + d.row_lock, (run_id,))
 
 
+_SHA256_HEX = re.compile(r"[0-9a-f]{64}")
+
+
+def _note_manifest(conn, run_id: str, type_: str, payload: dict | None) -> None:
+    """Copy a recorded manifest's digest onto the run row. The first well-formed one wins; later or
+    malformed ones change nothing (the event itself is still appended)."""
+    if type_ != "manifest.recorded":
+        return
+    digest = (payload or {}).get("digest")
+    if isinstance(digest, str) and _SHA256_HEX.fullmatch(digest):
+        conn.execute("UPDATE runs SET manifest_digest=? WHERE id=? AND manifest_digest IS NULL", (digest, run_id))
+
+
 def _append(d, conn, run_id: str, type_: str, payload: dict | None = None) -> None:
     """Append inside the caller's transaction; seq is gapless and unique per run (the run row is locked)."""
     _lock_run(d, conn, run_id)
+    _note_manifest(conn, run_id, type_, payload)
     seq = conn.execute("SELECT COALESCE(MAX(seq), 0) + 1 AS n FROM run_events WHERE run_id=?", (run_id,)).fetchone()[
         "n"
     ]

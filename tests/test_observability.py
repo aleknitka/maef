@@ -371,7 +371,10 @@ def test_metrics_counters_match_known_runs(metrics_store):
         "maef_worker_lost_total": 1,
         'maef_tool_calls_total{is_error="false"}': 1,
         'maef_tool_calls_total{is_error="true"}': 0,
-        "maef_artifact_bytes_total": len(FINAL_MARK.encode()),
+        # every stored artifact: each started run's run-manifest.json plus the answer
+        "maef_artifact_bytes_total": sum(a.size for r in store.list() for a in store.artifacts(r.id)),
     }
+    names = [a.name for r in store.list() for a in store.artifacts(r.id)]
+    assert sorted(names) == ["output.md", "run-manifest.json", "run-manifest.json"]
     assert {k: samples[k] for k in expected} == expected
     assert sum(k.startswith("maef_runs_total{") for k in samples) == 6
