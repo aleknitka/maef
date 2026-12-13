@@ -105,9 +105,10 @@ export MAEF_WORKER_CREDENTIAL=$(maef admin worker create --id worker-1)      # o
 
 | Scope | Allows |
 |---|---|
-| `read` | list agents and runs, read events and results, metrics |
+| `read` | list agents and runs, read events and results, metrics, experiments and their reports |
 | `runs:write` | start and cancel runs |
 | `decisions:write` | ask decision models |
+| `experiments:write` | create experiments, record their status, ceiling, slots and scores |
 | `authoring` | agent drafts |
 | `admin` | everything, including the audit log (`GET /api/v1/audit`) |
 
@@ -244,8 +245,7 @@ Each arm is pinned to a model profile, so the profile must exist. Run `maef init
 and exit 2. `maef lint` shows the same problem as a warning, and it still exits 0.
 
 Errors go to stderr, one per line as `path: message`, and the exit code is 2. The rules, the `--json` shape and
-the exit codes are in [packages/contracts/CONTRACTS.md](../packages/contracts/CONTRACTS.md). Running experiments
-and their reports are not built yet.
+the exit codes are in [packages/contracts/CONTRACTS.md](../packages/contracts/CONTRACTS.md).
 
 `maef experiment estimate` prices a spec before anything runs. It uses each arm's model profile and, when the project
 has a ledger, the token use of earlier runs of the same agent and profile. It submits nothing:
@@ -259,8 +259,53 @@ A cost needs a `pricing` block on the model profile, in US dollars per million t
 provider's page and fill in `source` and `as_of`. Without the block, the arm's cost is `unknown`, and so is the total.
 A profile on `none:local` is free, and so is a remote profile with every price at 0 (labelled "priced at $0").
 An arm with inline `overrides` is not estimated and shows as unknown. `examples/model-profiles/openrouter-inkling.yaml`
-has a commented example. Once experiments can
-run (task 3.5), a spec's `ceiling_usd` stops the experiment before it would pass that many dollars.
+has a commented example. A spec's `ceiling_usd` stops the experiment before it would pass that many dollars.
+
+### Run an experiment
+
+`maef experiment run` creates the experiment from the spec and drives it to the end, from this machine, through the
+API. The token needs `read` (for reads), `runs:write` (to submit the runs) and `experiments:write` (to create the
+experiment and record its status and scores):
+
+```bash
+export MAEF_API_TOKEN=$(maef admin token create --name exp --scopes read,runs:write,experiments:write)
+maef experiment estimate experiments/examples/skill-ablation.yaml          # what it is likely to cost
+maef experiment run experiments/examples/skill-ablation.yaml               # asks to proceed; --yes skips that
+maef experiment status <id>      # progress by arm, spend, ceiling and ETA
+maef experiment report <id>      # per arm: n, mean, min and max of each metric, and the losses
+maef experiment list             # stored experiments, newest first
+```
+
+`run` prints `experiment: <id>` first. Keep that id for `status`, `report` and `--resume`.
+
+Stopping and resuming:
+
+- **`maef experiment stop <id> [--reason TEXT]`** stops the experiment from any shell, with a token that has
+  `experiments:write`. It prints `<id>: stopped (<reason>)`; the reason defaults to `stopped_by_user`. A running
+  `run` submits nothing more, runs already submitted keep going, and the experiment can be resumed. The raw route is
+  `POST /api/v1/experiments/<id>/stop`.
+- **Ctrl+C** during a run does the same and prints the resume command.
+- `maef experiment run --resume <id>` continues a stopped or interrupted experiment, including one whose CLI process
+  died. A finished experiment is not run again.
+- `--timeout SECONDS` stops submitting after that long and exits 3. Resume it the same way.
+- `--concurrency N` (default 1) sets how many runs are in flight at once.
+
+Exit codes for `maef experiment run`:
+
+| Code | Meaning |
+|---|---|
+| 0 | Finished, with no abandoned slots (or a resume of an experiment that had already finished) |
+| 1 | Stopped (the cost ceiling, a refused run, a stop from elsewhere, Ctrl+C during the run), finished with abandoned slots, the cost was declined, or an API or file error |
+| 2 | Invalid spec, or wrong arguments (both a spec and `--resume`, or neither) |
+| 3 | `--timeout` elapsed |
+| 130 | Ctrl+C at the cost prompt. Nothing is created |
+
+At the cost prompt, a closed stdin counts as a decline. The CLI prints `no answer (stdin closed); pass --yes to run
+non-interactively`, creates nothing and exits 1. Scripts should pass `--yes`.
+
+Grading: after each finished run, the CLI grades it on this machine, the way `maef bench run` does. Grading needs
+`podman` or `docker` locally. Without one, the run is still recorded, but it gets no `hidden_pass_rate` score, and the
+CLI prints a `grading failed` line for it. `--no-grade` skips grading altogether.
 
 ## 6. Containers: sandbox and MCP tools
 

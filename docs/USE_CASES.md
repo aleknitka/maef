@@ -36,9 +36,10 @@ each version in the same sealed sandbox on the same seeded tasks, graded by hidd
 - *Sensitivity:* `reasoning_effort` low, medium, high on the same tasks; where does extra thinking stop paying off?
 - *Why isolation matters:* no network, read-only root, capped memory and processes, pinned images and pinned agent
   files, so a difference between arms comes from the change, not the environment.
-- *Today:* `maef bench` runs one agent on seeded, noisy tasks with hidden grading and records everything. Experiment
-  specs can now be written, validated and planned (`maef experiment validate|plan`). Running them, paired statistics
-  and full condition manifests are still to come in phases 2–4.
+- *Today:* `maef bench` runs one agent on seeded, noisy tasks with hidden grading and records everything. An experiment
+  can be run end to end from one command (`maef experiment run`), with a per-arm means report (`maef experiment
+  report`). The statistics (paired differences, intervals) and full condition manifests are still to come in phases
+  2–4.
 
 ## 2. Off-the-shelf specialist agents
 

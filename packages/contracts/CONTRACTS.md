@@ -36,6 +36,151 @@ An agent and its model profile pinned for a run (`Definitions.resolve`): `agent`
 ## ExecutionEvent, ResultManifest, run ledger (implemented)
 Ledger backends: `MAEF_DB` is a SQLite path (default `runs/maef.db`) or a `postgresql://user:pass@host/db` URL (needs the optional `postgres` extra, psycopg 3); the same `Ledger` interface and test suite run on both, and `Ledger.open(target)` picks the adapter. Postgres starts at the latest schema (`schema_version` table, BIGINT tokens, JSONB payloads); admission locks the budget account row (`FOR UPDATE`) and `claim` leases the oldest queued run with `FOR UPDATE SKIP LOCKED`, so many API and worker processes can share one database. `run_events` and `audit_log` reject UPDATE/DELETE on both (SQLite triggers, a Postgres trigger function). `run_events` is append-only (triggers reject UPDATE/DELETE) with gapless `seq` per run. Usage is integer tokens as reported by the provider. Admission reserves `min(max_tokens, worst-case tokens)` in one write transaction (`BEGIN IMMEDIATE` on SQLite, row locks on Postgres) and fails closed on dirty or unknown git state (dirty allowed only with an explicit flag, recorded in the `task.created` event). `settle` charges the actual tokens and returns the remainder. Read-only `GET /api/v1/runs` and `GET /api/v1/runs/{id}`.
 
+## Experiment API and CLI (implemented, phase 3.5)
+
+`maef experiment run` takes a spec file to a finished experiment in one command. The scheduler runs on the client,
+in the CLI process, over `HttpBackend`. The API stores the experiment, serves the reads and accepts the writes the
+loop makes. Code: `experiments/drive.py` (`run_experiment`, grading, timeout, resume), `experiments/http.py`
+(`HttpBackend`), `experiments/service.py` (the routes' logic), `experiments/run.py` (the scheduler and its remote-stop
+check), `main.py` (the routes), `cli.py`, `models.py` and `ledger.py`.
+
+### Where the loop runs
+
+- `run_experiment` validates the spec against the project's definitions and prints the cost estimate. It asks
+  `Proceed? [y/N]` unless `--yes` is given. A spec that fails validation exits 2 before anything is created. A
+  declined estimate exits 1 and creates nothing. Otherwise it posts the spec text to `POST /api/v1/experiments`.
+- The scheduler submits each slot as an ordinary run, with the slot attached. The server admits it under the same
+  rules as any run.
+- Remote stop: on every poll the scheduler reads the stored experiment status. If it is `stopped`, whichever client
+  set it, the scheduler submits nothing more. Runs already submitted keep going.
+- Timeout: `--timeout` is checked during the scheduler's sleeps. When it has elapsed, the scheduler stops with reason
+  `timeout`, and the CLI exits 3.
+- Resume: if the CLI process dies, the experiment stays `running` in the store. `maef experiment run --resume ID`
+  builds a new scheduler on the stored experiment. A finished experiment is not run again: the command says so and
+  exits 0.
+- Grading: after an agent ending, the CLI downloads the run's artifacts, runs the family's hidden-case grader locally
+  and posts `hidden_pass_rate` with source `bench-grader`. The grader needs podman or docker on this machine. Without
+  one, or with `--no-grade`, no score is stored. A grading failure is printed and does not stop the experiment.
+
+### Routes
+
+All routes are under `/api/v1/experiments`. A read needs `read`. A write needs `experiments:write` and is audited,
+as every experiment write is. `admin` implies both. Errors come back as `{"detail": {"code": ..., "message": ...}}`.
+The request and response models are `ExperimentCreate`, `ExperimentStatusBody`, `ExperimentStopBody`, `CeilingBody`,
+`ScoresBody`, `SlotKey`, `ExperimentSpend`, `ExperimentProgress`, `ArmProgress` and `ExperimentDetail` (`models.py`).
+
+| Method and path | Scope | Purpose | Errors |
+|---|---|---|---|
+| `POST /experiments` | `experiments:write` | Create from `spec_yaml`, with optional `git_rev` and `shuffle_seed`. Plans the slots. 201 with the record. | 422 `invalid_spec` (with `errors`, a list of `path` and `message`); 422 `overrides_unsupported` |
+| `GET /experiments` | `read` | List stored experiments, newest first, without the spec text | |
+| `GET /experiments/{id}` | `read` | Detail: the record, `slots`, `spend`, `progress`, `eta_seconds` (see Detail) | 404 `experiment_unknown` |
+| `GET /experiments/{id}/spec` | `read` | The stored spec as `text/yaml` | 404 |
+| `POST /experiments/{id}/status` | `experiments:write` | Set the status to `planned`, `running`, `stopped` or `finished`, with an optional `reason` | 404; 409 `experiment_finished` |
+| `POST /experiments/{id}/stop` | `experiments:write` | Set the status to `stopped`. The reason defaults to `stopped_by_user`. | 404; 409 `experiment_finished` |
+| `POST /experiments/{id}/slots/attempt` | `experiments:write` | Add the next attempt of a slot. Allowed only after an infrastructure loss. Returns `{"attempt": n}`. | 422 `experiment_mismatch`; 409 with the ledger's code (for example `slot_unknown`) |
+| `POST /experiments/{id}/slots/abandon` | `experiments:write` | Abandon a slot. Returns `{"abandoned": true}`. | 422 `experiment_mismatch`; 409 |
+| `POST /experiments/{id}/ceiling` | `experiments:write` | Set `ceiling_usd` (above 0), or `null` to clear it. Allowed in any status. | 404 |
+| `GET /experiments/{id}/arms` | `read` | The model profile each arm is pinned to, resolved by the server's definitions | 404; 409 `definition_unresolved` |
+| `GET /experiments/{id}/spend` | `read` | Spend, reservations and tokens, in total and per arm | 404 |
+| `POST /experiments/{id}/scores` | `experiments:write` | Store metric values for one run of the experiment (see Scores). Body: `run_id`, `scores`, `source`. | 409 `run_not_in_experiment`; 404; 422 for a metric name outside `^[a-z][a-z0-9_]{0,62}$` |
+| `GET /experiments/{id}/report` | `read` | Per-arm summary and losses (see Report) | 404 |
+
+### Detail
+
+`GET /experiments/{id}` returns the stored record (`id`, `spec_id`, `question`, `spec_digest`, `git_rev`,
+`created_by`, `created_at`, `status`, `stop_reason`, `shuffle_seed`, `ceiling_usd`, `arms`, `counts`) plus:
+
+- `slots`: the planned slots, each with its arm, seed, noise, repeat, latest attempt and state.
+- `progress`: `by_arm` maps each arm to `done`, `in_flight`, `queued`, `lost` and `abandoned`. Each slot counts once,
+  by its latest attempt. `done` is a slot whose run ended as an agent outcome. `lost` is a slot whose latest run ended
+  as an infrastructure loss and has no retry recorded yet. `total` and `done` sum over the arms.
+- `spend`: `spent_usd`, `reserved_usd`, `ceiling_usd`, `reserved_tokens_in_flight`, `reserved_by_arm`,
+  `tokens_by_arm` and `reported_runs`. `reserved_usd` prices the unsettled reservations at each arm's dearer price. It
+  is None when an arm with unsettled runs has no known price.
+- `eta_seconds`: the mean duration of this experiment's runs that ended as agent outcomes (created to finished), times
+  the runs still to go (in flight, queued and lost), divided by the runs in flight (at least 1). It is None until one
+  run has finished. It treats the current in-flight count as the parallelism, so it is a rough figure.
+
+### Scores
+
+Table `experiment_scores`: `experiment_id`, `run_id`, `metric`, `value` (real), `source` and `recorded_at`, with the
+primary key `(experiment_id, run_id, metric)`. Posting a metric again overwrites its value and source. The `run_id`
+must be a run that fills a slot of this experiment; otherwise the route refuses it with 409 `run_not_in_experiment`.
+Migrations: SQLite migration 12 (`PRAGMA user_version`) and PostgreSQL migration 5.
+
+### Report
+
+`GET /experiments/{id}/report` and `maef experiment report ID` return:
+
+- `metrics`: the metric names from the spec.
+- `arms`: for each arm and metric, `{n, mean, min, max}`. `n` counts the runs that gave a value. With no values, `n` is
+  0 and the rest are null.
+- `losses`: for each arm, `infrastructure_losses` (runs that ended as an infrastructure loss; they are not in the
+  values), `abandoned` (slots abandoned) and `failed` (runs that ended as an agent failure; they are in the values).
+- `status` and `stop_reason` of the experiment, and `notes`: `This summary is replaced by the statistical report
+  (maef#464).`
+
+The values come from the runs of the experiment's slots that ended as agent outcomes (succeeded, failed or cancelled)
+and whose slot was not abandoned. A cancelled run is in the values with success 0, and it is not in `losses`. The
+built-in metrics are computed from the ledger:
+
+- `tokens_total`: the run's input tokens plus output tokens.
+- `turns`: the run's turns.
+- `duration_seconds`: `finished_at` minus `created_at`, so queue wait is included.
+- `success_rate`: 1 when the run succeeded, otherwise 0. Its mean is the success rate.
+- `cost_usd`: the provider-reported cost when there is one, else the tokens priced at the arm's profile. A run with no
+  known cost has no value for this metric.
+
+Any other metric name is read from the stored scores. A run with no stored score for it is skipped, so `n` can be
+lower than the number of runs. The report is a stand-in: means, min and max only. It has no intervals and no paired
+differences. Those are phase 4 (maef#464).
+
+### CLI
+
+| Command | Purpose |
+|---|---|
+| `maef experiment run [SPEC.yaml] [--resume ID] [--yes] [--concurrency N] [--timeout SECONDS] [--no-grade] [--max-attempts N]` | Create the experiment from a spec, or resume one, and drive it to the end |
+| `maef experiment status ID [--json]` | Progress by arm, spend, ceiling and ETA |
+| `maef experiment report ID [--json]` | The report above |
+| `maef experiment list [--json]` | Stored experiments, newest first |
+| `maef experiment stop ID [--reason TEXT]` | Set the status to `stopped` (`POST .../stop`). The default reason is `stopped_by_user`. Prints `<id>: stopped (<reason>)` and exits 0. A running driver submits nothing more and can be resumed |
+
+`run` takes either a spec or `--resume ID`, not both. `--concurrency` (default 1) is the most runs in flight.
+`--max-attempts` (default 3) is the attempts per slot lost to infrastructure. `--timeout` stops submitting after that
+many seconds. `run` prints `experiment: ID` on stdout, progress lines on stderr, and a summary on stdout. When it
+stops, it prints `resume with: maef experiment run --resume ID`. The commands reach the API through `MAEF_API_URL`
+and `MAEF_API_TOKEN`.
+
+Exit codes for `run`:
+
+- **0**: the experiment finished with no abandoned slots. Also `--resume` of an experiment that is already finished.
+- **1**: the experiment stopped for any reason other than the timeout. The reasons are the cost ceiling, a refused
+  admission, a stop set by another client, or Ctrl+C during the run. Also: it finished with abandoned slots, the cost
+  confirmation was declined, or an API or file error occurred. A closed stdin at the confirmation prompt counts as a
+  decline: the CLI prints `no answer (stdin closed); pass --yes to run non-interactively`, creates nothing and exits 1.
+- **130**: Ctrl+C at the confirmation prompt. Nothing is created.
+- **2**: a usage error (neither a spec nor `--resume`, both, or `--concurrency` or `--max-attempts` below 1), or an
+  invalid spec.
+- **3**: `--timeout` elapsed. The experiment is stopped with reason `timeout`. Runs already submitted keep going, and
+  the experiment can be resumed.
+
+`status`, `report`, `list` and `stop` exit 0 on success and 1 on an API or file error, such as an unknown ID (404) or
+a finished experiment (409 on `stop`). `validate`,
+`plan` and `estimate` keep their exit codes from phases 3.1 and 3.4.
+
+### RunPreview.reserved_tokens
+
+`POST /api/v1/runs/preview` returns `reserved_tokens`: the tokens admission would reserve for the run, computed as
+`Runs.submit` computes it (`Runs.reservation`). If the agent cannot be pinned on this host (for example, its model
+profile is missing here), the preview falls back to the budget's `max_tokens`, which is the most admission could ever
+reserve. The HTTP backend's `reservation()` reads this field.
+
+### Not implemented yet
+
+- The statistical report: paired differences, intervals and re-scoring without a re-run (phase 4).
+- Cancelling in-flight runs on stop. A stop only prevents new submissions.
+- Inline `overrides` in arms (refused with `overrides_unsupported`). Named variants (`agent@variant`) work.
+
 ## Experiment cost guard (implemented, phase 3.4)
 
 Costs are in US dollars. An experiment with a `ceiling_usd` stops before a run would take it past the ceiling, and
@@ -172,9 +317,6 @@ on without history. Opening an existing ledger migrates it forward, as every oth
 
 ### Not implemented yet
 
-- Confirmation before a run. `confirm_estimate` exists in `cost.py`, and only the tests call it. Task 3.5 wires it into
-  `maef experiment run`.
-- `maef experiment run` and any HTTP route. The guard runs only where a `Scheduler` runs, in process.
 - Arms with inline `overrides`. They are not estimated (basis `unknown`), and the scheduler refuses them with
   `NotImplementedError`. Named variants (`agent@variant`) are priced and run normally.
 - Full prompt size in the estimate's worst case. See Estimate.
@@ -184,8 +326,8 @@ on without history. Opening an existing ledger migrates it forward, as every oth
 The scheduler runs an experiment's planned slots as runs, a few at a time, then marks the experiment `finished`.
 Code: `apps/api/maef_api/experiments/run.py` (`Scheduler`, `LocalBackend`, `ExperimentBackend`, `order_slots`,
 `SchedulerResult`). The ledger is the only state. Each `run()` rebuilds its work from the stored slots, so a crash,
-a stop or a new process resumes from the ledger. The scheduler is in-process only: there is no CLI command or HTTP
-route yet. Both come in task 3.5, which also adds an HTTP backend.
+a stop or a new process resumes from the ledger. The scheduler runs in process (`LocalBackend`) or in the CLI over
+HTTP (`HttpBackend`, task 3.5). See Experiment API and CLI.
 
 ### Run order
 
@@ -305,11 +447,10 @@ raises `SchedulerError` with code `experiment_unknown`. Store errors from `set_s
 
 ### Not implemented yet
 
-- The `maef experiment run` CLI command and the HTTP routes (task 3.5), and the HTTP backend.
 - Cancelling in-flight runs on stop. Stop only prevents new submissions.
 - Any use of `splits`.
 - Inline `overrides` (refused, see above).
-- Reports and statistics (phase 4).
+- Statistics in the report (phase 4). The report route is a stand-in (see Experiment API and CLI).
 
 ## Experiment store (implemented, phase 3.2)
 
@@ -414,9 +555,8 @@ Keys: `planned`, `submitted`, `abandoned`, `succeeded`, `failed`, `cancelled`, `
 
 ### Not implemented yet
 
-- Routes and CLI commands for experiments (task 3.5). Outside the scheduler, nothing in `apps/api/maef_api` calls the
-  store methods above except `admit`, and `maef experiment plan` still only prints.
-- Reports and statistics (phase 4).
+- `maef experiment plan` only prints. It stores nothing; `maef experiment run` is what creates an experiment (task 3.5).
+- Statistics in the report (phase 4). The report route is a stand-in (see Experiment API and CLI).
 
 ## Experiment spec (implemented, phase 3.1)
 
@@ -570,9 +710,7 @@ warnings.
 
 ### Not implemented yet
 
-- Running an experiment. There is no `maef experiment run`.
-- Saving a plan. The store exists (see Experiment store), but no route or CLI command creates an experiment yet, so
-  `maef experiment plan` only prints.
+- Saving a plan. `maef experiment plan` only prints. Experiments are created by `maef experiment run` (task 3.5).
 - The metric name registry check. Metric names are only checked for shape (task 4.1).
 - Use of `splits`. It is validated, but nothing reads it.
 - Factorial design (task 4.6).
@@ -783,7 +921,7 @@ Client: `MaefClient.draft_create/draft_list/draft_write/draft_review/draft_publi
 ## Auth and audit (implemented, BACKEND_PLAN step 11)
 **Tokens:** API tokens are `maef_<32 random bytes, urlsafe>`, worker credentials `maefw_<...>`. Each is shown once at creation; only its sha256 is stored (`api_tokens`, `worker_credentials`). Verification looks up the hash, then `hmac.compare_digest`. Create and revoke with the local bootstrap CLI, which opens the ledger (`MAEF_DB`) directly and is the root of trust: `maef admin token create --name N --scopes a,b | list | revoke ID`, `maef admin worker create --id ID | list | revoke ID` (revoking a worker id revokes all its credentials). Clients send `Authorization: Bearer $MAEF_API_TOKEN` (CLI, gateway, TUI); workers use `MAEF_WORKER_CREDENTIAL`. `MAEF_WORKER_TOKEN` no longer exists.
 
-**Scopes** (`admin` implies all): `read`, `runs:write`, `decisions:write`, `authoring`, `admin`. 401 (with `WWW-Authenticate: Bearer`) for a missing, invalid or revoked token; 403 for a valid token without the scope.
+**Scopes** (`admin` implies all): `read`, `runs:write`, `decisions:write`, `experiments:write`, `authoring`, `admin`. 401 (with `WWW-Authenticate: Bearer`) for a missing, invalid or revoked token; 403 for a valid token without the scope.
 
 | Route | Scope |
 |---|---|
@@ -791,6 +929,8 @@ Client: `MaefClient.draft_create/draft_list/draft_write/draft_review/draft_publi
 | `GET /api/v1/metrics`, `GET /api/v1/agents[/{id}[/files]]`, `model-profiles[/{id}]`, `schemas/{name}`, `runs`, `runs/{id}`, `runs/{id}/events`, `runs/{id}/artifacts`, `artifacts/{digest}`; `POST runs/preview` | `read` |
 | `POST /api/v1/runs`, `POST runs/{id}/cancel` | `runs:write` (audited) |
 | `POST /api/v1/decisions` | `decisions:write` (audited) |
+| `GET /api/v1/experiments[/{id}[/spec|/arms|/spend|/report]]` | `read` |
+| `POST /api/v1/experiments` (create), `POST experiments/{id}/status|stop|ceiling|scores`, `POST experiments/{id}/slots/attempt|abandon` | `experiments:write` (audited) |
 | `/api/v1/drafts` (list, review: GET; create, file write, publish, discard: audited) | `authoring` |
 | `GET /api/v1/audit?after=&limit=` | `admin` |
 | `/api/v1/worker/*` | worker credential (not an API token) |
@@ -799,7 +939,7 @@ Client: `MaefClient.draft_create/draft_list/draft_write/draft_review/draft_publi
 
 **Worker identity:** `claim` binds the lease to the authenticated worker; heartbeat, events, finish and artifact upload from a different worker are refused as 409 `fencing`.
 
-**Audit:** `audit_log(seq, ts, principal, action, target, outcome, client)`, append-only (UPDATE/DELETE triggers). `principal` is `token:<id>`, `worker:<id>`, `dev-unauthenticated`, `anonymous` or `local-cli` (bootstrap CLI). `action` is `METHOD /route/{template}` (CLI: `token.create|revoke`, `worker.create|revoke`); `target` the concrete path or `token:<id>`/`worker:<id>`; `outcome` `allowed`, `denied:401`, `denied:403` or `ok`/`not_found` (CLI). Recorded: every run submit/cancel, decision, draft create/write/publish/discard, worker lease grant and finish, every 401/403, and the CLI admin actions. Not recorded: bodies, tokens, idle claims, heartbeats, worker events (those are run events). `GET /api/v1/audit` returns rows after `seq`, oldest first (limit 1-1000). A mutating request whose audit row cannot be written is refused (500).
+**Audit:** `audit_log(seq, ts, principal, action, target, outcome, client)`, append-only (UPDATE/DELETE triggers). `principal` is `token:<id>`, `worker:<id>`, `dev-unauthenticated`, `anonymous` or `local-cli` (bootstrap CLI). `action` is `METHOD /route/{template}` (CLI: `token.create|revoke`, `worker.create|revoke`); `target` the concrete path or `token:<id>`/`worker:<id>`; `outcome` `allowed`, `denied:401`, `denied:403` or `ok`/`not_found` (CLI). Recorded: every run submit/cancel, decision, experiment create and write, draft create/write/publish/discard, worker lease grant and finish, every 401/403, and the CLI admin actions. Not recorded: bodies, tokens, idle claims, heartbeats, worker events (those are run events). `GET /api/v1/audit` returns rows after `seq`, oldest first (limit 1-1000). A mutating request whose audit row cannot be written is refused (500).
 
 **Auth refinements:** `MAEF_AUTH_DISABLED=1` applies only to loopback requests that send no `Authorization` header at all (a presented token must be valid) and never grants `admin`. Audit rows written by the auth dependency have outcome `authorized` (checked before the handler runs); run-creating routes add a `run.created` row whose target is the new run id.
 

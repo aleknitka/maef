@@ -670,6 +670,83 @@ class Ledger:
                 spend.reserved_tokens_in_flight += int(r["reserved"])
         return spend
 
+    def record_scores(self, experiment_id: str, run_id: str, scores: dict[str, float], source: str) -> None:
+        """Store metric values for a run of the experiment (upsert per metric). The run must fill one of the
+        experiment's slots, else AdmissionError `run_not_in_experiment`."""
+        with self._transaction() as conn:
+            if conn.execute("SELECT 1 FROM experiments WHERE id=?", (experiment_id,)).fetchone() is None:
+                raise UnknownExperiment(experiment_id)
+            linked = conn.execute("SELECT experiment_id FROM runs WHERE id=?", (run_id,)).fetchone()
+            if linked is None or linked["experiment_id"] != experiment_id:
+                raise AdmissionError(
+                    "run_not_in_experiment", f"Run {run_id} is not part of experiment {experiment_id}."
+                )
+            stamp = now()
+            for metric, value in scores.items():
+                conn.execute(
+                    "INSERT INTO experiment_scores (experiment_id, run_id, metric, value, source, recorded_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (experiment_id, run_id, metric) DO UPDATE SET "
+                    "value=excluded.value, source=excluded.source, recorded_at=excluded.recorded_at",
+                    (experiment_id, run_id, metric, float(value), source, stamp),
+                )
+
+    def experiment_scores(self, experiment_id: str) -> builtins.list[dict]:
+        """Every stored score of the experiment: {run_id, metric, value, source}."""
+        with self.connect() as conn:
+            rows = conn.execute(
+                "SELECT run_id, metric, value, source FROM experiment_scores WHERE experiment_id=? "
+                "ORDER BY run_id, metric",
+                (experiment_id,),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def experiment_run_facts(self, experiment_id: str) -> builtins.list[dict]:
+        """One row per run linked to the experiment (any attempt): arm, attempt, slot_state, run_id, status,
+        terminal_reason, created_at, finished_at, tokens (input, output, cache_read, cache_write), reported_cost
+        (the provider's cost when any usage event carried one, else None) and turns (usage events)."""
+        d = self.d
+        with self.connect() as conn:
+            if conn.execute("SELECT 1 FROM experiments WHERE id=?", (experiment_id,)).fetchone() is None:
+                raise UnknownExperiment(experiment_id)
+            rows = conn.execute(
+                "SELECT s.arm AS arm, s.attempt AS attempt, s.state AS slot_state, r.id AS run_id, "
+                "r.status AS status, r.terminal_reason AS terminal_reason, r.created_at AS created_at, "
+                "r.finished_at AS finished_at, "
+                f"COALESCE(SUM({d.json_int('e.payload', 'input_tokens')}), 0) AS i, "
+                f"COALESCE(SUM({d.json_int('e.payload', 'output_tokens')}), 0) AS o, "
+                f"COALESCE(SUM({d.json_int('e.payload', 'cache_read_tokens')}), 0) AS cr, "
+                f"COALESCE(SUM({d.json_int('e.payload', 'cache_write_tokens')}), 0) AS cw, "
+                f"COALESCE(SUM({d.json_float('e.payload', 'cost_usd')}), 0) AS cost, "
+                f"COALESCE(SUM(CASE WHEN {d.json_float('e.payload', 'cost_usd')} IS NULL THEN 0 ELSE 1 END), 0) "
+                "AS reported, COUNT(e.run_id) AS turns "
+                "FROM experiment_slots s JOIN runs r ON r.id = s.run_id "
+                "LEFT JOIN run_events e ON e.run_id = r.id AND e.type='usage.recorded' "
+                "WHERE s.experiment_id=? GROUP BY s.arm, s.attempt, s.state, r.id, r.status, r.terminal_reason, "
+                "r.created_at, r.finished_at ORDER BY r.created_at, r.id",
+                (experiment_id,),
+            ).fetchall()
+        return [
+            {
+                "arm": r["arm"],
+                "attempt": r["attempt"],
+                "slot_state": r["slot_state"],
+                "run_id": r["run_id"],
+                "status": r["status"],
+                "terminal_reason": r["terminal_reason"],
+                "created_at": r["created_at"],
+                "finished_at": r["finished_at"],
+                "tokens": {
+                    "input": int(r["i"]),
+                    "output": int(r["o"]),
+                    "cache_read": int(r["cr"]),
+                    "cache_write": int(r["cw"]),
+                },
+                "reported_cost": float(r["cost"]) if r["reported"] else None,
+                "turns": int(r["turns"]),
+            }
+            for r in rows
+        ]
+
     def token_history(self, definition_digest: str, profile_digest: str, limit: int = 50) -> builtins.list[dict]:
         """Token use of the newest `limit` finished agent runs with this definition and profile, as
         {"input_tokens", "output_tokens"} per run. Runs lost to infrastructure and cancelled runs are left

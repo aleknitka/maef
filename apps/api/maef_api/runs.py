@@ -158,15 +158,23 @@ class Runs:
 
     def preview(self, req: RunRequest) -> RunPreview:
         agent, variant = self._agent(req.agent_id)
+        budget = effective_budget(agent.budget, req.budget)
+        try:
+            reserved = self.reservation(req.agent_id, req.instruction, req.budget)
+        except (ResolveError, ValueError):
+            # A definition that cannot be pinned here (no model profile on this host, say) still previews:
+            # the budget's token cap is the most admission could ever reserve.
+            reserved = budget.max_tokens
         return RunPreview(
             agent_id=agent.id,
             variant=variant,
             instruction=req.instruction,
-            effective_budget=effective_budget(agent.budget, req.budget),
+            effective_budget=budget,
             model_profile=agent.runtime.model_profile,
             sandbox_profile=agent.runtime.sandbox_profile,
             skills=agent.skills,
             mcp_servers=agent.mcp_servers,
+            reserved_tokens=reserved,
         )
 
     def submit(self, req: RunRequest) -> RunRecord:

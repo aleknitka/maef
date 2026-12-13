@@ -14,6 +14,7 @@ from maef_api.auth import (
     SCOPE_ADMIN,
     SCOPE_AUTHORING,
     SCOPE_DECISIONS,
+    SCOPE_EXPERIMENTS,
     SCOPE_READ,
     SCOPE_RUNS,
     hash_token,
@@ -28,6 +29,7 @@ from maef_api.runs import Runs
 from test_run_execution import definition
 
 RUN_BODY = {"agent_id": "research-analyst", "instruction": "Hi"}
+SLOT = {"experiment_id": "nope", "arm": "a", "seed": 1, "noise": 0, "repeat": 1}
 
 # (method, route template, concrete path, required scope, request kwargs). Mirrors the scope table in
 # packages/contracts/CONTRACTS.md; `/api/v1/worker/*` is covered by its own tests.
@@ -49,6 +51,49 @@ ROUTES = [
     ("POST", "/api/v1/runs", "/api/v1/runs", SCOPE_RUNS, {"json": RUN_BODY}),
     ("POST", "/api/v1/runs/{run_id}/cancel", "/api/v1/runs/nope/cancel", SCOPE_RUNS, {}),
     ("POST", "/api/v1/decisions", "/api/v1/decisions", SCOPE_DECISIONS, {"json": {}}),
+    ("GET", "/api/v1/experiments", "/api/v1/experiments", SCOPE_READ, {}),
+    ("GET", "/api/v1/experiments/{experiment_id}", "/api/v1/experiments/nope", SCOPE_READ, {}),
+    ("GET", "/api/v1/experiments/{experiment_id}/spec", "/api/v1/experiments/nope/spec", SCOPE_READ, {}),
+    ("GET", "/api/v1/experiments/{experiment_id}/arms", "/api/v1/experiments/nope/arms", SCOPE_READ, {}),
+    ("GET", "/api/v1/experiments/{experiment_id}/spend", "/api/v1/experiments/nope/spend", SCOPE_READ, {}),
+    ("GET", "/api/v1/experiments/{experiment_id}/report", "/api/v1/experiments/nope/report", SCOPE_READ, {}),
+    ("POST", "/api/v1/experiments", "/api/v1/experiments", SCOPE_EXPERIMENTS, {"json": {"spec_yaml": "x: 1"}}),
+    (
+        "POST",
+        "/api/v1/experiments/{experiment_id}/status",
+        "/api/v1/experiments/nope/status",
+        SCOPE_EXPERIMENTS,
+        {"json": {"status": "running"}},
+    ),
+    ("POST", "/api/v1/experiments/{experiment_id}/stop", "/api/v1/experiments/nope/stop", SCOPE_EXPERIMENTS, {}),
+    (
+        "POST",
+        "/api/v1/experiments/{experiment_id}/ceiling",
+        "/api/v1/experiments/nope/ceiling",
+        SCOPE_EXPERIMENTS,
+        {"json": {"ceiling_usd": 1}},
+    ),
+    (
+        "POST",
+        "/api/v1/experiments/{experiment_id}/scores",
+        "/api/v1/experiments/nope/scores",
+        SCOPE_EXPERIMENTS,
+        {"json": {"run_id": "r", "scores": {"m": 1}, "source": "s"}},
+    ),
+    (
+        "POST",
+        "/api/v1/experiments/{experiment_id}/slots/attempt",
+        "/api/v1/experiments/nope/slots/attempt",
+        SCOPE_EXPERIMENTS,
+        {"json": SLOT},
+    ),
+    (
+        "POST",
+        "/api/v1/experiments/{experiment_id}/slots/abandon",
+        "/api/v1/experiments/nope/slots/abandon",
+        SCOPE_EXPERIMENTS,
+        {"json": SLOT},
+    ),
     ("GET", "/api/v1/drafts", "/api/v1/drafts", SCOPE_AUTHORING, {}),
     ("POST", "/api/v1/drafts", "/api/v1/drafts", SCOPE_AUTHORING, {"json": {"agent_id": "research-analyst"}}),
     ("GET", "/api/v1/drafts/{draft_id}/review", "/api/v1/drafts/d1/review", SCOPE_AUTHORING, {}),

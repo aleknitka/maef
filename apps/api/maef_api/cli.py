@@ -118,7 +118,8 @@ def _parser() -> argparse.ArgumentParser:
         "--scopes",
         required=True,
         metavar="a,b",
-        help="comma list of: read, runs:write, decisions:write, authoring, admin (admin implies all)",
+        help="comma list of: read, runs:write, decisions:write, experiments:write, authoring, admin "
+        "(admin implies all)",
     )
     t.add_parser("list")
     t.add_parser("revoke").add_argument("id")
@@ -132,7 +133,10 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--force", action="store_true", help="reset even while runs hold a reservation")
     s = sub.add_parser("lint", help="validate definition files (default: this repository)")
     s.add_argument("paths", nargs="*", metavar="PATH")
-    e = sub.add_parser("experiment", help="experiment specs (local: reads the project folder)")
+    e = sub.add_parser(
+        "experiment",
+        help="experiments: validate, plan and estimate are local; run, status, report, list and stop use the API",
+    )
     exp_sub = e.add_subparsers(dest="experiment_cmd", required=True)
     s = exp_sub.add_parser("validate", help="check a spec file against the project's definitions")
     s.add_argument("spec", metavar="SPEC.yaml")
@@ -141,6 +145,25 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--json", action="store_true")
     s = exp_sub.add_parser("estimate", help="validate, then estimate what the experiment will cost")
     s.add_argument("spec", metavar="SPEC.yaml")
+    s.add_argument("--json", action="store_true")
+    s = exp_sub.add_parser("run", help="create an experiment from a spec (or --resume one) and drive it to the end")
+    s.add_argument("spec", nargs="?", metavar="SPEC.yaml")
+    s.add_argument("--resume", metavar="ID", help="continue an existing experiment (no spec argument)")
+    s.add_argument("--yes", action="store_true", help="skip the cost confirmation")
+    s.add_argument("--concurrency", type=int, default=1, metavar="N")
+    s.add_argument("--timeout", type=float, metavar="SECONDS", help="stop submitting after this long (exit 3)")
+    s.add_argument("--no-grade", action="store_true", help="do not grade finished runs here")
+    s.add_argument("--max-attempts", type=int, default=3, metavar="N", help="attempts per slot lost to infrastructure")
+    s = exp_sub.add_parser("stop", help="stop an experiment: a running driver submits nothing more (resumable)")
+    s.add_argument("id")
+    s.add_argument("--reason", metavar="TEXT")
+    s = exp_sub.add_parser("status", help="progress, spend and ETA of an experiment")
+    s.add_argument("id")
+    s.add_argument("--json", action="store_true")
+    s = exp_sub.add_parser("report", help="per-arm metrics and losses (a stand-in for the statistical report)")
+    s.add_argument("id")
+    s.add_argument("--json", action="store_true")
+    s = exp_sub.add_parser("list", help="stored experiments, newest first")
     s.add_argument("--json", action="store_true")
     s = sub.add_parser("schema", help="JSON Schemas of the definition formats")
     schema_sub = s.add_subparsers(dest="schema_cmd", required=True)
@@ -459,6 +482,100 @@ def _experiment_estimate(args, spec, arms) -> int:
         print(json.dumps(result.to_dict(), indent=2))
     else:
         print(render(result))
+    return EXIT_OK
+
+
+def _money(value: float | None) -> str:
+    return "unknown" if value is None else f"${value:,.4f}"
+
+
+def _table(rows: list[list[str]]) -> str:
+    widths = [max(len(r[i]) for r in rows) for i in range(len(rows[0]))]
+    return "\n".join("  ".join(cell.ljust(w) for cell, w in zip(r, widths, strict=True)).rstrip() for r in rows)
+
+
+def _number(value: float | None) -> str:
+    return "-" if value is None else f"{value:.4g}"
+
+
+def _experiment_status_text(d: dict) -> str:
+    p, s = d["progress"], d["spend"]
+    lines = [
+        f"experiment: {d['id']}",
+        f"status: {d['status']}" + (f" ({d['stop_reason']})" if d.get("stop_reason") else ""),
+        f"progress: {p['done']}/{p['total']} done",
+    ]
+    rows = [["arm", "done", "in flight", "queued", "lost", "abandoned"]]
+    rows += [
+        [arm, *(str(a[k]) for k in ("done", "in_flight", "queued", "lost", "abandoned"))]
+        for arm, a in p["by_arm"].items()
+    ]
+    lines.append(_table(rows))
+    ceiling = f" of ceiling {_money(s['ceiling_usd'])}" if s.get("ceiling_usd") is not None else " (no ceiling)"
+    lines.append(f"spend: {_money(s['spent_usd'])}{ceiling}; reserved in flight {_money(s['reserved_usd'])}")
+    eta = d.get("eta_seconds")
+    lines.append("eta: " + ("unknown (nothing has finished)" if eta is None else f"about {eta:.0f}s"))
+    return "\n".join(lines)
+
+
+def _experiment_report_text(r: dict) -> str:
+    lines = [f"experiment: {r['experiment_id']} ({r['status']})"]
+    rows = [["metric", "arm", "n", "mean", "min", "max"]]
+    for metric in r["metrics"]:
+        for arm, per in r["arms"].items():
+            m = per[metric]
+            rows.append([metric, arm, str(m["n"]), _number(m["mean"]), _number(m["min"]), _number(m["max"])])
+    lines.append(_table(rows))
+    lines.append("losses:")
+    loss_rows = [["arm", "infrastructure losses", "abandoned", "failed (agent)"]]
+    loss_rows += [
+        [arm, str(v["infrastructure_losses"]), str(v["abandoned"]), str(v["failed"])] for arm, v in r["losses"].items()
+    ]
+    lines.append(_table(loss_rows))
+    lines.extend(f"note: {n}" for n in r.get("notes", []))
+    return "\n".join(lines)
+
+
+def _experiment_remote(client: MaefClient, args) -> int:
+    """The experiment commands that talk to the API."""
+    cmd = args.experiment_cmd
+    if cmd == "run":
+        from .experiments.drive import run_experiment
+
+        if (args.spec is None) == (args.resume is None):
+            _err("give either a spec file or --resume ID")
+            return EXIT_USAGE
+        if args.concurrency < 1 or args.max_attempts < 1:
+            _err("--concurrency and --max-attempts must be at least 1")
+            return EXIT_USAGE
+        return run_experiment(
+            client,
+            args.spec,
+            resume=args.resume,
+            yes=args.yes,
+            concurrency=args.concurrency,
+            timeout=args.timeout,
+            do_grade=not args.no_grade,
+            max_attempts=args.max_attempts,
+            history=_history_lookup(),
+        )
+    if cmd == "stop":
+        record = client.experiment_stop(args.id, args.reason)
+        print(f"{record['id']}: {record['status']}" + (f" ({record['stop_reason']})" if record["stop_reason"] else ""))
+    elif cmd == "status":
+        detail = client.experiment_get(args.id)
+        detail.pop("slots", None)
+        _out(args, detail, _experiment_status_text(detail))
+    elif cmd == "report":
+        rep = client.experiment_report(args.id)
+        _out(args, rep, _experiment_report_text(rep))
+    elif cmd == "list":
+        records = client.experiment_list()
+        _out(
+            args,
+            records,
+            "\n".join(f"{r['id']}\t{r['status']}\t{r['created_at']}\t{r['question']}" for r in records),
+        )
     return EXIT_OK
 
 
@@ -799,7 +916,9 @@ def main(argv: list[str] | None = None, client: MaefClient | None = None) -> int
         if args.cmd == "lint":
             return _lint(args)
         if args.cmd == "experiment":
-            return _experiment(args)
+            if args.experiment_cmd in ("validate", "plan", "estimate"):
+                return _experiment(args)
+            return _experiment_remote(client or MaefClient(HttpTransport()), args)
         if args.cmd == "schema":
             return _schema_export(args)
         if args.cmd == "admin":
