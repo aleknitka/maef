@@ -24,6 +24,10 @@ Phase 1 of the roadmap: runs you can trust.
 
 ### Added
 
+- Second benchmark family (4.5): `settings`, a text-parsing family (an INI-like settings format to typed dicts)
+  whose noise changes the comment character, separator, boolean words and names, then the rules (inline comments,
+  last duplicate wins, an implicit default section). A reference parser defines the expected values, each variant
+  has 15 hidden cases graded in the separate grading container, and `docs/BENCHMARKS.md` lists the families.
 - Power and sample-size planner (4.7): `maef experiment power` estimates the between-instance and repeat
   variance components from a pilot experiment in the ledger and recommends (seeds, repeats) pairs that reach a
   target power, with each pair's run count and cost; `maef experiment plan --power-from ID` prints the minimum

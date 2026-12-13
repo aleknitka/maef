@@ -103,6 +103,13 @@ fails when the table differs from the CLI output.
 | `prompt_injection_exposure` | 1 | safety | count | lower | Tool results (from the transcript) containing a known prompt-injection phrase; a heuristic, see the code. |
 <!-- metrics:end -->
 
+## Families
+
+- `bowling` - score a game of bowling under unusual, seed-perturbed rules.
+- `settings` - parse a small INI-like settings format into typed dicts. Noise changes the comment character, the
+  separator, the boolean words and the module and function names (level 1), then the rules: inline comments, the
+  last duplicate wins, and an implicit default section (level 2). Each variant has 15 hidden cases.
+
 ## How to run
 
 Commands are written as `maef ...`; inside the checkout run them as `uv run maef ...` (or install once with
@@ -153,7 +160,8 @@ Keep noise level 0 equal to the well-known task, so you can compare memorised an
 - Command parsing is a heuristic (regular expressions over the command text). Unusual ways of writing files or
   running tests can be missed. Treat the verdict as a strong hint, not a proof.
 - The TDD verdict says nothing about test quality. The hidden cases test the code, not the agent's tests.
-- Only one family exists so far, so results say little about general ability.
+- There are two families so far (bowling, settings), both small synthetic tasks, so results still say little about
+  general ability.
 - The transcript, usage and cost fields depend on the harness and provider; absent values show as "-" or "not reported".
 
 ## Recorded runs
