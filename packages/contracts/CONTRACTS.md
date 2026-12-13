@@ -4,7 +4,7 @@
 `schema_version`, `id`, `version`, `display_name`, `description`, `capabilities[]`, `instructions` path, `skills[]` paths, `tools[]` built-in tool names (`current_time`, `read_agent_file`; unknown names fail `Definitions.resolve`), `mcp_servers[]` logical IDs, `runtime` (kind, model_profile, sandbox_profile), `budget` and `outputs[]`.
 
 ## ModelEndpointProfile (implemented v1alpha1)
-One file per profile in `model-profiles/<id>.yaml` (gitignored: profiles are local, per-machine configuration), served at `GET /api/v1/model-profiles[/{id}]`. Fields: `schema_version`, `id`, `version`, `display_name`, `vendor`, `api_dialect` (`bedrock-converse`, `openai-compatible`, `anthropic`, `cli-adapter`), `endpoint` (`kind: amazon-bedrock`, `region`, `model_id`, `routing`: `in-region` | `geo` | `global`), `credential_ref` (a reference such as `aws:default-chain`, never a secret), `capabilities` (`input_modalities[]`, `streaming`), `timeout_seconds`, `max_retries`, Unknown fields are rejected so a stray `api_key` cannot be committed into a profile.
+One file per profile in `model-profiles/<id>.yaml` (gitignored: profiles are local, per-machine configuration), served at `GET /api/v1/model-profiles[/{id}]`. Fields: `schema_version`, `id`, `version`, `display_name`, `vendor`, `api_dialect` (`bedrock-converse`, `openai-compatible`, `anthropic`, `cli-adapter`), `endpoint` (`kind: amazon-bedrock`, `region`, `model_id`, `routing`: `in-region` | `geo` | `global`), `credential_ref` (a reference such as `aws:default-chain`, never a secret), `capabilities` (`input_modalities[]`, `streaming`), `timeout_seconds`, `max_retries`, `pricing` (optional, see Experiment cost guard). Unknown fields are rejected so a stray `api_key` cannot be committed into a profile.
 
 ## TaskSubmission (preview implemented)
 `agent_id`, `instruction`, optional `budget`. Optional `agent_revision` (40-hex commit sha, or a branch/tag name resolved to a sha at submit time; see Definition authoring). Future: `context_refs`, `artifact_targets`, `priority`, `idempotency_key`, `approval_policy`, `worker_class`.
@@ -35,6 +35,149 @@ An agent and its model profile pinned for a run (`Definitions.resolve`): `agent`
 
 ## ExecutionEvent, ResultManifest, run ledger (implemented)
 Ledger backends: `MAEF_DB` is a SQLite path (default `runs/maef.db`) or a `postgresql://user:pass@host/db` URL (needs the optional `postgres` extra, psycopg 3); the same `Ledger` interface and test suite run on both, and `Ledger.open(target)` picks the adapter. Postgres starts at the latest schema (`schema_version` table, BIGINT tokens, JSONB payloads); admission locks the budget account row (`FOR UPDATE`) and `claim` leases the oldest queued run with `FOR UPDATE SKIP LOCKED`, so many API and worker processes can share one database. `run_events` and `audit_log` reject UPDATE/DELETE on both (SQLite triggers, a Postgres trigger function). `run_events` is append-only (triggers reject UPDATE/DELETE) with gapless `seq` per run. Usage is integer tokens as reported by the provider. Admission reserves `min(max_tokens, worst-case tokens)` in one write transaction (`BEGIN IMMEDIATE` on SQLite, row locks on Postgres) and fails closed on dirty or unknown git state (dirty allowed only with an explicit flag, recorded in the `task.created` event). `settle` charges the actual tokens and returns the remainder. Read-only `GET /api/v1/runs` and `GET /api/v1/runs/{id}`.
+
+## Experiment cost guard (implemented, phase 3.4)
+
+Costs are in US dollars. An experiment with a `ceiling_usd` stops before a run would take it past the ceiling, and
+`maef experiment estimate` shows what an experiment is likely to cost before it runs. Code: `experiments/cost.py`
+(prices, estimate, render), `models.py` (`Pricing`, `ModelEndpointProfile.pricing`), `ledger.py` (`experiment_spend`,
+`set_ceiling`, `token_history`), `runs.py` (`Runs.reservation`), `experiments/run.py` (the guard in `Scheduler`) and
+`cli.py` (`maef experiment estimate`).
+
+### Pricing on a model profile
+
+A model profile may carry a `pricing` block. Prices are per million tokens:
+
+```yaml
+pricing:
+  input_usd_per_mtok: 0.075
+  output_usd_per_mtok: 0.30
+  cache_read_usd_per_mtok: 0.015   # optional
+  source: https://openrouter.ai/thinkingmachines/inkling-2-mini
+  as_of: 2026-12-13
+```
+
+- `input_usd_per_mtok` and `output_usd_per_mtok` are required. `cache_read_usd_per_mtok` and
+  `cache_write_usd_per_mtok` are optional. Every price is `>= 0`. An unset cache price is charged at the input price.
+- `source` (a URL or a note) and `as_of` (a date) are required. The prices are the operator's claim, not the
+  provider's. `as_of` shows how old they are.
+- Unknown keys are rejected, as in the rest of the profile.
+
+### Free, priced and unknown
+
+`price_kind` gives each profile one of three kinds:
+
+- **free**: `credential_ref` is `none:local`, which wins over any pricing, or every price set is 0. Cost is 0.
+- **priced**: has a `pricing` block with at least one price above 0.
+- **unknown**: has no `pricing` block. Its cost cannot be computed.
+
+### How cost is computed
+
+`cost_of(tokens, pricing)` takes the token counts `input`, `output`, `cache_read` and `cache_write`. The `input`
+count includes the cache reads and writes, as every adapter reports it. So:
+
+- The cache parts are charged at their own price, or at the input price when that is unset.
+- The rest of the input is charged at the input price.
+- Output is charged at the output price. Reasoning tokens are part of the output count.
+
+Nothing is counted twice. For spend in an experiment, `Ledger.experiment_spend` charges a run's provider-reported
+`cost_usd` when any of its usage events carries one, and prices the tokens only otherwise. The estimate never uses
+reported costs. It uses prices.
+
+### Estimate
+
+`estimate(spec, arms, profiles, history)` gives each arm one basis, the first that applies:
+
+- **free**: the profile is free, either `none:local` or every price set at 0. The arm costs $0. `ArmEstimate.local` is
+  true for a local arm and false for a zero-priced remote one. The rendered label and the `--json` field follow it.
+- **unknown**: the profile has no pricing. The arm's cost is unknown, and so is the total. An arm with inline
+  `overrides` also gets this basis, whatever its profile. Its `usd`, `tokens_per_run` and `usd_per_run` are None,
+  and the note reads `arm <name>: arms with overrides are not supported yet`.
+- **history**: at least `MIN_HISTORY` (3) finished agent runs have the same agent definition digest and profile digest.
+  The estimate uses the mean input and output tokens of up to `HISTORY_LIMIT` (50) of the newest such runs. Runs lost
+  to infrastructure, cancelled runs and runs that reported no usage are left out. History holds only input and output
+  totals, so all of its input is priced at the input price, and the cache prices are not applied.
+- **worst_case**: otherwise. The reservation is the smaller of `budget.max_tokens` and the ledger's worst-case token
+  bound for the run. Every token is priced at the dearest of the profile's set prices (input, output, and the cache
+  prices when set). It is an upper bound and usually far above the real cost.
+
+The total is the sum of the arms, or unknown when any arm is unknown.
+
+The worst case uses the longest rendered task over the spec's seeds and noise levels as its prompt size. That leaves out
+the agent's instructions, the tool specifications and the MCP allowance that admission adds. So when the budget does
+not cap the bound, the estimate's worst case can be slightly low. The guard does not have this gap: it uses
+`Runs.reservation`, the figure admission reserves.
+
+`render` prints a free local arm as `free (local model): $0` and a zero-priced remote arm as `free (priced at $0): $0`.
+Amounts under $1 get four decimals. The example below was built by calling `render()`
+on an `Estimate` of the same shape. The numbers are illustrative, not from a real run.
+
+```
+estimated cost:
+  with-skill: 45 runs, $0.3333 (basis: history; $0.0074 per run, 38120 in / 2214 out tokens per run)
+  without-skill: 45 runs, $21.71 (basis: worst_case; $0.4825 per run, 1190000 in / 80000 out tokens per run)
+total: $22.05
+note: worst_case is an upper bound: the budget's reservation, every token at the dearest set price; history (at least 3 finished runs of the same agent and profile) gives a closer figure
+```
+
+### The guard
+
+When an experiment has a `ceiling_usd`, the scheduler checks before each submit. It submits the run only if
+
+```
+spent + reserved of unsettled runs + this run's reservation <= ceiling_usd
+```
+
+where each reserved or reservation amount is priced at its arm's dearest price:
+
+- `spent` is `Spend.spent_usd`, the spend over every run linked to the experiment (see How cost is computed).
+- Unsettled runs are the runs the ledger has not settled yet, queued and running ones included. Their full reservation
+  counts.
+- This run's reservation is `Runs.reservation`.
+- Free arms count as 0.
+
+The guard is conservative on purpose. An unsettled run's spend so far is counted in `spent`, and its full reservation is
+counted again in the reserved part. So the guard can stop earlier than the true spend requires. A ceiling below the
+worst case of one run stops the experiment before its first run.
+
+### `price_unknown`
+
+If a spec has a `ceiling_usd` and any arm's profile has no pricing, `Scheduler.run()` raises `SchedulerError` with code
+`price_unknown`, before the experiment's status changes. The message names the arms. Fix it by adding `pricing` to those
+profiles, or by clearing the ceiling. Arms on free or priced profiles are fine.
+
+### Ceiling stop and resume
+
+- When the next run would pass the ceiling, the scheduler submits nothing more. The slot stays `planned`, at the
+  front of the queue. The experiment becomes `stopped` with `stop_reason` `ceiling`. The `stopped` progress event
+  carries that reason.
+- Runs already submitted keep going, as with any stop.
+- Resuming is a new `run()`. It reads `ceiling_usd` from the store. With the same ceiling it stops again at once, and no
+  run is submitted.
+- To continue, raise the ceiling with `Ledger.set_ceiling` (or the backend's `set_ceiling`) and run again. The value
+  must be above 0, or `None` clears the ceiling. It can be set in any status. A finished experiment is never run again,
+  so the ceiling has no effect on it.
+
+### CLI
+
+`maef experiment estimate SPEC.yaml [--json]` validates the spec as `plan` does. Errors go to stderr, with exit code 2.
+It then resolves each arm's model profile and prints the estimate, with exit code 0. An arm with inline `overrides`
+does not make the command fail; it shows as unknown. It submits nothing and does not change the ledger. `--json`
+prints the `Estimate` object: `arms` (each with `arm`, `runs`, `basis`, `local`, `tokens_per_run`, `usd_per_run` and
+`usd`), `total_usd` and `notes`.
+
+History comes from the ledger at `MAEF_DB`, or else `runs/maef.db` in the project. If that is a SQLite path and the
+file does not exist, there is no history, and nothing is created. If the ledger cannot be opened, the estimate goes
+on without history. Opening an existing ledger migrates it forward, as every other command that opens the ledger does.
+
+### Not implemented yet
+
+- Confirmation before a run. `confirm_estimate` exists in `cost.py`, and only the tests call it. Task 3.5 wires it into
+  `maef experiment run`.
+- `maef experiment run` and any HTTP route. The guard runs only where a `Scheduler` runs, in process.
+- Arms with inline `overrides`. They are not estimated (basis `unknown`), and the scheduler refuses them with
+  `NotImplementedError`. Named variants (`agent@variant`) are priced and run normally.
+- Full prompt size in the estimate's worst case. See Estimate.
 
 ## Experiment scheduler (implemented, phase 3.3)
 
@@ -85,6 +228,7 @@ When a run ends, its ending (`ending_of` on the terminal reason) decides what ha
   experiment `stopped` and `stop_reason` set.
 - Runs already submitted are not cancelled. They keep going, and the next `run()` follows them.
 - A `KeyboardInterrupt` during the loop is treated as `stopped_by_user`.
+- The cost guard can stop the loop as well, with `stop_reason` `ceiling`. See Experiment cost guard.
 - `run()` clears the stop flag when it starts. So calling `run()` again on the same `Scheduler` resumes the
   experiment. A `stop()` called while `run()` is not executing is forgotten.
 - On each `run()` the scheduler reads the slots. Planned slots are queued. Submitted slots whose runs are still going
@@ -123,6 +267,8 @@ When a run ends, its ending (`ending_of` on the terminal reason) decides what ha
   `SchedulerError` with code `slot_missing`.
 - An arm with an inline `overrides` block makes `run()` raise `NotImplementedError`, before the experiment's status
   changes. Named variants (`agent@variant`) run normally.
+- With a `ceiling_usd`, an arm whose model profile has no pricing makes `run()` raise `SchedulerError` with code
+  `price_unknown`, before the experiment's status changes. See Experiment cost guard.
 
 ### SchedulerResult
 
@@ -135,6 +281,8 @@ When a run ends, its ending (`ending_of` on the terminal reason) decides what ha
   retry is `planned`.
 - `attempts_used`: the sum of the latest attempt numbers. `retries`: the attempts beyond the first.
 - `abandoned`: the `SlotKey`s that were abandoned.
+- `spent_usd`: what the experiment's runs have cost so far, read from the store when the result is built. A provider's
+  reported cost is used where there is one, else the tokens priced at the arm's profile.
 
 ### Backend protocol
 
@@ -145,16 +293,21 @@ When a run ends, its ending (`ending_of` on the terminal reason) decides what ha
 - `add_attempt(key) -> int`, `abandon(key)`
 - `submit(agent_ref, instruction, budget, slot) -> run id`, which raises `SubmitRefused(code, message)` on refusal
 - `run(run_id) -> RunRecord | None`
+- `arm_profiles(id) -> dict[arm, ModelEndpointProfile]`, re-read on every call
+- `reservation(agent_ref, instruction, budget) -> int`, the tokens admission would reserve
+- `spend(id) -> Spend`, what the experiment's runs cost so far and what is still reserved
+- `set_ceiling(id, usd)`
 
 `LocalBackend(ledger, runs)` is the in-process version. It calls the ledger and `Runs` directly. An unknown experiment
 raises `SchedulerError` with code `experiment_unknown`. Store errors from `set_status`, `add_attempt` and `abandon`
-(for example `AdmissionError`) propagate unchanged.
+(for example `AdmissionError`) propagate unchanged. `arm_profiles` and `reservation` raise `SchedulerError` with code
+`definition_unresolved` when an agent cannot be pinned.
 
 ### Not implemented yet
 
 - The `maef experiment run` CLI command and the HTTP routes (task 3.5), and the HTTP backend.
 - Cancelling in-flight runs on stop. Stop only prevents new submissions.
-- Enforcing `ceiling_usd`, and any use of `splits`.
+- Any use of `splits`.
 - Inline `overrides` (refused, see above).
 - Reports and statistics (phase 4).
 
@@ -179,7 +332,7 @@ commands for experiments yet (task 3.5). The scheduler that fills the slots is d
 | `status` | `planned` (the default), `running`, `stopped` or `finished`. |
 | `stop_reason` | Free text, set with the status. |
 | `shuffle_seed` | The seed given, or 31 random bits. `order_slots` uses it for the run order (see Experiment scheduler). |
-| `ceiling_usd` | From the spec. Stored, not used. |
+| `ceiling_usd` | From the spec, or set with `set_ceiling`. Read by the cost guard at the start of each `run()`. |
 | `arms` | JSON map from arm name to `{agent, fingerprint, definition_digest, profile_digest}`, as passed in. |
 
 `experiment_slots` (one row per slot and attempt): `experiment_id`, `arm`, `seed`, `noise`, `repeat_no` (1 or more),
@@ -263,7 +416,6 @@ Keys: `planned`, `submitted`, `abandoned`, `succeeded`, `failed`, `cancelled`, `
 
 - Routes and CLI commands for experiments (task 3.5). Outside the scheduler, nothing in `apps/api/maef_api` calls the
   store methods above except `admit`, and `maef experiment plan` still only prints.
-- Stopping an experiment on `ceiling_usd`. The value is stored and not read.
 - Reports and statistics (phase 4).
 
 ## Experiment spec (implemented, phase 3.1)
@@ -320,7 +472,7 @@ ceiling_usd: 2.0
   registry check comes with task 4.1.
 - `budget_per_run` (optional): a budget with `max_tokens`, `max_turns` or `max_duration_seconds`. It can only
   tighten each arm's budget, as in a run request. Example: `{max_tokens: 300000, max_turns: 30}`.
-- `ceiling_usd` (optional): a number above 0. It is accepted and not used yet.
+- `ceiling_usd` (optional): a number above 0, the dollar ceiling for the whole experiment. See Experiment cost guard.
 - `design` (optional, default `one_factor`): `one_factor` or `factorial`. `factorial` is refused for now (see below).
 - `splits` (optional): a map of split name to a list of seeds. Split names match the arm name pattern. The plan
   shows each seed's split. Nothing uses splits yet.
@@ -422,7 +574,7 @@ warnings.
 - Saving a plan. The store exists (see Experiment store), but no route or CLI command creates an experiment yet, so
   `maef experiment plan` only prints.
 - The metric name registry check. Metric names are only checked for shape (task 4.1).
-- Use of `splits` and `ceiling_usd`. Both are validated, but nothing reads them.
+- Use of `splits`. It is validated, but nothing reads it.
 - Factorial design (task 4.6).
 
 ## Agent variants (implemented, phase 2.6)

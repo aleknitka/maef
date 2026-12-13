@@ -17,7 +17,9 @@ import hashlib
 import re
 import secrets
 import uuid
+from collections.abc import Callable
 from contextlib import contextmanager
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -63,6 +65,21 @@ class AlreadyTerminal(Exception):
 
 class UnknownExperiment(Exception):
     pass
+
+
+@dataclass
+class Spend:
+    """What an experiment's linked runs have cost so far and what the unsettled ones may still cost.
+
+    `spent_usd` sums, per run, the `cost_usd` the provider reported if any usage event of that run carried one,
+    else the priced tokens (the caller's `price`; no price means 0). `reserved_by_arm` holds the reserved
+    tokens of linked runs that are not settled yet; their total is `reserved_tokens_in_flight`."""
+
+    spent_usd: float = 0.0
+    reserved_tokens_in_flight: int = 0
+    reserved_by_arm: dict[str, int] = field(default_factory=dict)
+    tokens_by_arm: dict[str, dict[str, int]] = field(default_factory=dict)
+    reported_runs: int = 0  # runs whose cost came from the provider's report
 
 
 class AdmissionError(Exception):
@@ -594,6 +611,83 @@ class Ledger:
                 "AND noise=? AND repeat_no=? AND attempt=?",
                 (key.experiment_id, key.arm, key.seed, key.noise, key.repeat, latest["attempt"]),
             )
+
+    def set_ceiling(self, experiment_id: str, usd: float | None) -> None:
+        """Set or clear (None) the experiment's dollar ceiling. Allowed in any status; a finished
+        experiment ignores it. The scheduler reads it at the start of each `run()`."""
+        if usd is not None and not usd > 0:
+            raise ValueError("ceiling_usd must be greater than 0")
+        with self._transaction() as conn:
+            row = conn.execute("SELECT 1 FROM experiments WHERE id=?" + self.d.row_lock, (experiment_id,)).fetchone()
+            if row is None:
+                raise UnknownExperiment(experiment_id)
+            conn.execute("UPDATE experiments SET ceiling_usd=? WHERE id=?", (usd, experiment_id))
+
+    def experiment_spend(
+        self, experiment_id: str, price: Callable[[str, dict[str, int]], float] | None = None
+    ) -> Spend:
+        """Spend over every run linked to the experiment (any attempt, abandoned slots included). The SQL
+        sums tokens and reported cost per run; `price(arm, tokens)` (tokens: input, output, cache_read,
+        cache_write; input includes the cache parts) does the pricing, so the ledger holds no price table."""
+        d = self.d
+        with self.connect() as conn:
+            if conn.execute("SELECT 1 FROM experiments WHERE id=?", (experiment_id,)).fetchone() is None:
+                raise UnknownExperiment(experiment_id)
+            rows = conn.execute(
+                "SELECT s.arm AS arm, r.id AS run_id, rv.reserved_tokens AS reserved, "
+                "CASE WHEN rv.settled_tokens IS NULL THEN 0 ELSE 1 END AS settled, "
+                f"COALESCE(SUM({d.json_int('e.payload', 'input_tokens')}), 0) AS i, "
+                f"COALESCE(SUM({d.json_int('e.payload', 'output_tokens')}), 0) AS o, "
+                f"COALESCE(SUM({d.json_int('e.payload', 'cache_read_tokens')}), 0) AS cr, "
+                f"COALESCE(SUM({d.json_int('e.payload', 'cache_write_tokens')}), 0) AS cw, "
+                f"COALESCE(SUM({d.json_float('e.payload', 'cost_usd')}), 0) AS cost, "
+                f"COALESCE(SUM(CASE WHEN {d.json_float('e.payload', 'cost_usd')} IS NULL THEN 0 ELSE 1 END), 0) "
+                "AS reported "
+                "FROM experiment_slots s JOIN runs r ON r.id = s.run_id "
+                "JOIN reservations rv ON rv.run_id = r.id "
+                "LEFT JOIN run_events e ON e.run_id = r.id AND e.type='usage.recorded' "
+                "WHERE s.experiment_id=? GROUP BY s.arm, r.id, rv.reserved_tokens, rv.settled_tokens",
+                (experiment_id,),
+            ).fetchall()
+        spend = Spend()
+        for r in rows:
+            tokens = {
+                "input": int(r["i"]),
+                "output": int(r["o"]),
+                "cache_read": int(r["cr"]),
+                "cache_write": int(r["cw"]),
+            }
+            totals = spend.tokens_by_arm.setdefault(r["arm"], dict.fromkeys(tokens, 0))
+            for k, v in tokens.items():
+                totals[k] += v
+            if r["reported"]:
+                spend.spent_usd += float(r["cost"])
+                spend.reported_runs += 1
+            elif price is not None:
+                spend.spent_usd += price(r["arm"], tokens)
+            if not r["settled"]:
+                spend.reserved_by_arm[r["arm"]] = spend.reserved_by_arm.get(r["arm"], 0) + int(r["reserved"])
+                spend.reserved_tokens_in_flight += int(r["reserved"])
+        return spend
+
+    def token_history(self, definition_digest: str, profile_digest: str, limit: int = 50) -> builtins.list[dict]:
+        """Token use of the newest `limit` finished agent runs with this definition and profile, as
+        {"input_tokens", "output_tokens"} per run. Runs lost to infrastructure and cancelled runs are left
+        out: their usage is partial. Only runs that reported usage count."""
+        d = self.d
+        with self.connect() as conn:
+            rows = conn.execute(
+                "SELECT r.id AS id, r.terminal_reason AS reason, "
+                f"COALESCE(SUM({d.json_int('e.payload', 'input_tokens')}), 0) AS i, "
+                f"COALESCE(SUM({d.json_int('e.payload', 'output_tokens')}), 0) AS o, COUNT(e.run_id) AS n "
+                "FROM runs r LEFT JOIN run_events e ON e.run_id = r.id AND e.type='usage.recorded' "
+                "WHERE r.definition_digest=? AND r.profile_digest=? AND r.status IN ('succeeded', 'failed') "
+                "AND r.kind='agent' GROUP BY r.id, r.terminal_reason, r.finished_at "
+                f"ORDER BY r.finished_at DESC, r.id DESC LIMIT ?",
+                (definition_digest, profile_digest, limit * 2),
+            ).fetchall()
+        kept = [r for r in rows if r["n"] and ending_of(r["reason"]) != "infrastructure"]
+        return [{"input_tokens": int(r["i"]), "output_tokens": int(r["o"])} for r in kept[:limit]]
 
     def admit_decision(
         self, decision: DecisionTask, *, reserve: int, max_duration_seconds: int, account_id: str = "default"
