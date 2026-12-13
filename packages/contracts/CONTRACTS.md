@@ -73,6 +73,12 @@ Rules:
   `unset` or `ignored`. It never shows `rejected`, because the manifest is written before the first call (see "Run
   manifest" below).
 
+### Request builders and `maef agent render` (implemented, phase 2.7)
+
+Each HTTP adapter (`openai_compatible.py`, `anthropic.py`, `bedrock.py`) has a pure `build_request`: it returns the
+exact JSON body of one model call, with no credentials and no network. `converse()` sends that body, and
+`maef agent render` (`render.py`) prints it. Both use the same function, so render cannot drift from what is sent.
+
 ### runtime.skills_mode and runtime.tool_limits (implemented, phase 2.5)
 
 Two `runtime` fields change what the agent's prompt and built-in tools carry. Code: `models.py` (`SkillsMode`,

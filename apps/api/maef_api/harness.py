@@ -84,6 +84,17 @@ class LedgerSink:
         self._ledger.settle(self._run_id, tokens_used=tokens_used, status=status, terminal_reason=terminal_reason)
 
 
+def first_turn(pinned: PinnedDefinition, instruction: str) -> tuple[str, list[Message]]:
+    """The system prompt and the opening messages of a run. `maef agent render` uses the same function."""
+    return pinned.system_prompt(), [Message("user", instruction)]
+
+
+def output_cap(pinned: PinnedDefinition) -> int:
+    """max_output_tokens of every call. The agent can only narrow the profile's cap."""
+    settings = pinned.agent.runtime.model
+    return settings.max_output_tokens if settings and settings.max_output_tokens else pinned.profile.max_output_tokens
+
+
 def _size(value: object) -> int:
     return len(json.dumps(value, default=str).encode())
 
@@ -240,13 +251,12 @@ def execute(sink: RunSink, run: PreparedRun, adapter: ModelAdapter, clock=time.m
     settings = pinned.agent.runtime.model
     dropped: set[str] = set()  # settings the provider rejected; optional ones are not sent again this run
     # The agent can only narrow the profile's cap. The guard keeps the profile cap: a larger worst case is safe.
-    out_cap = settings.max_output_tokens if settings and settings.max_output_tokens else profile.max_output_tokens
+    out_cap = output_cap(pinned)
     guard = BudgetGuard(run.budget, run.reserved_tokens, profile.max_output_tokens, clock, run.cancelled)
     in_tokens = out_tokens = 0
     artifacts: list[ArtifactRef] = []
     status, reason = "failed", "internal_error"
-    system = pinned.system_prompt()
-    messages = [Message("user", run.instruction)]
+    system, messages = first_turn(pinned, run.instruction)
     started = clock()
     records: list[dict] = []
     if run.record_transcript:

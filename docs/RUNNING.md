@@ -296,6 +296,51 @@ the two arms differ in `agent.variant`, `prompt` and `harness.skills_mode`.
 - Skill text is inserted unescaped, so a skill that contains `</skill>` ends its block early.
 - To test the two as arms of an experiment, put `agent@inline` and `agent@on-demand` in the spec's `arms`.
 
+### See what an arm sends: `maef agent render`
+
+```
+maef agent render AGENT[@VARIANT] [--task TEXT] [--profile ID] [--format text|json] [--diff OTHER_REF]
+```
+
+`--task` sets the task instruction (default: the placeholder `<task instruction>`). `--profile` renders with another
+model profile in place of the agent's. `--format json` prints exactly the request body. `--diff` prints a unified diff
+of this render against `OTHER_REF`'s, or `(no differences)`.
+
+Use it to check that two arms differ only in the factor under test before paying for a run:
+
+```
+$ maef agent render tdd-engineer@low --diff tdd-engineer@medium --format json
+--- tdd-engineer@low
++++ tdd-engineer@medium
+@@ -11,7 +11,7 @@
+     }
+   ],
+   "model": "openai/gpt-oss-20b",
+-  "reasoning_effort": "low",
++  "reasoning_effort": "medium",
+   "tools": [
+```
+
+The text output has these sections: `== system prompt ==`, `== first user message ==`, `== tool definitions ==`,
+`== model settings ==` (each setting with `sent`, `unset` or `ignored`, and its wire name, for example
+`reasoning_effort: sent value="low" wire=reasoning_effort`), `== tool limits ==`, `== model profile ==` and
+`== digests ==`.
+
+The `== digests ==` section shows the definition digest and the would-be manifest digest. Its `assumes:` line lists
+what the manifest digest covers: this task text, the agent's own budget, the built-in tool specs, no sandbox container
+info, and this host's environment and harness version. Its `run time only:` line lists what the digest does not
+cover, and what makes a real run's digest differ: run ID and time, a `--max-*` budget override, the sandbox runtime's
+info, MCP tool lists, and a different host or harness build.
+
+What render does not do:
+
+- It makes no model call, reads no credential and starts no MCP server.
+- If the agent has MCP servers, the render prints a note that their tools are not in the request, and the manifest
+  digest reads `not computed (MCP tools unknown)`. With `--format json` the note goes to stderr.
+
+`--format json` is the first request body that a run sends. A test checks that it matches the body the fake model
+receives, compared as canonical JSON.
+
 ### Experiment specs
 
 An experiment spec is a YAML file that says what two or more arms are compared on. The example is

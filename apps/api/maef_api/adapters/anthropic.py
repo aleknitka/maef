@@ -62,6 +62,34 @@ class AnthropicAdapter:
         self._policy = policy or EgressPolicy()
         self._extra = {"sleep": sleep} if sleep else {}
 
+    def build_request(
+        self,
+        *,
+        system: str,
+        messages: list[Message],
+        tools: list[ToolSpec],
+        max_output_tokens: int,
+        settings: ModelSettings | None = None,
+        dropped: frozenset[str] = frozenset(),
+    ) -> dict:
+        """The exact JSON body of one Messages call. Pure: no credentials, no network."""
+        body = {
+            "model": self._endpoint.model_id,
+            "max_tokens": max_output_tokens,
+            "system": system,
+            "messages": _wire_messages(messages),
+        }
+        resolved = resolve(self.profile, settings, dropped)
+        for name, r in resolved.items():
+            if r.status == "sent" and name in ("temperature", "top_p"):
+                body[name] = r.value
+        body.update(sent_extras(resolved))
+        if tools:
+            body["tools"] = [
+                {"name": t.name, "description": t.description, "input_schema": t.input_schema} for t in tools
+            ]
+        return body
+
     def converse(
         self,
         *,
@@ -77,21 +105,14 @@ class AnthropicAdapter:
         key = self._credentials.resolve(self.profile.credential_ref)
         if key is None:
             raise CredentialError("missing_credential:anthropic")
-        body = {
-            "model": ep.model_id,
-            "max_tokens": max_output_tokens,
-            "system": system,
-            "messages": _wire_messages(messages),
-        }
-        resolved = resolve(self.profile, settings, dropped)
-        for name, r in resolved.items():
-            if r.status == "sent" and name in ("temperature", "top_p"):
-                body[name] = r.value
-        body.update(sent_extras(resolved))
-        if tools:
-            body["tools"] = [
-                {"name": t.name, "description": t.description, "input_schema": t.input_schema} for t in tools
-            ]
+        body = self.build_request(
+            system=system,
+            messages=messages,
+            tools=tools,
+            max_output_tokens=max_output_tokens,
+            settings=settings,
+            dropped=dropped,
+        )
         reply = post_json(
             f"{ep.base_url}/v1/messages",
             {"x-api-key": key.reveal(), "anthropic-version": "2023-06-01"},
