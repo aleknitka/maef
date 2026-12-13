@@ -34,6 +34,10 @@ Phase 1 of the roadmap: runs you can trust.
   may change instructions, skills, profiles and budget, but never widen tools, MCP servers, network or budget. Each
   variant pins its own digest, and the run records `variant`. Unknown or widening variants are refused with
   `unknown_variant` (404) or `variant_widens` (409), and `maef lint` checks every variant.
+- Experiment spec (phase 3.1): a YAML file in `experiments/` that names two or more arms, a task family, seeds, repeats
+  and metrics. `maef experiment validate` and `maef experiment plan` check it and list the runs, without running
+  anything. Identical arms, fixed factors that differ and unequal budgets are refused. The schema is in
+  `schemas/experiment-spec.schema.json`.
 - Run endings: every terminal reason is an agent outcome or an infrastructure loss (`ending` on the run record);
   bench reports leave losses out of the score. Model endpoint failures end as `provider_error`.
 - `maef admin account reset` starts a new budget period (audited).

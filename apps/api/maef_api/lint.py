@@ -235,3 +235,30 @@ def lint_repo(root: Path | str, only_agent: str | None = None) -> list[Finding]:
     if only_agent is not None and not (agents_dir / only_agent).is_dir():
         out.append(Finding(path=f"agents/{only_agent}", message="agent directory missing"))
     return sorted(out, key=lambda f: (f.path, f.severity != "error", f.message))
+
+
+def lint_experiments(root: Path | str) -> list[Finding]:
+    """Findings for `experiments/**/*.yaml` under `root`, at each spec's repo-relative path.
+
+    A spec whose arms cannot be pinned only because `model-profiles/` does not exist is a warning, like
+    the missing-profile finding for agents: model profiles are local and gitignored, so a clean checkout
+    (or CI) has none, and that says nothing about whether the spec is well formed."""
+    from .experiments import load_spec_file, project_definitions
+
+    root = Path(root)
+    directory = root / "experiments"
+    if not directory.is_dir():
+        return []
+    definitions = project_definitions(root)
+    out: list[Finding] = []
+    for path in sorted(directory.rglob("*.yaml")):
+        rel = path.relative_to(root).as_posix()
+        try:
+            errors = load_spec_file(path, definitions).errors
+        except (ValueError, OSError) as exc:  # e.g. an agent.yaml the registry cannot parse
+            errors = []
+            out.append(Finding(path=rel, message=f"cannot check the spec: {type(exc).__name__}: {exc}"))
+        for err in errors:
+            severity = "warning" if err.code == "missing_model_profiles" else "error"
+            out.append(Finding(path=rel, message=str(err), severity=severity))
+    return out

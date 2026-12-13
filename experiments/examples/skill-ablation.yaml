@@ -1,0 +1,17 @@
+schema_version: maef.dev/v1alpha1
+id: skill-ablation
+question: Does the python-sandbox skill help the TDD engineer?
+arms:
+  with-skill:
+    agent: tdd-engineer
+  without-skill:
+    agent: tdd-engineer@no-python-skill
+fixed: [model_profile, sandbox_profile, tools, budget, instructions]
+task:
+  family: bowling
+  noise_levels: [0, 1, 2]
+  seeds: {start: 1, count: 5}
+repeats: 3
+metrics: [hidden_pass_rate, tokens_total, cost_usd, turns]
+budget_per_run: {max_tokens: 300000, max_turns: 30}
+ceiling_usd: 2.0

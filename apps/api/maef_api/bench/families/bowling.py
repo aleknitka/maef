@@ -135,6 +135,7 @@ def _second(rng, a, pins, w_spare, mode) -> int:
 
 class Bowling:
     id = "bowling"
+    noise_levels = (0, 1, 2)
 
     def sample(self, seed: int, noise: int) -> Variant:
         rng = random.Random(f"bowling:{seed}:{noise}")  # noqa: S311  seeded generator for reproducible benchmark variants; not security-sensitive

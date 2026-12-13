@@ -207,6 +207,48 @@ variants the agent has:
 A malformed reference, or a variant that widens the base agent, returns HTTP 409 with `code` and `message`. Each run
 records its variant in `variant`, and the agent id stays the base id.
 
+### Experiment specs
+
+An experiment spec is a YAML file that says what two or more arms are compared on. The example is
+`experiments/examples/skill-ablation.yaml`. Check it, then list the runs it expands to. Nothing is run:
+
+```bash
+maef experiment validate experiments/examples/skill-ablation.yaml
+maef experiment plan experiments/examples/skill-ablation.yaml
+maef experiment plan experiments/examples/skill-ablation.yaml --json
+```
+
+`validate` prints one line when the spec is valid:
+
+```
+ok: skill-ablation (2 arms, 90 runs)
+```
+
+`plan` prints the arms, the factors that differ between them and the runs, then one row per run:
+
+```
+experiment: skill-ablation
+question: Does the python-sandbox skill help the TDD engineer?
+arms:
+  with-skill: tdd-engineer
+  without-skill: tdd-engineer@no-python-skill
+factors under test: skills
+runs: 90
+arm seed noise repeat split
+with-skill 1 0 1 -
+without-skill 1 0 1 -
+```
+
+Each arm is pinned to a model profile, so the profile must exist. Run `maef init` once to create
+`model-profiles/local-default.yaml`. Without it, both commands fail with `Model profile not found: local-default`
+and exit 2. `maef lint` shows the same problem as a warning, and it still exits 0.
+
+Errors go to stderr, one per line as `path: message`, and the exit code is 2. The rules, the `--json` shape and
+the exit codes are in [packages/contracts/CONTRACTS.md](../packages/contracts/CONTRACTS.md). Running experiments
+and their reports are not built yet.
+
+## 6. Containers: sandbox and MCP tools
+
 ## 6. Containers: sandbox and MCP tools
 
 MAEF drives containers through the `podman` or `docker` command line only (no Docker socket). It prefers Podman; set

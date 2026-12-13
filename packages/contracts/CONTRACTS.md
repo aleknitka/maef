@@ -36,6 +36,163 @@ An agent and its model profile pinned for a run (`Definitions.resolve`): `agent`
 ## ExecutionEvent, ResultManifest, run ledger (implemented)
 Ledger backends: `MAEF_DB` is a SQLite path (default `runs/maef.db`) or a `postgresql://user:pass@host/db` URL (needs the optional `postgres` extra, psycopg 3); the same `Ledger` interface and test suite run on both, and `Ledger.open(target)` picks the adapter. Postgres starts at the latest schema (`schema_version` table, BIGINT tokens, JSONB payloads); admission locks the budget account row (`FOR UPDATE`) and `claim` leases the oldest queued run with `FOR UPDATE SKIP LOCKED`, so many API and worker processes can share one database. `run_events` and `audit_log` reject UPDATE/DELETE on both (SQLite triggers, a Postgres trigger function). `run_events` is append-only (triggers reject UPDATE/DELETE) with gapless `seq` per run. Usage is integer tokens as reported by the provider. Admission reserves `min(max_tokens, worst-case tokens)` in one write transaction (`BEGIN IMMEDIATE` on SQLite, row locks on Postgres) and fails closed on dirty or unknown git state (dirty allowed only with an explicit flag, recorded in the `task.created` event). `settle` charges the actual tokens and returns the remainder. Read-only `GET /api/v1/runs` and `GET /api/v1/runs/{id}`.
 
+## Experiment spec (implemented, phase 3.1)
+
+An experiment spec is one YAML file that says what to compare. It lists two or more arms (each an agent, or an
+agent with a variant), one task family, the seeds and noise levels, the number of repeats and the metrics.
+Code: `apps/api/maef_api/experiments/spec.py` (models, validation, plan), `cli.py` (`maef experiment`),
+`lint.py` (`lint_experiments`), and `schemas/experiment-spec.schema.json`. Nothing runs or is stored yet.
+Running, reports and statistics come in tasks 3.2 to 3.5 and phase 4.
+
+Example (`experiments/examples/skill-ablation.yaml`):
+
+```yaml
+schema_version: maef.dev/v1alpha1
+id: skill-ablation
+question: Does the python-sandbox skill help the TDD engineer?
+arms:
+  with-skill:
+    agent: tdd-engineer
+  without-skill:
+    agent: tdd-engineer@no-python-skill
+fixed: [model_profile, sandbox_profile, tools, budget, instructions]
+task:
+  family: bowling
+  noise_levels: [0, 1, 2]
+  seeds: {start: 1, count: 5}
+repeats: 3
+metrics: [hidden_pass_rate, tokens_total, cost_usd, turns]
+budget_per_run: {max_tokens: 300000, max_turns: 30}
+ceiling_usd: 2.0
+```
+
+### Fields
+
+- `schema_version` (required): must be `maef.dev/v1alpha1`.
+- `id` (required): matches `^[a-z][a-z0-9-]{1,62}$`. Example: `skill-ablation`.
+- `question` (required): one line of text. The plan prints it.
+- `arms` (required): a map of at least two arms. Each arm name matches `^[a-z][a-z0-9-]{0,62}$`.
+  - `agent` (required): `<agent>` or `<agent>@<variant>`. Example: `tdd-engineer@no-python-skill`.
+  - `overrides` (optional): an inline variant with the same fields as a variant in `agent.yaml`. It is applied
+    after the named variant, under the same envelope rule. Example: `overrides: {budget: {max_turns: 10}}`.
+  - `description` (optional): free text. The plan does not print it.
+- `fixed` (optional, default empty): a list of factor names. Each one must be the same in every arm. Example:
+  `fixed: [model_profile, tools]`.
+- `task` (required):
+  - `family` (required): a benchmark family. Only `bowling` exists.
+  - `noise_levels` (required): unique integers, each one a level the family supports. Bowling supports `0`, `1`
+    and `2`.
+  - `seeds` (required): either a list of unique integers `>= 0`, such as `[1, 2, 7]`, or a range
+    `{start: 1, count: 5}` (seeds `1` to `5`). `start` is `>= 0` and `count` is `>= 1`.
+- `repeats` (required): an integer `>= 1`. Each arm and seed is run this many times.
+- `metrics` (required): unique names matching `^[a-z][a-z0-9_]{0,62}$`. Only the shape is checked. The name
+  registry check comes with task 4.1.
+- `budget_per_run` (optional): a budget with `max_tokens`, `max_turns` or `max_duration_seconds`. It can only
+  tighten each arm's budget, as in a run request. Example: `{max_tokens: 300000, max_turns: 30}`.
+- `ceiling_usd` (optional): a number above 0. It is accepted and not used yet.
+- `design` (optional, default `one_factor`): `one_factor` or `factorial`. `factorial` is refused for now (see below).
+- `splits` (optional): a map of split name to a list of seeds. Split names match the arm name pattern. The plan
+  shows each seed's split. Nothing uses splits yet.
+
+### Factors
+
+A factor is one part of an arm. The factor vocabulary is `FACTORS` in `spec.py`. Each factor is compared by its
+value, so the value is the same whenever the file contents are the same.
+
+| Factor | What it compares |
+|---|---|
+| `agent` | The base agent id. A variant keeps the base id, so this factor only differs between different agents. |
+| `instructions` | A sha256 of the instructions file bytes. |
+| `skills` | The skill file names and a sha256 of each file. |
+| `tools` | The built-in tool names, sorted. |
+| `mcp_servers` | The MCP server references, sorted. |
+| `permissions` | The agent permissions, such as `network_open`. |
+| `model_profile` | The model profile id and its digest. |
+| `sandbox_profile` | The sandbox profile id and its digest. |
+| `budget` | The effective budget, after `budget_per_run`. |
+
+In the example, `with-skill` and `without-skill` differ only in `skills`. The plan prints `factors under test: skills`.
+That line lists every factor whose value differs between arms, in the order above.
+
+### Validation rules
+
+- Shape first. The spec is checked against the models (field types, patterns, unique lists, seed ranges, disjoint
+  splits). If this pass fails, the checks below do not run, so fix those errors first.
+- Task. `task.family` must be a known family. Each noise level must be supported and listed once.
+- Design. `design: factorial` is refused with the message `factorial designs are not implemented yet`. The
+  schema accepts it so that files can be written before the feature exists. Factorial design is planned for task
+  4.6.
+- Arms must resolve. Each `agent` must name an existing agent or variant, and its profiles must exist. An arm with
+  an `overrides` block must not widen the base agent, using the same rule as `agents/<agent>/agent.yaml` variants.
+  An override that widens is reported at `arms.<name>.overrides`.
+- Identical arms are refused. Arms are compared by their effective content: the effective agent, the digests of its
+  files and MCP manifests, and the digests of its profiles. The variant name is not part of this. So a variant
+  whose overlay changes nothing is identical to its base, and the comparison would test nothing. The message is
+  `arms a and b are identical`.
+- Fixed factors must match. Each name in `fixed` must have the same value in every arm. An unknown name is refused.
+- The same budget for every arm. Each arm's effective budget (its agent budget, tightened by `budget_per_run`) must
+  be equal. If they differ, set `budget_per_run` at or below the smallest arm budget. The message lists each arm's
+  budget.
+- Splits must be disjoint: a seed may appear in one split only. Each split seed must be one of the spec's seeds.
+
+### Error format
+
+Each problem is one line on stderr: a dotted path, a colon, then the message. Example:
+
+```
+arms.c.agent: agent tdd-engineer has no variant 'nope'; known: no-python-skill
+```
+
+List items use their index: `splits.x.0`, `fixed.0`. A problem with no place in the file has no path, such as
+`unreadable or invalid YAML: FileNotFoundError` for a missing file. A `missing_model_profiles` code is set when an
+arm cannot resolve because `model-profiles/` does not exist. The CLI prints the message only. Lint uses the code.
+
+### Plan order
+
+`plan_runs` expands the spec into one run per combination. The order is seed, then noise level, then repeat (from
+1), then arm, in spec order. So the arm changes fastest. The plan does not shuffle the runs. The scheduler decides
+the execution order, later.
+
+Example for the example spec: 5 seeds times 3 noise levels times 3 repeats times 2 arms gives 90 runs.
+
+### CLI
+
+Both commands read the project folder, not the spec's folder. The project is `MAEF_HOME`, else the nearest parent
+folder with `maef.toml`, else the source checkout. The spec file can be anywhere.
+
+- `maef experiment validate SPEC.yaml`: prints `ok: <id> (<arms> arms, <runs> runs)` and exits 0.
+- `maef experiment plan SPEC.yaml`: validates, then prints the runs. It exits 0.
+  - Text output: `experiment:`, `question:`, `arms:` with one `  <name>: <agent reference>` line per arm,
+    `factors under test:`, `runs:`, then a header `arm seed noise repeat split` and one row per run. A run with no
+    split shows `-`.
+  - `--json` prints one object with `id`, `question`, `arms` (name to agent reference), `differing_factors`,
+    `runs` (each `{arm, seed, noise, repeat, split}`, with `split` set to `null` when there is none) and `count`.
+
+Exit codes:
+
+| Code | When |
+|---|---|
+| 0 | The spec is valid (and the plan printed). |
+| 1 | No project folder was found, so the spec cannot be checked. The message starts with `error:`. |
+| 2 | The spec has errors, the file cannot be read, or the arguments are wrong. Errors go to stderr. |
+
+A missing `model-profiles/` folder is an error for these commands. Only lint downgrades it (see below).
+
+### Lint
+
+`maef lint` (this repository, or a path) checks every `experiments/**/*.yaml` with the same rules as `validate`.
+Each error is a finding of severity `error`. A missing `model-profiles/` folder is a warning, because clean
+checkouts and CI do not have model profiles. `maef lint` exits 1 when there is an error, and 0 when there are only
+warnings.
+
+### Not implemented yet
+
+- Running an experiment. There is no `maef experiment run`.
+- Storage. A plan is printed, not saved, and no experiment record exists.
+- The metric name registry check. Metric names are only checked for shape (task 4.1).
+- Use of `splits` and `ceiling_usd`. Both are validated, but nothing reads them.
+- Factorial design (task 4.6).
+
 ## Agent variants (implemented, phase 2.6)
 
 A variant is a named overlay on one agent. `agent@variant` runs the agent with the overlay applied. It lets an
