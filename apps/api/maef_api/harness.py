@@ -245,11 +245,12 @@ def execute(sink: RunSink, run: PreparedRun, adapter: ModelAdapter, clock=time.m
     in_tokens = out_tokens = 0
     artifacts: list[ArtifactRef] = []
     status, reason = "failed", "internal_error"
+    system = pinned.system_prompt()
     messages = [Message("user", run.instruction)]
     started = clock()
     records: list[dict] = []
     if run.record_transcript:
-        records += [{"type": "system", "text": pinned.instructions}, {"type": "user", "text": run.instruction}]
+        records += [{"type": "system", "text": system}, {"type": "user", "text": run.instruction}]
 
     def elapsed():
         return round(clock() - started, 3)
@@ -258,7 +259,7 @@ def execute(sink: RunSink, run: PreparedRun, adapter: ModelAdapter, clock=time.m
         sink.append("run.started", status="running")
         recorded = _record_manifest(sink, run, specs, server_of, artifacts)
         while recorded:
-            prompt_bytes = _prompt_bytes(pinned.instructions, messages, specs)
+            prompt_bytes = _prompt_bytes(system, messages, specs)
             stop = guard.check(prompt_bytes)
             if stop:
                 status, reason = ("cancelled", "cancelled_by_user") if stop == "cancelled" else ("failed", stop)
@@ -280,7 +281,7 @@ def execute(sink: RunSink, run: PreparedRun, adapter: ModelAdapter, clock=time.m
                 settings_kw: dict[str, Any] = {"settings": settings, "dropped": frozenset(dropped)} if settings else {}
                 try:
                     response = adapter.converse(
-                        system=pinned.instructions,
+                        system=system,
                         messages=list(messages),
                         tools=specs,
                         max_output_tokens=out_cap,

@@ -396,6 +396,7 @@ class Worker:
                     session=session,
                     exec_timeout=lambda: deadline - self._clock(),
                     cancel=cancel,
+                    limits=pinned.agent.runtime.tool_limits,
                 )
             except SandboxError:
                 return reject("sandbox_unavailable")

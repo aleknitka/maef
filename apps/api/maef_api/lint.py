@@ -22,7 +22,7 @@ from .models import (
     ModelEndpointProfile,
     SandboxProfile,
 )
-from .tools import BUILTIN_TOOL_NAMES, SANDBOXED_TOOLS
+from .tools import BUILTIN_TOOL_NAMES, SANDBOXED_TOOLS, tool_limit_problems
 from .variants import VariantError, apply_variant
 
 
@@ -90,6 +90,16 @@ def _check_files_and_tools(agent: AgentDefinition, agent_dir: Path, rel: str, pr
                 out.append(Finding(path=f"{rel_dir}/{name}", message=f"{prefix}instructions are not valid UTF-8"))
     if len(set(agent.skills)) != len(agent.skills):
         out.append(Finding(path=rel, message=f"{prefix}skills lists a file twice"))
+    for problem in tool_limit_problems(agent.runtime.tool_limits):
+        out.append(Finding(path=rel, message=f"{prefix}{problem}"))
+    if agent.runtime.skills_mode == "inline":
+        for name in sorted(agent.skills):
+            try:
+                (base / name).read_text(encoding="utf-8")
+            except UnicodeDecodeError:
+                out.append(Finding(path=f"{rel_dir}/{name}", message=f"{prefix}skills_mode inline needs UTF-8 text"))
+            except OSError:
+                continue  # missing or unreadable files are reported above
     for tool in agent.tools:
         if tool not in BUILTIN_TOOL_NAMES:
             out.append(Finding(path=rel, message=f"{prefix}unknown tool: {tool}"))

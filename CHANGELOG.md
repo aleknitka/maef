@@ -81,6 +81,10 @@ Phase 1 of the roadmap: runs you can trust.
 - Per-agent model settings (phase 2.4): `runtime.model` sets temperature, top_p, seed, max_output_tokens and
   reasoning_effort, plus `extra` request keys, and variants can change them. An unsupported setting is refused
   unless `optional` lists it (then ignored); a rejected non-optional setting ends the run as `setting_rejected`.
+- Skills mode and tool limits (phase 2.5): `runtime.skills_mode` (`inline` renders the pinned skill files into the
+  system prompt; `on_demand`, the default, lists them for `read_agent_file`) and `runtime.tool_limits`
+  (`exec_timeout_s`, `max_result_bytes`) narrow the harness limits for built-in tool results. The manifest records the
+  effective values.
 - Run endings: every terminal reason is an agent outcome or an infrastructure loss (`ending` on the run record);
   bench reports leave losses out of the score. Model endpoint failures end as `provider_error`.
 - `maef admin account reset` starts a new budget period (audited).

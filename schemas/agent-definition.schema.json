@@ -240,6 +240,26 @@
           "default": "restricted-local",
           "title": "Sandbox Profile",
           "type": "string"
+        },
+        "skills_mode": {
+          "default": "on_demand",
+          "enum": [
+            "inline",
+            "on_demand"
+          ],
+          "title": "Skills Mode",
+          "type": "string"
+        },
+        "tool_limits": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ToolLimits"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "title": "Runtime",
@@ -282,9 +302,70 @@
           ],
           "default": null,
           "title": "Sandbox Profile"
+        },
+        "skills_mode": {
+          "anyOf": [
+            {
+              "enum": [
+                "inline",
+                "on_demand"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Skills Mode"
+        },
+        "tool_limits": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ToolLimits"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "title": "RuntimeOverlay",
+      "type": "object"
+    },
+    "ToolLimits": {
+      "additionalProperties": false,
+      "description": "Per-agent limits on the built-in tools (`runtime.tool_limits`). Each may only narrow the harness-wide\nlimit (tools.DEFAULT_EXEC_TIMEOUT, tools.MAX_RESULT_BYTES); a larger value is refused at load and in lint.\nThe run's own deadline still caps the exec timeout. None keeps the harness-wide limit.",
+      "properties": {
+        "exec_timeout_s": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Exec Timeout S"
+        },
+        "max_result_bytes": {
+          "anyOf": [
+            {
+              "minimum": 1024,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Result Bytes"
+        }
+      },
+      "title": "ToolLimits",
       "type": "object"
     },
     "Variant": {

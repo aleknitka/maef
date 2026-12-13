@@ -73,6 +73,63 @@ Rules:
   `unset` or `ignored`. It never shows `rejected`, because the manifest is written before the first call (see "Run
   manifest" below).
 
+### runtime.skills_mode and runtime.tool_limits (implemented, phase 2.5)
+
+Two `runtime` fields change what the agent's prompt and built-in tools carry. Code: `models.py` (`SkillsMode`,
+`ToolLimits`, `Runtime`, `RuntimeOverlay`), `definitions.py` (`PinnedDefinition.system_prompt`,
+`skills_inline_problems`), `tools.py` (`effective_tool_limits`, `tool_limit_problems`, `cap_text`,
+`BuiltinTools(limits=)`), `variants.py`, `manifest.py` and `lint.py`.
+
+```yaml
+runtime:
+  skills_mode: inline          # on_demand (the default) or inline
+  tool_limits:
+    exec_timeout_s: 10         # seconds one run_command may take
+    max_result_bytes: 8192     # bytes of one built-in tool result the model sees; at least 1024
+```
+
+**`skills_mode`.**
+
+- `on_demand` (the default): the system prompt is exactly `instructions`. The skills are listed in `skills` and read
+  with `read_agent_file`.
+- `inline`: the system prompt is `instructions`, then one block per file in `skills`, sorted by path:
+
+  ```
+  <skill path="skills/x/SKILL.md">
+  ...file text...
+  </skill>
+  ```
+
+  A blank line separates the instructions from the first block, and one blank line separates each block from the next.
+- Only the files listed in `skills` are rendered. Each is a pinned file, so what the model sees is what was digested.
+- The file text is inserted unmodified and is not escaped: a skill file that contains `</skill>` closes its block early.
+- The instructions and every inline skill file must be UTF-8. Pinning refuses an inline skill file that is not, and
+  `maef lint` reports it. Instructions that are not UTF-8 are refused in either mode.
+- `read_agent_file` stays available in both modes.
+
+**`tool_limits`.**
+
+- Each field can only narrow the harness-wide limit: `exec_timeout_s` at most `tools.DEFAULT_EXEC_TIMEOUT` (30 s), and
+  `max_result_bytes` at most `tools.MAX_RESULT_BYTES` (32 KiB). A larger value is refused when the definition is pinned
+  and by `maef lint`.
+- `max_result_bytes` has a floor of 1024. A smaller value is refused at load. `exec_timeout_s` must be greater than 0.
+- A field that is unset (or null) keeps the harness-wide limit.
+- The result cap applies to every result of `run_command`, `read_agent_file` and `current_time`. A longer result is cut
+  to the cap and `\n[truncated]` is appended. Each stream of a `run_command` result is capped separately, at the smaller
+  of 12 KiB and half the cap less 256 bytes, so the JSON stays valid. The JSON then carries `truncated` and `note`.
+- The cap does not apply to MCP tool results, and the gateway's own 100 KiB cap (`gateway.py`) is unchanged.
+- The exec timeout of a `run_command` is the smaller of `exec_timeout_s` and the time left before the run's deadline.
+  The run's deadline therefore caps every command. When no time is left, the call returns `duration_exhausted`.
+
+**Variants.** `skills_mode` in a variant replaces the base value. `tool_limits` merges field by field, as
+`runtime.model` does: a field the variant sets replaces the base's, and `null` unsets it. Lint checks each variant's
+effective definition, so experiment arms such as `agent@inline` and `agent@on-demand` are checked before a run.
+
+**Manifest.** `conditions.harness` records the effective values, whether or not the agent sets them:
+`skills_mode` (`on_demand` by default), `exec_timeout_seconds` (30.0 by default) and `max_tool_result_bytes` (32768 by
+default). `conditions.prompt.system` is the system prompt exactly as sent, so an inline run's digest covers the skill
+text. A run that uses the defaults keeps the digest it had before this change.
+
 ## ModelEndpointProfile (implemented v1alpha1)
 One file per profile in `model-profiles/<id>.yaml` (gitignored: profiles are local, per-machine configuration), served at `GET /api/v1/model-profiles[/{id}]`. Fields: `schema_version`, `id`, `version`, `display_name`, `vendor`, `api_dialect` (`bedrock-converse`, `openai-compatible`, `anthropic`, `cli-adapter`), `endpoint` (`kind: amazon-bedrock`, `region`, `model_id`, `routing`: `in-region` | `geo` | `global`), `credential_ref` (a reference such as `aws:default-chain`, never a secret), `capabilities` (`input_modalities[]`, `streaming`), `timeout_seconds`, `max_retries`, `pricing` (optional, see Experiment cost guard), `provider_pin` (optional `{order, allow_fallbacks}`, see
 "Provider pin checking" under Served model). Unknown fields are rejected so a stray `api_key` cannot be committed into a profile.
@@ -1156,8 +1213,8 @@ Envelope. The base agent is the limit. A variant may not widen the run:
 - `permissions.network_open: true` is refused unless the base sets it too.
 - `budget.max_tokens`, `budget.max_duration_seconds` and `budget.max_turns` may be equal to or lower than the base.
 
-Variants may change `instructions`, `skills`, `runtime.model_profile` and `runtime.sandbox_profile` freely. Those are
-the usual things under test. A widening variant fails with `variant_widens`. The effective definition has no variants.
+Variants may change `instructions`, `skills`, `runtime.model_profile`, `runtime.sandbox_profile`, `runtime.model` and
+`runtime.skills_mode` freely, and `runtime.tool_limits` within the global limits. Those are the usual things under test. A widening variant fails with `variant_widens`. The effective definition has no variants.
 
 Pinning. The effective definition (base plus overlay) is what gets pinned, digested and run.
 
@@ -1206,7 +1263,9 @@ Every agent run records the conditions it starts under before its first model ca
   - `tools`: the exact tool definitions sent, in order, with the MCP server that provides each;
   - `sandbox`: profile, digest, image, image_digest (null for a tag-only image), image_pinned and limits; null when there is no sandbox;
   - `mcp_servers`: id, version, manifest digest, image, network and allowlist for each server;
-  - `harness`: name `maef`, package version, source commit and dirty flag (null when running from a wheel), skills_mode, and tool limits;
+  - `harness`: name `maef`, package version, source commit and dirty flag (null when running from a wheel),
+    `skills_mode`, `exec_timeout_seconds` and `max_tool_result_bytes` (the effective tool limits; see
+    "runtime.skills_mode and runtime.tool_limits");
   - `environment`: OS, release, machine, Python, and the container runtime (name, version, rootless) when one is used.
 - `digest` is the sha256 of the canonical JSON of `conditions`: keys sorted, separators `,` `:`, UTF-8 without ASCII escaping. `sections` holds the sha256 of each top-level part, so two runs can be compared part by part. `manifest.verify()` recomputes both. The artifact bytes are themselves canonical JSON.
 - `context` holds run_id, recorded_at, hostname and record_transcript. It is stored but never digested, so two runs with the same inputs have the same `digest`.
