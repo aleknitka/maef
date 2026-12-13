@@ -1,0 +1,9 @@
+# The Strands harness (H.4). Build from the repository root:
+#   podman build -t localhost/maef-harness-strands:local -f harnesses/strands/Containerfile harnesses/strands
+# The base is python:3.12-alpine pinned by digest, the same one sandbox-profiles/python-sandbox.yaml uses.
+FROM docker.io/library/python@sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89
+COPY requirements.txt /opt/maef-harness/requirements.txt
+RUN pip install --no-cache-dir -r /opt/maef-harness/requirements.txt
+COPY entry.py /opt/maef-harness/entry.py
+RUN printf '#!/bin/sh\nexec python /opt/maef-harness/entry.py "$@"\n' > /usr/local/bin/maef-harness-run \
+    && chmod +x /usr/local/bin/maef-harness-run

@@ -66,6 +66,8 @@ def test_harness_seam_unknown_harness_is_refused_at_load():
         ("stub", {"surprise": True}, "surprise"),
         ("deepagents", {"subagents": "maybe"}, "subagents"),
         ("deepagents", {"surprise": True}, "surprise"),
+        ("strands", {"skills_mode": "always"}, "skills_mode"),
+        ("strands", {"surprise": True}, "surprise"),
     ],
 )
 def test_harness_seam_bad_options_are_refused_at_load(harness, options, message):
@@ -86,6 +88,14 @@ def test_deepagents_harness_entry_records_its_framework():
     assert (entry.framework, entry.framework_version) == ("deepagents", "0.7.49 (langgraph 1.3.3)")
     assert harnesses.problems("deepagents", {"subagents": False, "planning": True}) == []
     assert harnesses.problems("deepagents", {}, ["fetch@0.3.0"])  # MCP comes in H.5
+
+
+def test_strands_harness_entry_records_its_framework():
+    entry = harnesses.get("strands")
+    assert entry is not None and entry.external
+    assert (entry.framework, entry.framework_version) == ("strands-agents", "1.69.0")
+    assert harnesses.problems("strands", {"skills_mode": "inline"}) == []
+    assert harnesses.problems("strands", {}, ["fetch@0.3.0"])  # MCP comes in H.5
 
 
 def test_harness_seam_lint_refuses_unknown_harness_and_bad_options(repo):  # noqa: F811

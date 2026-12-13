@@ -29,7 +29,14 @@ of [PLAN_OF_ACTION.md](PLAN_OF_ACTION.md).
   counted, that the TDD trace reads its transcript, and that the manifest records the framework and version.
   - The image is built locally for the test (`localhost/maef-harness-deepagents:local`), so a worker needs
     `MAEF_ALLOW_UNPINNED_IMAGES=1`; a shipped image is pinned by digest.
-- **H.4 to H.6 (Strands adapter, MCP for external harnesses, fair comparison): not done.** Until H.5,
+- **H.4, the Strands adapter: implemented** (`harnesses/strands/`: the locked `requirements.txt` for
+  `strands-agents[openai]` 1.69.0, the `Containerfile` and `entry.py` behind `maef-harness-run`). It builds an
+  `Agent` with `OpenAIModel(client_args={"base_url": proxy}, model_id="maef")`, the system prompt, a `run_command`
+  shell tool rooted at `/workspace` and, unless `harness_options.skills_mode` is `inline` (which appends the skill
+  files to the prompt), a read-only `read_agent_file` tool over `/maef`. It writes `/workspace/out/output.md`.
+  The same OCI test covers it: run succeeds, every call counted, TDD trace reads the transcript, manifest records
+  the framework and version. Its image is built locally too (`MAEF_ALLOW_UNPINNED_IMAGES=1`).
+- **H.5 and H.6 (MCP for external harnesses, fair comparison): not done.** Until H.5,
   a harness other than `maef` refuses `mcp_servers`.
 
 ## Why

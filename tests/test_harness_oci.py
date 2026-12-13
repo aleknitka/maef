@@ -112,34 +112,37 @@ def _mounts(name):
     return json.loads(_rt("inspect", "--format", "{{json .Mounts}}", name).stdout or "[]")
 
 
-@pytest.fixture(scope="module")
-def deepagents_image():
-    had = _rt("image", "inspect", harnesses.DEEPAGENTS_IMAGE).returncode == 0
+FRAMEWORKS = {"deepagents": harnesses.DEEPAGENTS_IMAGE, "strands": harnesses.STRANDS_IMAGE}
+
+
+@pytest.fixture(scope="module", params=sorted(FRAMEWORKS))
+def framework_image(request):
+    image = FRAMEWORKS[request.param]
+    had = _rt("image", "inspect", image).returncode == 0
     if not had:
         built = _rt(
             "build",
             "-q",
             "-t",
-            harnesses.DEEPAGENTS_IMAGE,
+            image,
             "-f",
-            str(ROOT / "harnesses/deepagents/Containerfile"),
-            str(ROOT / "harnesses/deepagents"),
+            str(ROOT / f"harnesses/{request.param}/Containerfile"),
+            str(ROOT / f"harnesses/{request.param}"),
         )
         if built.returncode != 0:
-            pytest.skip("could not build the deepagents harness image (needs registry access once)")
-    yield harnesses.DEEPAGENTS_IMAGE
+            pytest.skip(f"could not build the {request.param} harness image (needs registry access once)")
+    yield request.param, image
     if not had:
-        _rt("rmi", "-f", harnesses.DEEPAGENTS_IMAGE)
+        _rt("rmi", "-f", image)
 
 
-def test_deepagents_harness_run_succeeds_end_to_end(tmp_path, deepagents_image, monkeypatch):
+def test_external_harness_run_succeeds_end_to_end(tmp_path, framework_image, monkeypatch):
+    harness, _image = framework_image
     monkeypatch.setenv("MAEF_RECORD_TRANSCRIPT", "1")
     store = Ledger(tmp_path / "oci.db")
     store.ensure_account("default", 1_000_000)
     d = definition()
-    agent = AgentDefinition(
-        **{**d.agent.model_dump(), "runtime": {**d.agent.runtime.model_dump(), "harness": "deepagents"}}
-    )
+    agent = AgentDefinition(**{**d.agent.model_dump(), "runtime": {**d.agent.runtime.model_dump(), "harness": harness}})
     pinned = d.model_copy(
         update={"agent": agent, "sandbox": profile(), "definition_digest": compute_definition_digest(b"", {})}
     )
@@ -167,9 +170,10 @@ def test_deepagents_harness_run_succeeds_end_to_end(tmp_path, deepagents_image, 
         sum(e.payload.get("total_tokens") or 0 for e in detail.events if e.type == "usage.recorded")
         == detail.tokens_used
     )
-    harness = json.loads(artifact("run-manifest.json"))["conditions"]["harness"]
-    assert harness["name"] == "deepagents" and harness["framework"] == "deepagents"
-    assert harness["framework_version"].startswith("0.7.49")
+    recorded = json.loads(artifact("run-manifest.json"))["conditions"]["harness"]
+    assert recorded["name"] == harness
+    assert recorded["framework"] == {"deepagents": "deepagents", "strands": "strands-agents"}[harness]
+    assert recorded["framework_version"].startswith({"deepagents": "0.7.49", "strands": "1.69.0"}[harness])
     assert _labelled(run_id) == []  # the harness container, the relay and the network are all gone
 
 

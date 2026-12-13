@@ -13,7 +13,7 @@ This module imports nothing from the rest of MAEF, so models.py can use it.
 """
 
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -40,6 +40,13 @@ class DeepAgentsOptions(BaseModel):
     planning: bool = False
 
 
+class StrandsOptions(BaseModel):
+    """Strands reads skills on demand through a file tool, or gets them inlined into the prompt."""
+
+    model_config = ConfigDict(extra="forbid")
+    skills_mode: Literal["on_demand", "inline"] = "on_demand"
+
+
 @dataclass(frozen=True)
 class HarnessEntry:
     name: str
@@ -60,6 +67,7 @@ class HarnessEntry:
 # (H.3, H.4) is pinned by digest in its deployment.
 STUB_IMAGE = "localhost/maef-harness-stub:local"
 DEEPAGENTS_IMAGE = "localhost/maef-harness-deepagents:local"
+STRANDS_IMAGE = "localhost/maef-harness-strands:local"
 
 _ENTRIES = (
     HarnessEntry("maef", None, "maef", None, NoOptions, supports_mcp=True),
@@ -74,6 +82,7 @@ _ENTRIES = (
         DeepAgentsOptions,
         command=("maef-harness-run",),
     ),
+    HarnessEntry("strands", STRANDS_IMAGE, "strands-agents", "1.69.0", StrandsOptions, command=("maef-harness-run",)),
 )
 REGISTRY: dict[str, HarnessEntry] = {e.name: e for e in _ENTRIES}
 

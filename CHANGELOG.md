@@ -24,6 +24,11 @@ Phase 1 of the roadmap: runs you can trust.
 
 ### Added
 
+- Strands harness adapter (H.4): `harnesses/strands/` with locked `strands-agents[openai]` dependencies, a
+  `Containerfile` and a `maef-harness-run` entry point. It builds a Strands `Agent` (`OpenAIModel` through the
+  model proxy, a shell tool rooted at `/workspace`, skills read on demand from `/maef` or inlined with
+  `skills_mode: inline`) and writes `/workspace/out/output.md`. Registered as `runtime.harness: strands`; the
+  OCI test covers both framework harnesses.
 - Deep Agents harness adapter (H.3): `harnesses/deepagents/` with locked dependencies, a `Containerfile` on the
   pinned python base and a `maef-harness-run` entry point. It builds a deep agent (`ChatOpenAI` through the model
   proxy, skills read from the read-only `/maef` mount, a shell backend rooted at `/workspace`, and the
