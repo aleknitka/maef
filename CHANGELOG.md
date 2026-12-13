@@ -38,6 +38,9 @@ Phase 1 of the roadmap: runs you can trust.
   and metrics. `maef experiment validate` and `maef experiment plan` check it and list the runs, without running
   anything. Identical arms, fixed factors that differ and unequal budgets are refused. The schema is in
   `schemas/experiment-spec.schema.json`.
+- Experiment store (phase 3.2): the ledger stores experiments and their planned slots, and a run can fill a slot when
+  it is admitted (`RunRequest.experiment`). A slot that is taken, belongs to another arm or sits in a closed experiment
+  is refused with a 409 and nothing is kept. There are no API routes or CLI commands for experiments yet.
 - Run endings: every terminal reason is an agent outcome or an infrastructure loss (`ending` on the run record);
   bench reports leave losses out of the score. Model endpoint failures end as `provider_error`.
 - `maef admin account reset` starts a new budget period (audited).

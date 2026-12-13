@@ -453,7 +453,7 @@ def test_malformed_digest_is_not_copied(store):
 def test_an_existing_database_gains_the_columns(tmp_path):
     path = tmp_path / "old.db"
     conn = sqlite3.connect(path, isolation_level=None)
-    for n, script in enumerate(MIGRATIONS[:8], start=1):  # the schema before manifest_digest and variant
+    for n, script in enumerate(MIGRATIONS[:8], start=1):  # the schema before manifest_digest, variant and experiments
         for statement in _split(script):
             conn.execute(statement)
         conn.execute(f"PRAGMA user_version={n}")

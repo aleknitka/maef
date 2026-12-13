@@ -329,6 +329,28 @@ class AgentDefinition(BaseModel):
         return v
 
 
+class SlotKey(BaseModel):
+    """One planned slot of an experiment: (arm, seed, noise, repeat). Attempts are the ledger's business."""
+
+    model_config = ConfigDict(extra="forbid")
+    experiment_id: str = Field(min_length=1)
+    arm: str = Field(min_length=1)
+    seed: int
+    noise: int
+    repeat: int = Field(ge=1)
+
+
+class RunExperiment(BaseModel):
+    """The experiment slot a run fills."""
+
+    id: str
+    arm: str
+    seed: int
+    noise: int
+    repeat: int
+    attempt: int
+
+
 class RunRequest(BaseModel):
     agent_id: str
     instruction: str = Field(min_length=1, max_length=20000)
@@ -336,6 +358,8 @@ class RunRequest(BaseModel):
     # Run the definition as committed at this revision: a 40-hex commit sha, or a branch/tag name that is
     # resolved to a sha when the run is submitted. Omitted: the working tree (dirty state applies).
     agent_revision: str | None = Field(default=None, pattern=r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$")
+    # Fill this experiment slot with the run (the arm's agent must match); None for an ordinary run.
+    experiment: SlotKey | None = None
 
 
 class RunPreview(BaseModel):
@@ -379,6 +403,8 @@ class RunRecord(BaseModel):
     manifest_digest: str | None = None
     # The variant the run targeted (`agent@variant`); None for the base agent. agent_id stays the base id.
     variant: str | None = None
+    # The experiment slot the run fills; None for an ordinary run.
+    experiment: RunExperiment | None = None
 
     @computed_field  # type: ignore[prop-decorator]
     @property
@@ -389,6 +415,43 @@ class RunRecord(BaseModel):
 
 class RunDetail(RunRecord):
     events: list[ExecutionEvent]
+
+
+EXPERIMENT_STATUSES = ("planned", "running", "stopped", "finished")
+SLOT_STATES = ("planned", "submitted", "abandoned")
+
+
+class ExperimentRecord(BaseModel):
+    """A stored experiment without its spec bytes (`Ledger.experiment_spec`). `counts` are per slot, by its
+    latest attempt: planned/submitted/abandoned, and for slots whose latest attempt has a run: succeeded,
+    failed, cancelled, infrastructure_loss (an infrastructure ending, whatever the status) and in_flight."""
+
+    id: str
+    spec_id: str
+    question: str
+    spec_digest: str
+    git_rev: str | None
+    created_by: str
+    created_at: str
+    status: Literal["planned", "running", "stopped", "finished"]
+    stop_reason: str | None
+    shuffle_seed: int
+    ceiling_usd: float | None
+    arms: dict
+    counts: dict[str, int]
+
+
+class ExperimentSlot(BaseModel):
+    arm: str
+    seed: int
+    noise: int
+    repeat: int
+    attempt: int
+    split: str | None
+    state: Literal["planned", "submitted", "abandoned"]
+    run_id: str | None
+    run_status: str | None
+    ending: Ending | None
 
 
 class ResultManifest(BaseModel):
