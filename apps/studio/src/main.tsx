@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { Toaster } from '@/components/ui/sonner';
+import './index.css';
 import './style.css';
 
 type Budget = { max_tokens: number; max_duration_seconds: number; max_turns: number };
@@ -36,7 +38,7 @@ function App() {
     <section className="card"><h3>Allocated capabilities</h3><div className="metaLabel">SKILLS</div>{agent.skills.length ? agent.skills.map(s => <div className="pill" key={s}>{s}</div>) : <p className="muted">No skills attached</p>}<div className="metaLabel">MCP SERVERS</div>{agent.mcp_servers.length ? agent.mcp_servers.map(s => <div className="pill" key={s}>{s}</div>) : <p className="muted">No MCP servers attached</p>}<div className="metaLabel">EXPECTED OUTPUTS</div><div className="chips">{agent.outputs.map(s => <span key={s}>{s}</span>)}</div></section></div>
     <section className="card"><h3>Source files <em>read-only</em></h3>{files.map(f => <details key={f.path}><summary>{f.path}</summary><pre>{f.content}</pre></details>)}</section>
     <section className="card"><h3>Task preview <em>no execution</em></h3><p className="muted">Validate delegation parameters against agent defaults. This does not call a model or launch a sandbox.</p><textarea value={instruction} onChange={e => setInstruction(e.target.value)} /><button className="primary" disabled={!instruction.trim()} onClick={createPreview}>Generate execution preview</button>{preview && <pre className="preview">{preview}</pre>}</section></> : <section className="card">No agents found. Check the API connection.</section>}
-    </main></div>;
+    </main><Toaster /></div>;
 }
 
 createRoot(document.getElementById('root')!).render(<React.StrictMode><App /></React.StrictMode>);
