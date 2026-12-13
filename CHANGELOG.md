@@ -9,6 +9,9 @@ Phase 1 of the roadmap: runs you can trust.
 
 ### Fixed
 
+- The worker now re-derives the agent it runs from the lease's `agent.yaml` bytes, variant and overlay for every run,
+  not only overlay runs, and refuses a lease whose parsed agent differs (`definition_mismatch`, maef#483).
+
 - Token accounting (R1): every settle path, including lease expiry, charges min(max(reported, recorded),
   reservation); over-reports are clamped and recorded as `budget.overreport`; `tokens_used` is bounded.
 - Worker outages (R2): the worker retries reports and heartbeats with capped, jittered backoff until its lease

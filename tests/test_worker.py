@@ -8,12 +8,12 @@ import pytest
 import uvicorn
 from fastapi.testclient import TestClient
 
+from helpers import repin
 from maef_api import main
 from maef_api.adapters.base import ModelResponse
 from maef_api.auth import hash_token
 from maef_api.channel import HttpChannel, LocalChannel
 from maef_api.credentials import Secret
-from maef_api.definitions import compute_definition_digest
 from maef_api.leases import FencingError
 from maef_api.ledger import Ledger
 from maef_api.models import Budget
@@ -64,9 +64,7 @@ class FencedReportChannel(LocalChannel):
 def pinned(files=None):
     d = definition()
     files = files or {}
-    return d.model_copy(
-        update={"files": files, "definition_digest": compute_definition_digest(d.definition_bytes, files)}
-    )
+    return repin(d, files=files)
 
 
 @pytest.fixture
@@ -257,9 +255,7 @@ SANDBOX = SandboxProfile(
 def admit_sandboxed(store, sandbox=SANDBOX):
     d = definition()
     agent = AgentDefinition(**{**d.agent.model_dump(), "tools": ["run_command"]})
-    d = d.model_copy(
-        update={"agent": agent, "sandbox": sandbox, "definition_digest": compute_definition_digest(b"", {})}
-    )
+    d = repin(d, agent, sandbox=sandbox)
     return store.admit(d, Budget(max_tokens=500_000, max_turns=2), prompt_bytes=28, instruction="go")
 
 
@@ -307,3 +303,63 @@ def test_sandboxed_run_without_usable_sandbox_fails_before_model_call(store, san
     detail = store.get(run_id)
     assert (detail.status, detail.terminal_reason) == ("failed", "sandbox_unavailable")
     assert adapter.calls == []
+
+
+# --- The effective agent must follow from the pinned agent.yaml, variant and overlay ---
+
+
+class SwappingChannel(LocalChannel):
+    """Hands the worker a lease whose `agent` is swapped for another, leaving the bytes and digest valid."""
+
+    def __init__(self, ledger, swap):
+        super().__init__(ledger)
+        self._swap = swap
+
+    def claim(self, worker_id):
+        lease = super().claim(worker_id)
+        if lease is None:
+            return None
+        pinned = lease.task.pinned
+        pinned = pinned.model_copy(update={"agent": self._swap(pinned.agent)})
+        return lease.model_copy(update={"task": lease.task.model_copy(update={"pinned": pinned})})
+
+
+def _sandboxed_agent_with_variant():
+    d = definition()
+    return AgentDefinition(
+        **{
+            **d.agent.model_dump(),
+            "tools": ["run_command"],
+            "variants": {"tight": {"runtime": {"tool_limits": {"exec_timeout_s": 5}}}},
+        }
+    )
+
+
+def _admit_pinned(store, **kw):
+    pin = repin(definition(), _sandboxed_agent_with_variant(), sandbox=SANDBOX, **kw)
+    return store.admit(pin, Budget(max_tokens=500_000, max_turns=2), prompt_bytes=28, instruction="go")
+
+
+@pytest.mark.parametrize("variant", [None, "tight"])
+def test_a_swapped_agent_is_a_definition_mismatch_before_any_sandbox_or_model_call(store, variant):
+    run_id = _admit_pinned(store, variant=variant)
+    adapter, sandbox = FakeAdapter(), FakeSandbox()
+
+    def swap(agent):  # a valid agent, but not the one the pinned bytes produce
+        return agent.model_copy(update={"description": "swapped"})
+
+    worker = Worker(SwappingChannel(store, swap), lambda p: adapter, worker_id="w1", sandbox=sandbox)
+    assert worker.run_once() is True
+    detail = store.get(run_id)
+    assert (detail.status, detail.terminal_reason) == ("failed", "definition_mismatch")
+    assert adapter.calls == [] and sandbox.provisioned == []
+
+
+@pytest.mark.parametrize("variant", [None, "tight"])
+def test_a_consistent_base_or_variant_lease_runs_unchanged(store, variant):
+    run_id = _admit_pinned(store, variant=variant)
+    adapter, sandbox = FakeAdapter(), FakeSandbox()
+    worker = Worker(LocalChannel(store), lambda p: adapter, worker_id="w1", sandbox=sandbox)
+    assert worker.run_once() is True
+    assert store.get(run_id).status == "succeeded"
+    assert len(adapter.calls) == 1 and len(sandbox.provisioned) == 1

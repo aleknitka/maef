@@ -21,7 +21,7 @@ from hypothesis import HealthCheck, settings
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, initialize, invariant, rule
 
-from maef_api.definitions import PinnedDefinition
+from helpers import pinned_for
 from maef_api.leases import FencingError, SequenceGap
 from maef_api.ledger import AdmissionError, AlreadyTerminal, Ledger
 from maef_api.models import AgentDefinition, Budget, ModelEndpointProfile
@@ -37,15 +37,7 @@ def pinned(max_out):
     profile = ModelEndpointProfile.model_validate(
         yaml.safe_load(PROFILE.format(id="model-m", extra=f"max_output_tokens: {max_out}\n"))
     )
-    return PinnedDefinition(
-        agent=agent,
-        profile=profile,
-        instructions="s",
-        git_rev="abc",
-        dirty=False,
-        definition_digest="d",
-        profile_digest="p",
-    )
+    return pinned_for(agent, profile, instructions="s")
 
 
 class BudgetMachine(RuleBasedStateMachine):

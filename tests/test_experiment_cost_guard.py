@@ -311,10 +311,13 @@ def test_cost_guard_token_history(store):
     store.settle(runs[1], tokens_used=220, status="failed", terminal_reason="turns_exhausted")
     store.settle(runs[2], tokens_used=0, status="failed", terminal_reason="worker_lost")  # infrastructure: left out
     # runs[3] is still live: left out
-    digests = ("d", "p")  # what test_ledger.definition() pins
+    from test_ledger import definition
+
+    pin = definition()
+    digests = (pin.definition_digest, pin.profile_digest)  # what the shared definition() pins
     history = store.token_history(*digests)
     assert sorted(h["input_tokens"] for h in history) == [100, 200]
-    assert store.token_history("other", "p") == []
+    assert store.token_history("other", pin.profile_digest) == []
     assert len(store.token_history(*digests, limit=1)) == 1
 
 

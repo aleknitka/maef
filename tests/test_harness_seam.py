@@ -13,10 +13,10 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
+from helpers import repin
 from maef_api import harnesses
 from maef_api.adapters.base import ModelResponse
 from maef_api.channel import LocalChannel
-from maef_api.definitions import compute_definition_digest
 from maef_api.endings import AGENT_REASONS, INFRASTRUCTURE_REASONS, ending_of
 from maef_api.harness import PreparedRun
 from maef_api.harness_run import ModelProxyHost, build_run_json, harness_ending, stage_run_files
@@ -143,7 +143,7 @@ def stub_run(skills=(), options=None, **budget_kw) -> PreparedRun:
             "runtime": {**d.agent.runtime.model_dump(), "harness": "stub", "harness_options": options or {}},
         }
     )
-    pinned = d.model_copy(update={"agent": a, "files": files})
+    pinned = repin(d, a, files=files)
     budget = Budget(max_tokens=50_000, max_turns=3, **budget_kw)
     return PreparedRun("run-1", pinned, budget, 40_000, "Do the thing.")
 
@@ -308,12 +308,7 @@ def store(tmp_path):
 
 def admit(store, *, max_turns=3, skills=("skills/a.md",)):
     run = stub_run(skills=skills)
-    pinned = run.pinned.model_copy(
-        update={
-            "sandbox": PROFILE,
-            "definition_digest": compute_definition_digest(b"", run.pinned.files),
-        }
-    )
+    pinned = repin(run.pinned, sandbox=PROFILE)
     return store.admit(pinned, Budget(max_tokens=500_000, max_turns=max_turns), prompt_bytes=28, instruction="go")
 
 
@@ -522,7 +517,7 @@ def test_harness_seam_the_proxy_socket_is_private_and_removed_on_close():
 
 
 def test_harness_seam_a_maef_agent_never_touches_the_proxy_or_a_relay(store, tmp_path):
-    d = definition().model_copy(update={"definition_digest": compute_definition_digest(b"", {})})
+    d = definition()
     run_id = store.admit(d, Budget(max_tokens=500_000, max_turns=2), prompt_bytes=28, instruction="go")
     sandbox = FakeSandbox()
     worker = Worker(LocalChannel(store), lambda p: StubModel(), worker_id="w1", sandbox=sandbox)

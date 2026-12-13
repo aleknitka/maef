@@ -13,9 +13,9 @@ import subprocess
 import pytest
 import yaml
 
+from helpers import pinned_for
 from maef_api.adapters.base import ModelResponse, ToolCall
 from maef_api.artifacts import LocalArtifactStore
-from maef_api.definitions import PinnedDefinition
 from maef_api.evals import load_suite
 from maef_api.harness import LedgerSink, PreparedRun, execute
 from maef_api.ledger import Ledger
@@ -108,14 +108,12 @@ def test_python_smoke_writes_runs_and_collects_script(tmp_path):
     instruction = (
         "Write a Python script that prints the squares of the whole numbers 1 to 5, one per line, then run it."
     )
-    pinned = PinnedDefinition(
-        agent=agent,
-        profile=profile(),
+    pinned = pinned_for(
+        agent,
+        profile(),
         instructions=(AGENT_DIR / "SYSTEM.md").read_text(encoding="utf-8"),
         git_rev="test",
         dirty=True,
-        definition_digest="d",
-        profile_digest="p",
     )
 
     store = Ledger(tmp_path / "smoke.db")

@@ -9,6 +9,7 @@ import pytest
 import yaml
 from pydantic import ValidationError
 
+from helpers import repin
 from maef_api.adapters.base import ModelResponse, ToolCall
 from maef_api.channel import LocalChannel
 from maef_api.credentials import Credentials
@@ -362,14 +363,7 @@ def mcp_pinned(*manifests, network_open=True):
         }
     )
     raw = {m.id: yaml.safe_dump(m.model_dump(mode="json")).encode() for m in manifests}
-    return d.model_copy(
-        update={
-            "agent": agent,
-            "mcp_servers": list(manifests),
-            "mcp_bytes": raw,
-            "definition_digest": compute_definition_digest(d.definition_bytes, d.files, raw),
-        }
-    )
+    return repin(d, agent, mcp_servers=list(manifests), mcp_bytes=raw)
 
 
 def admit_mcp(store, pinned):

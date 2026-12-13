@@ -9,10 +9,10 @@ import yaml
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
+from helpers import repin
 from maef_api.adapters.base import ModelResponse
 from maef_api.adapters.http import ModelHTTPError
 from maef_api.channel import LocalChannel
-from maef_api.definitions import compute_definition_digest
 from maef_api.experiments import ExperimentSpec, plan_runs
 from maef_api.experiments.run import (
     MAX_RUN_OF_SAME_ARM,
@@ -24,7 +24,6 @@ from maef_api.experiments.run import (
 from maef_api.ledger import AdmissionError, Ledger
 from maef_api.models import AgentDefinition, SlotKey
 from maef_api.runs import Runs
-from maef_api.variants import overrides_bytes
 from maef_api.worker import Worker
 from test_experiment_store import admit, create, key
 from test_run_execution import definition
@@ -69,19 +68,10 @@ class Env:
         def resolve(ref, revision=None, overrides=None):
             if overrides is not None:  # an arm's overlay: pinned with its canonical bytes, digested with them
                 d = resolve(ref)
-                data = overrides_bytes(overrides)
-                return d.model_copy(
-                    update={
-                        "overrides_bytes": data,
-                        "definition_digest": compute_definition_digest(d.definition_bytes, d.files, None, None, data),
-                    }
-                )
+                return repin(d, overrides=overrides)
             if ref not in pinned_for:
                 d = definition(dirty=True)
-                d = d.model_copy(update={"agent": d.agent.model_copy(update={"id": ref})})
-                pinned_for[ref] = d.model_copy(
-                    update={"definition_digest": compute_definition_digest(d.definition_bytes, d.files)}
-                )
+                pinned_for[ref] = repin(d, d.agent.model_copy(update={"id": ref}))
             return pinned_for[ref]
 
         agents = SimpleNamespace(
