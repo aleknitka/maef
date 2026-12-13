@@ -133,6 +133,10 @@ MIGRATIONS = [
         exported_at TEXT NOT NULL
     );
     """,
+    # Run manifest (phase 2.1): sha256 of the conditions the run was started under, set once.
+    """
+    ALTER TABLE runs ADD COLUMN manifest_digest TEXT;
+    """,
 ]
 
 

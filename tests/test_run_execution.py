@@ -78,6 +78,8 @@ def test_successful_run(store):
         "task.created",
         "task.admitted",
         "run.started",
+        "artifact.stored",  # run-manifest.json, before any model call
+        "manifest.recorded",
         "model.request",
         "model.response",
         "usage.recorded",
@@ -90,7 +92,8 @@ def test_successful_run(store):
     output = next(e for e in detail.events if e.type == "run.output").payload
     assert set(output) == {"digest", "size", "mime", "name"} and output["name"] == "output.md"
     manifest = next(e for e in detail.events if e.type == "run.manifest").payload
-    assert manifest["artifacts"] == [output]
+    assert [a["name"] for a in manifest["artifacts"]] == ["run-manifest.json", "output.md"]
+    assert manifest["artifacts"][1] == output
     assert manifest["agent_revision"] == "abc" and manifest["tokens_used"] == 1200
     acct = store.account("default")
     assert (acct["reserved_tokens"], acct["spent_tokens"]) == (0, 1200)

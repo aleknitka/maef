@@ -4,6 +4,7 @@ import threading
 
 import pytest
 
+from maef_api._sql_postgres import MIGRATIONS as PG_MIGRATIONS
 from maef_api.ledger import Ledger
 from maef_api.models import Budget
 from test_ledger import definition
@@ -37,7 +38,7 @@ def test_schema_version_and_reopen(url):
     Ledger(url)
     ledger = Ledger(url)  # second open is a no-op migration
     with ledger.connect() as conn:
-        assert conn.execute("SELECT version FROM schema_version").fetchall() == [{"version": 1}]
+        assert conn.execute("SELECT version FROM schema_version").fetchall() == [{"version": len(PG_MIGRATIONS)}]
 
 
 def test_concurrent_first_start_migrates_once(url):

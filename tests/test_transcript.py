@@ -116,7 +116,7 @@ def transcript(store, sink, run_id):
 
 def test_transcript_is_off_by_default(store):
     run, _ = run_with(store, Scripted(FINAL), record=False)
-    assert [a.name for a in store.artifacts(run.id)] == ["output.md"]
+    assert [a.name for a in store.artifacts(run.id)] == ["run-manifest.json", "output.md"]
     assert not any(e.type.startswith("transcript.") for e in run.events)
 
 

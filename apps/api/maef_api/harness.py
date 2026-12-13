@@ -25,6 +25,9 @@ from .artifacts import (
 from .definitions import PinnedDefinition
 from .guard import BudgetGuard
 from .ledger import Ledger
+from .manifest import ARTIFACT_NAME as MANIFEST_ARTIFACT
+from .manifest import EVENT_TYPE as MANIFEST_EVENT
+from .manifest import build_conditions, build_manifest, manifest_bytes
 from .models import Budget, ResultManifest
 from .outputs import Collected
 from .sandbox import SandboxError
@@ -42,6 +45,7 @@ class PreparedRun:
     outputs: Callable[[], Collected] | None = None  # sandbox file collection; None: no sandbox session
     cancelled: Callable[[], bool] | None = None  # True once the user asked to cancel; polled between steps
     record_transcript: bool = False  # opt in: store the full conversation as a `transcript.jsonl` artifact
+    container: dict | None = None  # the sandbox runtime's info() when the worker has one; recorded in the manifest
 
 
 class SinkFailure(Exception):
@@ -178,6 +182,41 @@ def _store_transcript(sink: RunSink, records: list[dict], artifacts: list[Artifa
         sink.append("transcript.failed", {"code": type(exc).__name__})
 
 
+def _record_manifest(sink: RunSink, run: PreparedRun, specs: list[ToolSpec], server_of, artifacts: list) -> bool:
+    """Store the run manifest before any model call. Returns False (and records why) when it cannot be
+    stored: a run whose conditions are not written down must not run. Only SinkFailure escapes."""
+    try:
+        conditions = build_conditions(
+            run.pinned,
+            run.budget,
+            run.instruction,
+            specs,
+            tool_servers={s.name: srv for s in specs if (srv := server_of(s.name))},
+            container=run.container,
+        )
+        manifest = build_manifest(conditions, run_id=run.run_id, record_transcript=run.record_transcript)
+        ref = sink.upload(MANIFEST_ARTIFACT, "application/json", manifest_bytes(manifest))
+    except SinkFailure:
+        raise
+    except (ArtifactRejected, ArtifactStoreError) as exc:
+        sink.append("manifest.failed", {"code": exc.code})
+        return False
+    except Exception as exc:  # noqa: BLE001  # class name only
+        sink.append("manifest.failed", {"code": type(exc).__name__})
+        return False
+    artifacts.append(ref)
+    sink.append(
+        MANIFEST_EVENT,
+        {
+            "digest": manifest.digest,
+            "manifest_version": manifest.manifest_version,
+            "artifact_digest": ref.digest,
+            "sections": manifest.sections,
+        },
+    )
+    return True
+
+
 def execute(sink: RunSink, run: PreparedRun, adapter: ModelAdapter, clock=time.monotonic) -> None:
     """Run one prepared run to a terminal state. Model and tool failures are recorded, not raised;
     only SinkFailure escapes (the run was abandoned)."""
@@ -200,7 +239,8 @@ def execute(sink: RunSink, run: PreparedRun, adapter: ModelAdapter, clock=time.m
 
     try:
         sink.append("run.started", status="running")
-        while True:
+        recorded = _record_manifest(sink, run, specs, server_of, artifacts)
+        while recorded:
             prompt_bytes = _prompt_bytes(pinned.instructions, messages, specs)
             stop = guard.check(prompt_bytes)
             if stop:
@@ -357,6 +397,8 @@ def execute(sink: RunSink, run: PreparedRun, adapter: ModelAdapter, clock=time.m
             else:
                 reason = f"unsupported_stop_reason:{response.stop_reason}"
             break
+        if not recorded:
+            status, reason = "failed", "artifact_error"
     except SinkFailure:
         raise
     except ArtifactStoreError:

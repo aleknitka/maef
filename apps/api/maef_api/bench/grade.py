@@ -15,7 +15,7 @@ from ..registry import sandbox_profiles_dir
 from ..sandbox import detect_sandbox
 
 TIMEOUT_SECONDS = 120
-NOT_DELIVERABLES = {"output.md", "transcript.jsonl"}
+NOT_DELIVERABLES = {"output.md", "transcript.jsonl", "run-manifest.json"}
 
 
 def _error(msg: str) -> dict:

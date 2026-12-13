@@ -483,6 +483,7 @@ class Worker:
                 outputs,
                 cancel.is_set,
                 record_transcript=os.environ.get("MAEF_RECORD_TRANSCRIPT", "").lower() in ("1", "true", "yes"),
+                container=sandbox.info() if sandbox is not None else None,
             )
             execute(run_sink, run, adapter, self._clock)
         finally:

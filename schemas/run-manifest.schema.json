@@ -1,0 +1,686 @@
+{
+  "$defs": {
+    "AgentConditions": {
+      "additionalProperties": false,
+      "properties": {
+        "budget": {
+          "$ref": "#/$defs/Budget"
+        },
+        "definition_digest": {
+          "title": "Definition Digest",
+          "type": "string"
+        },
+        "dirty": {
+          "title": "Dirty",
+          "type": "boolean"
+        },
+        "files": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Files",
+          "type": "object"
+        },
+        "git_rev": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Git Rev"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "mcp_servers": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Mcp Servers",
+          "type": "array"
+        },
+        "skills": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Skills",
+          "type": "array"
+        },
+        "tools": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Tools",
+          "type": "array"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "git_rev",
+        "dirty",
+        "definition_digest",
+        "files",
+        "skills",
+        "tools",
+        "mcp_servers",
+        "budget"
+      ],
+      "title": "AgentConditions",
+      "type": "object"
+    },
+    "Budget": {
+      "properties": {
+        "max_duration_seconds": {
+          "default": 300,
+          "maximum": 86400,
+          "minimum": 1,
+          "title": "Max Duration Seconds",
+          "type": "integer"
+        },
+        "max_tokens": {
+          "default": 100000,
+          "maximum": 100000000,
+          "minimum": 1,
+          "title": "Max Tokens",
+          "type": "integer"
+        },
+        "max_turns": {
+          "default": 20,
+          "maximum": 100000,
+          "minimum": 1,
+          "title": "Max Turns",
+          "type": "integer"
+        }
+      },
+      "title": "Budget",
+      "type": "object"
+    },
+    "Conditions": {
+      "additionalProperties": false,
+      "properties": {
+        "agent": {
+          "$ref": "#/$defs/AgentConditions"
+        },
+        "environment": {
+          "$ref": "#/$defs/EnvironmentConditions"
+        },
+        "harness": {
+          "$ref": "#/$defs/HarnessConditions"
+        },
+        "mcp_servers": {
+          "items": {
+            "$ref": "#/$defs/McpConditions"
+          },
+          "title": "Mcp Servers",
+          "type": "array"
+        },
+        "model": {
+          "$ref": "#/$defs/ModelConditions"
+        },
+        "prompt": {
+          "$ref": "#/$defs/PromptConditions"
+        },
+        "sandbox": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SandboxConditions"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "settings": {
+          "additionalProperties": {
+            "$ref": "#/$defs/RequestSetting"
+          },
+          "title": "Settings",
+          "type": "object"
+        },
+        "tools": {
+          "items": {
+            "$ref": "#/$defs/ToolDefinition"
+          },
+          "title": "Tools",
+          "type": "array"
+        }
+      },
+      "required": [
+        "agent",
+        "model",
+        "settings",
+        "prompt",
+        "tools",
+        "sandbox",
+        "mcp_servers",
+        "harness",
+        "environment"
+      ],
+      "title": "Conditions",
+      "type": "object"
+    },
+    "EnvironmentConditions": {
+      "additionalProperties": false,
+      "properties": {
+        "container": {
+          "$ref": "#/$defs/RuntimeConditions"
+        },
+        "machine": {
+          "title": "Machine",
+          "type": "string"
+        },
+        "os": {
+          "title": "Os",
+          "type": "string"
+        },
+        "os_release": {
+          "title": "Os Release",
+          "type": "string"
+        },
+        "python_implementation": {
+          "title": "Python Implementation",
+          "type": "string"
+        },
+        "python_version": {
+          "title": "Python Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "os",
+        "os_release",
+        "machine",
+        "python_implementation",
+        "python_version",
+        "container"
+      ],
+      "title": "EnvironmentConditions",
+      "type": "object"
+    },
+    "HarnessConditions": {
+      "additionalProperties": false,
+      "properties": {
+        "exec_timeout_seconds": {
+          "title": "Exec Timeout Seconds",
+          "type": "number"
+        },
+        "max_tool_result_bytes": {
+          "title": "Max Tool Result Bytes",
+          "type": "integer"
+        },
+        "name": {
+          "const": "maef",
+          "default": "maef",
+          "title": "Name",
+          "type": "string"
+        },
+        "skills_mode": {
+          "const": "on_demand",
+          "default": "on_demand",
+          "title": "Skills Mode",
+          "type": "string"
+        },
+        "source_commit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Source Commit"
+        },
+        "source_dirty": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Source Dirty"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "source_commit",
+        "source_dirty",
+        "exec_timeout_seconds",
+        "max_tool_result_bytes"
+      ],
+      "title": "HarnessConditions",
+      "type": "object"
+    },
+    "ManifestContext": {
+      "additionalProperties": false,
+      "description": "Stored with the manifest but not digested: it differs between otherwise identical runs.",
+      "properties": {
+        "hostname": {
+          "title": "Hostname",
+          "type": "string"
+        },
+        "record_transcript": {
+          "title": "Record Transcript",
+          "type": "boolean"
+        },
+        "recorded_at": {
+          "title": "Recorded At",
+          "type": "string"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "recorded_at",
+        "hostname",
+        "record_transcript"
+      ],
+      "title": "ManifestContext",
+      "type": "object"
+    },
+    "McpConditions": {
+      "additionalProperties": false,
+      "properties": {
+        "allowed_hosts": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Allowed Hosts",
+          "type": "array"
+        },
+        "allowed_ports": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Allowed Ports",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "image": {
+          "title": "Image",
+          "type": "string"
+        },
+        "image_pinned": {
+          "title": "Image Pinned",
+          "type": "boolean"
+        },
+        "manifest_digest": {
+          "title": "Manifest Digest",
+          "type": "string"
+        },
+        "max_tools": {
+          "title": "Max Tools",
+          "type": "integer"
+        },
+        "network": {
+          "title": "Network",
+          "type": "string"
+        },
+        "permission": {
+          "title": "Permission",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "manifest_digest",
+        "image",
+        "image_pinned",
+        "network",
+        "allowed_hosts",
+        "allowed_ports",
+        "permission",
+        "max_tools"
+      ],
+      "title": "McpConditions",
+      "type": "object"
+    },
+    "ModelConditions": {
+      "additionalProperties": false,
+      "properties": {
+        "api_dialect": {
+          "title": "Api Dialect",
+          "type": "string"
+        },
+        "credential_ref": {
+          "title": "Credential Ref",
+          "type": "string"
+        },
+        "endpoint": {
+          "additionalProperties": true,
+          "title": "Endpoint",
+          "type": "object"
+        },
+        "max_retries": {
+          "title": "Max Retries",
+          "type": "integer"
+        },
+        "profile_digest": {
+          "title": "Profile Digest",
+          "type": "string"
+        },
+        "profile_id": {
+          "title": "Profile Id",
+          "type": "string"
+        },
+        "profile_version": {
+          "title": "Profile Version",
+          "type": "string"
+        },
+        "timeout_seconds": {
+          "title": "Timeout Seconds",
+          "type": "integer"
+        },
+        "vendor": {
+          "title": "Vendor",
+          "type": "string"
+        }
+      },
+      "required": [
+        "profile_id",
+        "profile_version",
+        "profile_digest",
+        "api_dialect",
+        "vendor",
+        "endpoint",
+        "credential_ref",
+        "timeout_seconds",
+        "max_retries"
+      ],
+      "title": "ModelConditions",
+      "type": "object"
+    },
+    "PromptConditions": {
+      "additionalProperties": false,
+      "properties": {
+        "first_message": {
+          "title": "First Message",
+          "type": "string"
+        },
+        "system": {
+          "title": "System",
+          "type": "string"
+        }
+      },
+      "required": [
+        "system",
+        "first_message"
+      ],
+      "title": "PromptConditions",
+      "type": "object"
+    },
+    "RequestSetting": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "sent",
+            "unset"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        },
+        "wire_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Wire Name"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "title": "RequestSetting",
+      "type": "object"
+    },
+    "RuntimeConditions": {
+      "additionalProperties": false,
+      "description": "The container runtime that runs sandboxes and MCP servers; None fields when no runtime was used.",
+      "properties": {
+        "rootless": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rootless"
+        },
+        "runtime": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Runtime"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Version"
+        }
+      },
+      "title": "RuntimeConditions",
+      "type": "object"
+    },
+    "SandboxConditions": {
+      "additionalProperties": false,
+      "properties": {
+        "cpus": {
+          "title": "Cpus",
+          "type": "number"
+        },
+        "image": {
+          "title": "Image",
+          "type": "string"
+        },
+        "image_digest": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Image Digest"
+        },
+        "image_pinned": {
+          "title": "Image Pinned",
+          "type": "boolean"
+        },
+        "memory_mb": {
+          "title": "Memory Mb",
+          "type": "integer"
+        },
+        "network": {
+          "title": "Network",
+          "type": "string"
+        },
+        "pids_limit": {
+          "title": "Pids Limit",
+          "type": "integer"
+        },
+        "profile_digest": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Profile Digest"
+        },
+        "profile_id": {
+          "title": "Profile Id",
+          "type": "string"
+        },
+        "require_rootless": {
+          "title": "Require Rootless",
+          "type": "boolean"
+        },
+        "user": {
+          "title": "User",
+          "type": "string"
+        },
+        "workspace_mb": {
+          "title": "Workspace Mb",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "profile_id",
+        "profile_digest",
+        "image",
+        "image_digest",
+        "image_pinned",
+        "cpus",
+        "memory_mb",
+        "pids_limit",
+        "workspace_mb",
+        "network",
+        "user",
+        "require_rootless"
+      ],
+      "title": "SandboxConditions",
+      "type": "object"
+    },
+    "ToolDefinition": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "input_schema": {
+          "additionalProperties": true,
+          "title": "Input Schema",
+          "type": "object"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "server": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Server"
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "input_schema"
+      ],
+      "title": "ToolDefinition",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "conditions": {
+      "$ref": "#/$defs/Conditions"
+    },
+    "context": {
+      "$ref": "#/$defs/ManifestContext"
+    },
+    "digest": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Digest",
+      "type": "string"
+    },
+    "manifest_version": {
+      "const": "1",
+      "default": "1",
+      "title": "Manifest Version",
+      "type": "string"
+    },
+    "sections": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Sections",
+      "type": "object"
+    }
+  },
+  "required": [
+    "digest",
+    "sections",
+    "conditions",
+    "context"
+  ],
+  "title": "RunManifest",
+  "type": "object"
+}

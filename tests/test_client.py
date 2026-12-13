@@ -51,8 +51,8 @@ def test_calls_go_through_the_app(live_api):
     assert client.artifacts(run_id) == []
     live_api.finish_queued()
     refs = client.artifacts(run_id)
-    assert [r["name"] for r in refs] == ["output.md"]
-    assert client.download(refs[0]["digest"]) == b"Final answer."
+    assert [r["name"] for r in refs] == ["run-manifest.json", "output.md"]
+    assert client.download(refs[1]["digest"]) == b"Final answer."
     other = client.submit("research-analyst", "Second")["run_id"]
     assert client.cancel(other)["outcome"] == "cancelled"
 
