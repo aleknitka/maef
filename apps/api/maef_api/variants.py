@@ -18,6 +18,8 @@ Merge rules:
   not already there, keeping order.
 """
 
+import json
+
 from . import harnesses
 from .models import _VARIANT_NAME, AgentDefinition, ListChange, ListEdit, ModelSettings, ToolLimits, Variant
 
@@ -123,3 +125,27 @@ def apply_variant(agent: AgentDefinition, variant: str | None) -> AgentDefinitio
             "variants": {},
         }
     )
+
+
+OVERRIDE_NAME = "overrides"  # key of the temporary variant that carries an inline overlay
+
+
+def apply_overrides(agent: AgentDefinition, overrides: Variant | None) -> AgentDefinition:
+    """Apply an inline overlay (an experiment arm's `overrides`) on top of `agent`, with the normal variant
+    rules, so the envelope check is the same one: it never widens the agent. `None` returns `agent`."""
+    if overrides is None:
+        return agent
+    carrier = agent.model_copy(update={"variants": {OVERRIDE_NAME: overrides}})
+    return apply_variant(carrier, OVERRIDE_NAME)
+
+
+def overrides_bytes(overrides: Variant) -> bytes:
+    """The overlay as canonical JSON (sorted keys, no spaces, fields the author set, nulls included): the
+    bytes that are pinned, digested and sent to workers."""
+    value = overrides.model_dump(mode="json", exclude_unset=True)
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+
+
+def parse_overrides(data: bytes) -> Variant:
+    """The overlay `overrides_bytes` wrote; ValueError (pydantic's included) when it is not a valid overlay."""
+    return Variant.model_validate_json(data)

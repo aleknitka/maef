@@ -35,6 +35,11 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--task", default=None, metavar="TEXT", help="the task instruction (default: a placeholder)")
     s.add_argument("--profile", metavar="ID", help="use this model profile instead of the agent's")
     s.add_argument("--format", choices=("text", "json"), default="text", help="json: exactly the request body")
+    s.add_argument(
+        "--overrides",
+        metavar="FILE.yaml",
+        help="an inline overlay (an arm's `overrides`) applied to AGENT after its variant",
+    )
     s.add_argument("--diff", metavar="OTHER_REF", help="unified diff of this render against OTHER_REF's")
     for name in ("preview", "run"):
         s = sub.add_parser(name, help=f"{name} a task (INSTRUCTION '-' reads stdin)")
@@ -439,6 +444,22 @@ def _lint(args) -> int:
     return EXIT_FAILURE if errors else EXIT_OK
 
 
+def _load_overrides(path: str):
+    """The overlay in a YAML (or JSON) file; RenderError when it is unreadable or not a valid overlay."""
+    import yaml
+    from pydantic import ValidationError
+
+    from .models import Variant
+    from .render import RenderError
+
+    try:
+        return Variant.model_validate(yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {})
+    except (OSError, UnicodeDecodeError, yaml.YAMLError, ValidationError) as exc:
+        raise RenderError(
+            f"--overrides {path}: {type(exc).__name__}: {str(exc).splitlines()[0] if str(exc) else ''}"
+        ) from None
+
+
 def _agent_render(args) -> int:
     from .experiments import project_definitions
     from .render import DEFAULT_TASK, RenderError, render_agent, render_json, render_text, unified_diff
@@ -447,7 +468,8 @@ def _agent_render(args) -> int:
     task = DEFAULT_TASK if args.task is None else args.task
     show = render_json if args.format == "json" else render_text
     try:
-        first = render_agent(definitions, args.agent, task, args.profile)
+        overrides = _load_overrides(args.overrides) if args.overrides else None
+        first = render_agent(definitions, args.agent, task, args.profile, overrides)
         other = render_agent(definitions, args.diff, task, args.profile) if args.diff else None
     except RenderError as exc:
         _err(f"error: {exc}")
@@ -548,7 +570,7 @@ def _experiment_estimate(args, spec, arms) -> int:
     from .experiments.cost import estimate, render
 
     definitions = project_definitions(project_root())
-    profiles = {a.name: definitions.resolve(a.agent_ref).profile for a in arms}
+    profiles = {a.name: definitions.resolve(a.agent_ref, overrides=spec.arms[a.name].overrides).profile for a in arms}
     result = estimate(spec, arms, profiles, _history_lookup())
     if args.json:
         value = result.to_dict()

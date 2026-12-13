@@ -23,6 +23,7 @@ from maef_api.experiments.run import (
 from maef_api.ledger import AdmissionError, Ledger
 from maef_api.models import AgentDefinition, SlotKey
 from maef_api.runs import Runs
+from maef_api.variants import overrides_bytes
 from maef_api.worker import Worker
 from test_experiment_store import admit, create, key
 from test_run_execution import definition
@@ -63,7 +64,16 @@ class Env:
         self.ledger.ensure_account("default", 500_000_000)
         pinned_for = {}
 
-        def resolve(ref):
+        def resolve(ref, revision=None, overrides=None):
+            if overrides is not None:  # an arm's overlay: pinned with its canonical bytes, digested with them
+                d = resolve(ref)
+                data = overrides_bytes(overrides)
+                return d.model_copy(
+                    update={
+                        "overrides_bytes": data,
+                        "definition_digest": compute_definition_digest(d.definition_bytes, d.files, None, None, data),
+                    }
+                )
             if ref not in pinned_for:
                 d = definition(dirty=True)
                 d = d.model_copy(update={"agent": d.agent.model_copy(update={"id": ref})})
@@ -435,13 +445,18 @@ def test_a_finished_experiment_cannot_be_resumed(env):
     assert err2.value.code == "experiment_finished"
 
 
-def test_overrides_are_not_supported_yet(env):
+def test_override_arms_are_submitted_with_their_overlay(env):
     exp_id = env.experiment(
         arms={"a": {"agent": "analyst-a"}, "b": {"agent": "analyst-b", "overrides": {"instructions": "x"}}}
     )
-    with pytest.raises(NotImplementedError, match="overrides"):
-        env.scheduler(exp_id).run()
-    assert env.ledger.get_experiment(exp_id).status == "planned"
+    sched = env.scheduler(exp_id, concurrency=100)
+    sched._on_progress = lambda p: sched.stop() if p.queued == 0 else None
+    sched.run()
+    seen = {}
+    while (lease := env.ledger.claim("w", 60, 0.0)) is not None:
+        slot = lease.task.pinned
+        seen.setdefault(slot.agent.id, set()).add(slot.overrides_bytes)
+    assert seen == {"analyst-a": {b""}, "analyst-b": {b'{"instructions":"x"}'}}
 
 
 def test_a_taken_slot_is_followed_not_failed(env):

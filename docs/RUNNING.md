@@ -233,6 +233,17 @@ variants the agent has:
 A malformed reference, or a variant that widens the base agent, returns HTTP 409 with `code` and `message`. Each run
 records its variant in `variant`, and the agent id stays the base id.
 
+A run can also carry an inline overlay: the fields of a variant, applied after the named variant, if any. Over HTTP it
+is the `overrides` field of the run body. The Python client takes it as `overrides=`:
+
+```python
+client.submit("tdd-engineer", "Build the slugify module", overrides={"budget": {"max_turns": 10}})
+```
+
+An overlay follows the same envelope rule as a variant. One that widens the agent returns 409 `variant_widens`, and an
+unknown field returns 422. Its canonical bytes are part of the run's pinned definition and digest, and the worker checks
+them before the run starts. The overlay travels inside the run's pinned definition, so it needs no schema change.
+
 ### Model settings per agent (`runtime.model`)
 
 An agent can set the request settings of its model calls under `runtime.model`. The model profile still chooses the
@@ -300,12 +311,28 @@ the two arms differ in `agent.variant`, `prompt` and `harness.skills_mode`.
 ### See what an arm sends: `maef agent render`
 
 ```
-maef agent render AGENT[@VARIANT] [--task TEXT] [--profile ID] [--format text|json] [--diff OTHER_REF]
+maef agent render AGENT[@VARIANT] [--task TEXT] [--profile ID] [--overrides FILE.yaml] [--format text|json] [--diff OTHER_REF]
 ```
 
 `--task` sets the task instruction (default: the placeholder `<task instruction>`). `--profile` renders with another
-model profile in place of the agent's. `--format json` prints exactly the request body. `--diff` prints a unified diff
+model profile in place of the agent's. `--overrides` applies an inline overlay, the fields of a variant in a YAML file,
+after the variant. `--format json` prints exactly the request body. `--diff` prints a unified diff
 of this render against `OTHER_REF`'s, or `(no differences)`.
+
+To see what an overlay changes, save this as `inline.yaml`:
+
+```yaml
+runtime:
+  skills_mode: inline
+```
+
+Then render the agent with it:
+
+```
+$ maef agent render tdd-engineer --overrides inline.yaml --format json
+```
+
+A file that is not a valid overlay exits 1 with an error that names `--overrides`.
 
 Use it to check that two arms differ only in the factor under test before paying for a run:
 
@@ -392,7 +419,7 @@ maef experiment estimate experiments/examples/skill-ablation.yaml --json
 A cost needs a `pricing` block on the model profile, in US dollars per million tokens. Copy the numbers from the
 provider's page and fill in `source` and `as_of`. Without the block, the arm's cost is `unknown`, and so is the total.
 A profile on `none:local` is free, and so is a remote profile with every price at 0 (labelled "priced at $0").
-An arm with inline `overrides` is not estimated and shows as unknown. `examples/model-profiles/openrouter-inkling.yaml`
+An arm with inline `overrides` is priced from the profile its overlay resolves to. `examples/model-profiles/openrouter-inkling.yaml`
 has a commented example. A spec's `ceiling_usd` stops the experiment before it would pass that many dollars.
 
 ### Factorial designs and attribution
@@ -494,9 +521,8 @@ cells:
   ...
 ```
 
-**Limitation.** `maef experiment run` refuses a factorial spec today, with `422 overrides_unsupported`, because a run
-cannot yet carry inline overrides. Validate, plan, estimate and lint work on a factorial spec. Because no factorial
-experiment can be created yet, `attribute` has no real data to read. A follow-up task lifts this limit.
+Factorial experiments run end to end. `maef experiment run` accepts a factorial spec, and each generated arm's runs carry
+their overlay, so `attribute` reads the finished experiment's runs.
 
 ### Run an experiment
 

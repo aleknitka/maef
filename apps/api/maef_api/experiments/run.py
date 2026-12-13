@@ -43,6 +43,7 @@ from ..models import (
     RunRecord,
     RunRequest,
     SlotKey,
+    Variant,
 )
 from ..runs import AdmissionRejected, Runs
 from .cost import price_kind, pricer, reservation_usd
@@ -82,8 +83,16 @@ class ExperimentBackend(Protocol):
 
     def abandon(self, key: SlotKey) -> None: ...
 
-    def submit(self, agent_ref: str, instruction: str, budget: BudgetOverride | None, slot: SlotKey) -> str:
-        """Admit a run for the slot and return its id. Raises SubmitRefused when admission says no."""
+    def submit(
+        self,
+        agent_ref: str,
+        instruction: str,
+        budget: BudgetOverride | None,
+        slot: SlotKey,
+        overrides: Variant | None = None,
+    ) -> str:
+        """Admit a run for the slot and return its id (`overrides`: the arm's inline overlay, if it has one).
+        Raises SubmitRefused when admission says no."""
         ...
 
     def run(self, run_id: str) -> RunRecord | None: ...
@@ -92,7 +101,9 @@ class ExperimentBackend(Protocol):
         """The model profile each arm's runs are pinned to (re-read on every call)."""
         ...
 
-    def reservation(self, agent_ref: str, instruction: str, budget: BudgetOverride | None) -> int:
+    def reservation(
+        self, agent_ref: str, instruction: str, budget: BudgetOverride | None, overrides: Variant | None = None
+    ) -> int:
         """The tokens admission would reserve for this run."""
         ...
 
@@ -134,10 +145,19 @@ class LocalBackend:
     def abandon(self, key: SlotKey) -> None:
         self.ledger.abandon_slot(key)
 
-    def submit(self, agent_ref: str, instruction: str, budget: BudgetOverride | None, slot: SlotKey) -> str:
+    def submit(
+        self,
+        agent_ref: str,
+        instruction: str,
+        budget: BudgetOverride | None,
+        slot: SlotKey,
+        overrides: Variant | None = None,
+    ) -> str:
         try:
             record = self.runs.submit(
-                RunRequest(agent_id=agent_ref, instruction=instruction, budget=budget, experiment=slot)
+                RunRequest(
+                    agent_id=agent_ref, instruction=instruction, budget=budget, experiment=slot, overrides=overrides
+                )
             )
         except AdmissionRejected as exc:
             raise SubmitRefused(exc.code, exc.message) from exc
@@ -151,15 +171,20 @@ class LocalBackend:
         """Pinned the way `submit` pins them: through the project's definitions."""
         spec = self.spec(experiment_id)
         try:
-            profiles = {name: self.runs.definitions.resolve(arm.agent).profile for name, arm in spec.arms.items()}
+            profiles = {
+                name: self.runs.definitions.resolve(arm.agent, overrides=arm.overrides).profile
+                for name, arm in spec.arms.items()
+            }
         except ResolveError as exc:
             raise SchedulerError("definition_unresolved", str(exc)) from exc
         self._profiles[experiment_id] = profiles
         return profiles
 
-    def reservation(self, agent_ref: str, instruction: str, budget: BudgetOverride | None) -> int:
+    def reservation(
+        self, agent_ref: str, instruction: str, budget: BudgetOverride | None, overrides: Variant | None = None
+    ) -> int:
         try:
-            return self.runs.reservation(agent_ref, instruction, budget)
+            return self.runs.reservation(agent_ref, instruction, budget, overrides)
         except ResolveError as exc:
             raise SchedulerError("definition_unresolved", str(exc)) from exc
 
@@ -302,12 +327,6 @@ class Scheduler:
         if record.status == "finished":
             raise SchedulerError("experiment_finished", f"Experiment {self.experiment_id} is finished.")
         spec = self.backend.spec(self.experiment_id)
-        overridden = sorted(n for n, arm in spec.arms.items() if arm.overrides is not None)
-        if overridden:
-            raise NotImplementedError(
-                f"Arms {overridden} carry inline `overrides`, which runs cannot carry yet; "
-                "use a named agent variant (`agent@variant`) instead."
-            )
         family = FAMILIES[spec.task.family]
         self._spec, self._family, self._tasks = spec, family, {}
         self._ceiling = record.ceiling_usd
@@ -405,8 +424,11 @@ class Scheduler:
             self._queue.appendleft(k)  # still planned: raising the ceiling and resuming submits it
             return "ceiling"
         try:
+            arm = self._spec.arms[k[0]]
+            # An overlay goes as a keyword only when the arm has one: a backend without overrides keeps working.
+            extra = {"overrides": arm.overrides} if arm.overrides is not None else {}
             run_id = self.backend.submit(
-                self._spec.arms[k[0]].agent, self._instruction(k[1], k[2]), self._spec.budget_per_run, key
+                arm.agent, self._instruction(k[1], k[2]), self._spec.budget_per_run, key, **extra
             )
         except SubmitRefused as exc:
             if exc.code != "slot_taken":
@@ -434,7 +456,8 @@ class Scheduler:
             reservation_usd(tokens, self._profiles[arm]) for arm, tokens in spend.reserved_by_arm.items()
         )
         arm = self._spec.arms[k[0]]
-        reserve = self.backend.reservation(arm.agent, self._instruction(k[1], k[2]), self._spec.budget_per_run)
+        extra = {"overrides": arm.overrides} if arm.overrides is not None else {}
+        reserve = self.backend.reservation(arm.agent, self._instruction(k[1], k[2]), self._spec.budget_per_run, **extra)
         return committed + reservation_usd(reserve, self._profiles[k[0]]) > self._ceiling
 
     def _settle(self, k: _Key, run_id: str | None) -> None:

@@ -400,15 +400,16 @@ def test_experiment_cli_an_invalid_spec_is_422_with_every_error(fake):
     assert err.value.status == 422
 
 
-def test_experiment_cli_arms_with_overrides_are_refused(fake):
+def test_experiment_cli_arms_with_overrides_are_created(fake):
     data = copy.deepcopy(SPEC) | {"budget_per_run": {"max_tokens": 50000}, "fixed": []}
     data["arms"] = {
         "plain": {"agent": "tdd-engineer"},
         "tuned": {"agent": "tdd-engineer", "overrides": {"budget": {"max_tokens": 100000}}},
     }
     response = http(fake.api).post("/api/v1/experiments", json={"spec_yaml": yaml.safe_dump(data)})
-    assert response.status_code == 422, response.text
-    assert response.json()["detail"]["code"] == "overrides_unsupported"
+    assert response.status_code in (200, 201), response.text
+    arms = response.json()["arms"]
+    assert arms["tuned"]["definition_digest"] != arms["plain"]["definition_digest"]
 
 
 def test_experiment_cli_create_stores_the_arms_and_the_spec(fake):

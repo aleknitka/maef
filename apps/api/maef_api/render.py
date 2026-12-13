@@ -18,6 +18,7 @@ from .definitions import Definitions, PinnedDefinition, ResolveError
 from .harness import first_turn, output_cap
 from .manifest import build_conditions, digest_conditions
 from .model_settings import resolve, settings_problems
+from .models import Variant
 from .tools import builtin_specs, effective_tool_limits
 
 DEFAULT_TASK = "<task instruction>"
@@ -54,10 +55,15 @@ def _adapter(profile):
 
 
 def render_agent(
-    definitions: Definitions, ref: str, task: str = DEFAULT_TASK, profile_id: str | None = None
+    definitions: Definitions,
+    ref: str,
+    task: str = DEFAULT_TASK,
+    profile_id: str | None = None,
+    overrides: Variant | None = None,
 ) -> Rendered:
+    """`overrides` is an inline overlay applied after the variant: what an experiment arm's run resolves to."""
     try:
-        pinned = definitions.resolve(ref)
+        pinned = definitions.resolve(ref, overrides=overrides)
         if profile_id is not None:
             profile, _, digest = definitions.resolve_profile(profile_id)
             if problems := settings_problems(profile, pinned.agent.runtime.model):

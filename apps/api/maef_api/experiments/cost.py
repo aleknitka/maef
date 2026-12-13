@@ -151,11 +151,6 @@ def estimate(
     for arm in arms:
         profile = profiles[arm.name]
         kind = price_kind(profile)
-        if spec.arms[arm.name].overrides is not None:
-            # The profile an override may change is not resolved here, so any price would be a guess.
-            entries.append(ArmEstimate(arm.name, runs, "unknown", None, None, None))
-            notes.append(f"arm {arm.name}: arms with overrides are not supported yet")
-            continue
         if kind == "free":
             local = profile.credential_ref == "none:local"
             entries.append(ArmEstimate(arm.name, runs, "free", None, 0.0, 0.0, local))

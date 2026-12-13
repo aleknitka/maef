@@ -424,10 +424,8 @@ numbers. Terms are, in order, main effect A, main effect B and the A:B interacti
 - Linear model: 0.975, 0.935, 0.95.
 - Binary model: 0.935, 0.935, 0.93.
 
-**The limit, stated plainly.** `maef experiment run` refuses a factorial spec with `422 overrides_unsupported`. A run
-cannot yet carry the inline overrides that a factorial arm uses, and a follow-up task lifts this limit. Until then,
-factorial experiments cannot be created through the run path, so `maef experiment attribute` has no real factorial
-experiment to read. Validate, plan, estimate and lint work on a factorial spec.
+**Running a factorial experiment.** Factorial experiments run end to end. `maef experiment run` accepts a factorial spec,
+each generated arm's runs carry their inline overlay, and `maef experiment attribute` reads the finished runs.
 
 ## How it is checked
 

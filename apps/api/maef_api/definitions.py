@@ -19,6 +19,7 @@ from .models import (
     McpServerManifest,
     ModelEndpointProfile,
     SandboxProfile,
+    Variant,
 )
 from .registry import (
     _ID_CHARS,
@@ -28,7 +29,7 @@ from .registry import (
     SandboxProfileRegistry,
 )
 from .tools import BUILTIN_TOOL_NAMES, SANDBOXED_TOOLS, tool_limit_problems
-from .variants import VariantError, apply_variant, split_ref
+from .variants import VariantError, apply_overrides, apply_variant, overrides_bytes, parse_overrides, split_ref
 
 
 class ResolveError(Exception):
@@ -60,6 +61,10 @@ class PinnedDefinition(BaseModel):
     # The variant applied to agent.yaml (`agent@variant`); None for the base agent. `agent` is the
     # effective definition, and the name is part of definition_digest.
     variant: str | None = None
+    # The inline overlay applied after the variant, as canonical JSON (see variants.overrides_bytes); empty
+    # when there is none. Digested (only when present), so a worker re-derives `agent` from agent.yaml, the
+    # variant and these bytes.
+    overrides_bytes: bytes = b""
     git_rev: str | None
     # True when the agent directory has uncommitted changes; the digest still pins the content.
     dirty: bool
@@ -133,15 +138,35 @@ def compute_definition_digest(
     files: Mapping[str, bytes],
     mcp_bytes: Mapping[str, bytes] | None = None,
     variant: str | None = None,
+    overrides: bytes = b"",
 ) -> str:
     """The digest recorded at admission: agent.yaml first, then `files` in pinned order, then each
     MCP manifest (as `mcp-servers/<id>.yaml`, sorted by id; none adds nothing, so definitions
     without MCP servers keep their earlier digests), then the variant name as a `variant` record
-    (the base agent adds nothing, so its digest is unchanged). Workers recompute it over the bytes
-    they were handed."""
+    (the base agent adds nothing, so its digest is unchanged), then the inline overlay's canonical JSON as an
+    `overrides` record (none adds nothing, so runs without overrides keep their digests). Workers recompute
+    it over the bytes they were handed."""
     mcp = [(f"mcp-servers/{sid}.yaml", data) for sid, data in sorted((mcp_bytes or {}).items())]
     tail = [("variant", variant.encode())] if variant is not None else []
+    if overrides:
+        tail.append(("overrides", overrides))
     return _digest([("agent.yaml", agent_yaml), *files.items(), *mcp, *tail])
+
+
+def overrides_problem(pinned: "PinnedDefinition") -> str | None:
+    """Why the pinned effective agent does not follow from (agent.yaml bytes, variant, overlay), or None.
+    Only checked for a definition with an overlay: the digest already covers every byte, this catches an
+    `agent` that was swapped for one the bytes do not produce."""
+    if not pinned.overrides_bytes:
+        return None
+    try:
+        base = AgentDefinition.model_validate(yaml.safe_load(pinned.definition_bytes))
+        effective = apply_overrides(apply_variant(base, pinned.variant), parse_overrides(pinned.overrides_bytes))
+    except (yaml.YAMLError, ValueError):  # pydantic's errors and VariantError are ValueErrors
+        return "overrides_unreadable"
+    if effective.model_dump(mode="json") != pinned.agent.model_dump(mode="json"):
+        return "overrides_mismatch"
+    return None
 
 
 def parse_mcp_ref(ref: str) -> tuple[str, str]:
@@ -182,7 +207,7 @@ class _GitSource:
             raise ResolveError(f"Cannot read {rel} at {self.sha[:12]}: {exc}") from None
 
     def agent(
-        self, agent_id: str, names_for, check_tools, variant: str | None = None
+        self, agent_id: str, names_for, check_tools, variant: str | None = None, overrides: Variant | None = None
     ) -> tuple[AgentDefinition, list[tuple[str, bytes]]]:
         if not agent_id or not set(agent_id) <= _ID_CHARS:
             raise ResolveError(f"Unknown agent: {agent_id}")
@@ -196,7 +221,7 @@ class _GitSource:
         if agent.id != agent_id:
             raise ResolveError(f"Unknown agent: {agent_id} at {self.sha[:12]}")
         try:
-            agent = apply_variant(agent, variant)
+            agent = apply_overrides(apply_variant(agent, variant), overrides)
         except VariantError as exc:
             raise VariantRefused(exc) from None
         check_tools(agent)
@@ -332,10 +357,13 @@ class Definitions:
             raise ResolveError(f"Model profile unreadable or invalid: {profile_id}") from None
         return profile, data, hashlib.sha256(data).hexdigest()
 
-    def resolve(self, agent_ref: str, revision: str | None = None) -> PinnedDefinition:
+    def resolve(
+        self, agent_ref: str, revision: str | None = None, overrides: Variant | None = None
+    ) -> PinnedDefinition:
         """Pin an agent, or a variant of one (`agent@variant`). With `revision` (40-hex sha, branch or
         tag), every definition file comes from that commit's object store, `git_rev` is the commit and
-        `dirty` is False; model profiles stay local."""
+        `dirty` is False; model profiles stay local. `overrides` is an inline overlay applied after the variant,
+        with the same rules (an experiment arm's `overrides`); its canonical JSON is pinned and digested."""
         try:
             agent_id, variant = split_ref(agent_ref)
         except VariantError as exc:
@@ -346,7 +374,7 @@ class Definitions:
             if agent is None:
                 raise ResolveError(f"Unknown agent: {agent_id}")
             try:
-                agent = apply_variant(agent, variant)
+                agent = apply_overrides(apply_variant(agent, variant), overrides)
             except VariantError as exc:
                 raise VariantRefused(exc) from None
 
@@ -360,7 +388,7 @@ class Definitions:
 
         parts: list[tuple[str, bytes]] = []
         if src is not None:
-            agent, parts = src.agent(agent_id, names_for, check_tools, variant)
+            agent, parts = src.agent(agent_id, names_for, check_tools, variant, overrides)
         else:
             check_tools(agent)
             # Only files inside the agent directory may be pinned; symlinks could escape it.
@@ -413,6 +441,7 @@ class Definitions:
             git_rev, dirty = src.sha, False
         files = {n: d for n, d in parts if n != "agent.yaml"}
         agent_yaml = dict(parts)["agent.yaml"]
+        overlay = overrides_bytes(overrides) if overrides is not None else b""
         return PinnedDefinition(
             agent=agent,
             profile=profile,
@@ -420,9 +449,10 @@ class Definitions:
             files=files,
             definition_bytes=agent_yaml,
             variant=variant,
+            overrides_bytes=overlay,
             git_rev=git_rev,
             dirty=dirty,
-            definition_digest=compute_definition_digest(agent_yaml, files, mcp_raw, variant),
+            definition_digest=compute_definition_digest(agent_yaml, files, mcp_raw, variant, overlay),
             profile_digest=hashlib.sha256(profile_bytes).hexdigest(),
             sandbox=sandbox,
             sandbox_digest=sandbox_digest,

@@ -35,11 +35,9 @@ from pydantic_core import InitErrorDetails
 
 from ..bench.families import FAMILIES
 from ..definitions import Definitions, PinnedDefinition, ResolveError
-from ..gitrepo import safe_relpath
 from ..models import VARIANT_NAME_PATTERN, AgentDefinition, Budget, BudgetOverride, Variant
 from ..runs import effective_budget
-from ..tools import SANDBOXED_TOOLS
-from ..variants import VariantError, apply_variant, split_ref
+from ..variants import VariantError, split_ref
 from . import factorial
 
 # What an arm is made of. `fixed:` names come from here; `arm_factors` computes the value of each.
@@ -56,7 +54,6 @@ FACTORS: dict[str, str] = {
 }
 
 _ARM_NAME = VARIANT_NAME_PATTERN
-_OVERRIDE_NAME = "overrides"  # key of the temporary variant that carries an arm's overrides
 _NO_MODEL_PROFILES = "missing_model_profiles"
 
 
@@ -310,41 +307,6 @@ def _fingerprint(pinned: PinnedDefinition, effective: AgentDefinition) -> str:
     )
 
 
-def _read_agent_file(definitions: Definitions, agent_id: str, name: str) -> bytes:
-    base = (definitions.agents.root / agent_id).resolve()
-    try:
-        path = base / safe_relpath(name)
-        if path.is_symlink() or not path.resolve().is_relative_to(base) or not path.is_file():
-            raise ValueError(name)
-        return path.read_bytes()
-    except (ValueError, OSError):
-        raise ResolveError(f"Agent file missing or outside the agent directory: {name}") from None
-
-
-def _apply_overrides(
-    definitions: Definitions, pinned: PinnedDefinition, overrides: Variant
-) -> tuple[AgentDefinition, PinnedDefinition]:
-    """Apply the inline overlay with the normal variant rules (reusing `apply_variant`, so the envelope
-    check is the same) and re-pin what it may have changed: files, model profile, sandbox profile."""
-    carrier = pinned.agent.model_copy(update={"variants": {_OVERRIDE_NAME: overrides}})
-    effective = apply_variant(carrier, _OVERRIDE_NAME)
-    files = {n: _read_agent_file(definitions, effective.id, n) for n in (effective.instructions, *effective.skills)}
-    _, _, profile_digest = definitions.resolve_profile(effective.runtime.model_profile)
-
-    _, sandbox_digest = definitions._pin_sandbox(  # same pinning rules as `resolve`
-        effective.runtime.sandbox_profile, required=any(t in SANDBOXED_TOOLS for t in effective.tools)
-    )
-    repinned = pinned.model_copy(
-        update={
-            "agent": effective,
-            "files": files,
-            "profile_digest": profile_digest,
-            "sandbox_digest": sandbox_digest,
-        }
-    )
-    return effective, repinned
-
-
 def _check_task(spec: ExperimentSpec, errors: list[SpecError]) -> None:
     family = FAMILIES.get(spec.task.family)
     if family is None:
@@ -383,13 +345,14 @@ def _resolve_arm(
         )
         errors.append(SpecError(f"arms.{name}.agent", str(exc), code))
         return None
-    effective = pinned.agent
     if arm.overrides is not None:
+        # The same resolution a run of this arm takes, so the planned digest is the run's digest.
         try:
-            effective, pinned = _apply_overrides(definitions, pinned, arm.overrides)
-        except (VariantError, ResolveError) as exc:
+            pinned = definitions.resolve(arm.agent, overrides=arm.overrides)
+        except ResolveError as exc:
             errors.append(SpecError(f"arms.{name}.overrides", str(exc)))
             return None
+    effective = pinned.agent
     budget = effective_budget(effective.budget, spec.budget_per_run)
     return ResolvedArm(
         name=name,

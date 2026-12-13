@@ -95,7 +95,12 @@ Phase 1 of the roadmap: runs you can trust.
   other `harness_error:<code>`. Verified on rootful docker; the rootless paths are not yet run.
 - Factorial designs and attribution (task 4.6): `design: factorial` generates the arms from factors, with two-level
   fractions for 3 to 7 factors. `maef experiment attribute` fits main effects and two-way interactions, with their
-  variance shares. Running a factorial spec is refused until runs can carry inline overrides.
+  variance shares. Factorial experiments run end to end, since runs can carry inline overrides (see the bullet below).
+- Inline run overrides (maef#495): `RunRequest.overrides` (`overrides=` on `MaefClient.submit` and `preview`) applies a
+  variant-shaped overlay to one run, after its named variant, under the same envelope rules (409 `variant_widens`, 422
+  for an unknown field). The overlay is pinned, digested and re-checked by the worker, and an overlay run's manifest
+  records `overrides.json`. Experiment arms with `overrides` run and are priced from their effective profile, and
+  `maef agent render --overrides FILE.yaml` renders with an overlay. No schema migration.
 - Run endings: every terminal reason is an agent outcome or an infrastructure loss (`ending` on the run record);
   bench reports leave losses out of the score. Model endpoint failures end as `provider_error`.
 - `maef admin account reset` starts a new budget period (audited).

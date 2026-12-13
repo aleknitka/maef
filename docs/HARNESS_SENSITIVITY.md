@@ -95,7 +95,7 @@ Each point below was checked in the code or docs at this commit.
 Checked and **not present**: tool-result fault injection; a check that any perturbation took effect; forks or replay of
 stored runs; an A/A rerun band; grounding, verification, report-act or lucky-success metrics; a route metric (tool
 counts per run are derivable from the transcript, but no metric exposes them); a family in which tools serve facts;
-factorial designs (`spec.py` refuses `design: factorial` and cites maef#449).
+factorial designs, now available (`design: factorial`, maef#449 and maef#495).
 
 ## How each HSA element maps to MAEF
 
@@ -120,7 +120,7 @@ exists. "Item" refers to the work list below.
 | Tool-heavy lookup task family | Missing: `bowling` needs no tools | Item 5 |
 | Clean twins, forks of stored runs | Missing | Item 6 |
 | Harness fixes as arms (re-query, typed error, abstain) | Partial: variants change instructions and tools only | Item 3 |
-| Model dependence | Partial: arms can vary the model profile; factorial designs are refused (maef#449) | Item 7 |
+| Model dependence | Yes: model can be a factor in a factorial design (maef#449, maef#495) | Item 7 |
 | Behaviour labels from an LLM coder | Not planned | See "What not to copy" |
 
 ## Proposed work, in order
@@ -231,8 +231,8 @@ Items 1 to 5 already give a working audit using plain reruns. Build this only wh
 ### 7. Harness by model interaction (tracked as maef#449)
 
 The paper finds effects that differ by model in 18 of 19 changes. A harness-only audit on one model cannot show that
-a fix generalises. Model must become a factor in a factorial design. Today `spec.py` refuses `design: factorial`
-("not implemented yet (maef#449)"). This item is the existing issue, not new work, and it needs the perturbation
+a fix generalises. Model must become a factor in a factorial design. `design: factorial` exists
+(maef#449, maef#495). This item is the existing issue, not new work, and it needs the perturbation
 factor from item 3.
 
 ## Cost

@@ -13,9 +13,15 @@ from ..models import (
     ModelEndpointProfile,
     RunRecord,
     SlotKey,
+    Variant,
 )
 from .run import SchedulerError, SubmitRefused
 from .spec import ExperimentSpec
+
+
+def _overlay_json(overrides: Variant | None) -> dict | None:
+    """The overlay as the wire carries it: only the fields the author set (nulls that unset a field included)."""
+    return overrides.model_dump(mode="json", exclude_unset=True) if overrides is not None else None
 
 
 class HttpBackend:
@@ -54,13 +60,21 @@ class HttpBackend:
     def abandon(self, key: SlotKey) -> None:
         self.client.experiment_abandon(key.model_dump())
 
-    def submit(self, agent_ref: str, instruction: str, budget: BudgetOverride | None, slot: SlotKey) -> str:
+    def submit(
+        self,
+        agent_ref: str,
+        instruction: str,
+        budget: BudgetOverride | None,
+        slot: SlotKey,
+        overrides: Variant | None = None,
+    ) -> str:
         try:
             created = self.client.submit(
                 agent_ref,
                 instruction,
                 budget.model_dump(exclude_none=True) if budget else None,
                 experiment=slot.model_dump(),
+                overrides=_overlay_json(overrides),
             )
         except MaefClientError as exc:
             if exc.status == 409:  # an admission refusal (slot_taken, experiment_closed, insufficient_budget, ...)
@@ -85,8 +99,15 @@ class HttpBackend:
             raise
         return {name: ModelEndpointProfile.model_validate(p) for name, p in arms.items()}
 
-    def reservation(self, agent_ref: str, instruction: str, budget: BudgetOverride | None) -> int:
-        preview = self.client.preview(agent_ref, instruction, budget.model_dump(exclude_none=True) if budget else None)
+    def reservation(
+        self, agent_ref: str, instruction: str, budget: BudgetOverride | None, overrides: Variant | None = None
+    ) -> int:
+        preview = self.client.preview(
+            agent_ref,
+            instruction,
+            budget.model_dump(exclude_none=True) if budget else None,
+            overrides=_overlay_json(overrides),
+        )
         return int(preview["reserved_tokens"])
 
     def spend(self, experiment_id: str) -> Spend:

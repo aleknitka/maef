@@ -493,6 +493,9 @@ class RunRequest(BaseModel):
     agent_revision: str | None = Field(default=None, pattern=r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$")
     # Fill this experiment slot with the run (the arm's agent must match); None for an ordinary run.
     experiment: SlotKey | None = None
+    # An inline overlay applied after the named variant, validated and applied like a variant (it never widens
+    # the agent). It is what an experiment arm's `overrides` become; its bytes are part of the definition digest.
+    overrides: Variant | None = None
 
 
 class RunPreview(BaseModel):
