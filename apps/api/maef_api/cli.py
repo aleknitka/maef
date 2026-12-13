@@ -1,5 +1,5 @@
 """`maef` command: thin argparse front-end over MaefClient. Exit codes: 0 ok, 1 failure (run failed or cancelled,
-API or file error, nothing to do; the message is on stderr), 2 usage error, 3 timeout."""
+API or file error, nothing to do; the message is on stderr), 2 usage error or invalid experiment spec, 3 timeout."""
 
 import argparse
 import json
@@ -132,6 +132,13 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--force", action="store_true", help="reset even while runs hold a reservation")
     s = sub.add_parser("lint", help="validate definition files (default: this repository)")
     s.add_argument("paths", nargs="*", metavar="PATH")
+    e = sub.add_parser("experiment", help="experiment specs (local: reads the project folder)")
+    exp_sub = e.add_subparsers(dest="experiment_cmd", required=True)
+    s = exp_sub.add_parser("validate", help="check a spec file against the project's definitions")
+    s.add_argument("spec", metavar="SPEC.yaml")
+    s = exp_sub.add_parser("plan", help="validate, then list the runs the spec expands to")
+    s.add_argument("spec", metavar="SPEC.yaml")
+    s.add_argument("--json", action="store_true")
     s = sub.add_parser("schema", help="JSON Schemas of the definition formats")
     schema_sub = s.add_subparsers(dest="schema_cmd", required=True)
     s = schema_sub.add_parser("export", help="write schemas/*.schema.json")
@@ -359,9 +366,9 @@ def _decide(client: MaefClient, args) -> int:
 
 
 def _lint(args) -> int:
-    from .lint import lint_repo
+    from .lint import lint_experiments, lint_repo
 
-    roots = ("agents", "sandbox-profiles", "mcp-servers", "model-profiles")
+    roots = ("agents", "sandbox-profiles", "mcp-servers", "model-profiles", "experiments")
     errors = 0
     for raw in args.paths or [str(project_root())]:
         path = Path(raw).resolve()
@@ -370,11 +377,54 @@ def _lint(args) -> int:
             _err(f"{raw}: nothing to lint")
             errors += 1
             continue
-        for finding in lint_repo(top):
+        # Experiment specs are linted beside, not inside, lint_repo: they need the model profiles, which a
+        # clean checkout lacks, and lint_repo stays clean there.
+        for finding in [*lint_repo(top), *lint_experiments(top)]:
             if (top / finding.path).resolve().is_relative_to(path) or path == top:
                 print(f"{os.path.relpath(top / finding.path)}: " + str(finding).partition(": ")[2])
                 errors += finding.severity == "error"
     return EXIT_FAILURE if errors else EXIT_OK
+
+
+def _experiment(args) -> int:
+    from .experiments import differing_factors, load_spec_file, plan_runs, project_definitions
+
+    result = load_spec_file(args.spec, project_definitions(project_root()))
+    if result.errors or result.spec is None:
+        for error in result.errors:
+            _err(str(error))
+        return EXIT_USAGE
+    spec = result.spec
+    runs = plan_runs(spec)
+    if args.experiment_cmd == "validate":
+        print(f"ok: {spec.id} ({len(spec.arms)} arms, {len(runs)} runs)")
+        return EXIT_OK
+    differing = differing_factors(result.arms)
+    arms = {name: arm.agent for name, arm in spec.arms.items()}
+    if args.json:
+        value = {
+            "id": spec.id,
+            "question": spec.question,
+            "arms": arms,
+            "differing_factors": differing,
+            "runs": [
+                {"arm": r.arm, "seed": r.seed, "noise": r.noise, "repeat": r.repeat, "split": r.split} for r in runs
+            ],
+            "count": len(runs),
+        }
+        print(json.dumps(value, indent=2))
+        return EXIT_OK
+    print(f"experiment: {spec.id}")
+    print(f"question: {spec.question}")
+    print("arms:")
+    for name, agent in arms.items():
+        print(f"  {name}: {agent}")
+    print(f"factors under test: {', '.join(differing) or 'none'}")
+    print(f"runs: {len(runs)}")
+    print("arm seed noise repeat split")
+    for r in runs:
+        print(f"{r.arm} {r.seed} {r.noise} {r.repeat} {r.split or '-'}")
+    return EXIT_OK
 
 
 def _schema_export(args) -> int:
@@ -713,6 +763,8 @@ def main(argv: list[str] | None = None, client: MaefClient | None = None) -> int
     try:
         if args.cmd == "lint":
             return _lint(args)
+        if args.cmd == "experiment":
+            return _experiment(args)
         if args.cmd == "schema":
             return _schema_export(args)
         if args.cmd == "admin":
