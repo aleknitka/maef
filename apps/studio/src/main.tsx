@@ -1,10 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Toaster } from '@/components/ui/sonner';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Textarea } from '@/components/ui/textarea';
 import './index.css';
 import './style.css';
 
@@ -36,21 +40,23 @@ function App() {
   const [selected, setSelected] = useState<string>('');
   const [files, setFiles] = useState<AgentFile[]>([]);
   const [instruction, setInstruction] = useState('Create a 12-second introduction animation using an existing project logo.');
-  const [preview, setPreview] = useState<string>('');
+  const [preview, setPreview] = useState<unknown>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>('');
 
   useEffect(() => { fetch('/api/v1/agents').then(r => { if (!r.ok) throw new Error(`API returned ${r.status}`); return r.json(); }).then((data: Agent[]) => { setAgents(data); if (data.length) setSelected(data[0].id); }).catch(e => setError(String(e))); }, []);
   useEffect(() => { if (selected) fetch(`/api/v1/agents/${selected}/files`).then(r => r.json()).then(setFiles).catch(e => setError(String(e))); }, [selected]);
   const agent = agents.find(a => a.id === selected);
   async function createPreview() {
-    if (!agent) return;
-    setError(''); setPreview('');
+    if (!agent || busy) return;
+    setError(''); setPreview(null); setBusy(true);
     try {
       const response = await fetch('/api/v1/runs/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agent_id: agent.id, instruction }) });
       const result = await response.json();
-      if (!response.ok) throw new Error(JSON.stringify(result));
-      setPreview(JSON.stringify(result, null, 2));
+      if (!response.ok) throw new Error(typeof result?.detail === 'string' ? result.detail : JSON.stringify(result));
+      setPreview(result);
     } catch (e) { setError(String(e)); }
+    finally { setBusy(false); }
   }
   const profileRows: [string, string][] = agent ? [
     ['Model', agent.runtime.model_profile],
@@ -66,7 +72,7 @@ function App() {
         <div className="text-2xl font-extrabold tracking-wide">MAEF <span className="text-[13px] font-medium tracking-[0.2em] text-muted-foreground">STUDIO</span></div>
         <div className="mt-2 text-[9px] uppercase tracking-[0.15em] text-muted-foreground">Modular Agent Execution Framework</div>
         <div className="mb-4 mt-12 px-2 text-[11px] font-bold uppercase tracking-[0.15em] text-muted-foreground max-sm:mt-6">Agent Registry</div>
-        <AgentRegistry agents={agents} selected={selected} onSelect={id => { setSelected(id); setPreview(''); }} />
+        <AgentRegistry agents={agents} selected={selected} onSelect={id => { setSelected(id); setPreview(null); setError(''); }} />
         <div className="mt-auto px-2 pt-5 text-xs text-muted-foreground">Bootstrap v0.1 · Local mode</div>
       </aside>
 
@@ -81,7 +87,12 @@ function App() {
             <div className="status max-sm:mt-4 max-sm:inline-block">● EXECUTION DISABLED</div>
           </header>
 
-          {error && <div className="error">{error}</div>}
+          {error && (
+            <Alert variant="destructive" className="mb-5">
+              <AlertTitle>Request failed</AlertTitle>
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
 
           {agent ? (
             <>
@@ -138,11 +149,25 @@ function App() {
 
               <Card>
                 <CardHeader><CardTitle>Task preview <span className="text-xs font-normal text-muted-foreground">no execution</span></CardTitle></CardHeader>
-                <CardContent>
+                <CardContent className="space-y-4">
                   <p className="muted text-sm">Validate delegation parameters against agent defaults. This does not call a model or launch a sandbox.</p>
-                  <textarea value={instruction} onChange={e => setInstruction(e.target.value)} />
-                  <button className="primary" disabled={!instruction.trim()} onClick={createPreview}>Generate execution preview</button>
-                  {preview && <pre className="preview">{preview}</pre>}
+                  <div className="space-y-1.5">
+                    <label htmlFor="instruction" className="text-sm font-medium">Instruction</label>
+                    <Textarea id="instruction" value={instruction} onChange={e => setInstruction(e.target.value)} placeholder="Describe the task to run..." />
+                  </div>
+                  <Button disabled={!instruction.trim() || busy} onClick={createPreview}>
+                    {busy ? 'Generating...' : 'Generate execution preview'}
+                  </Button>
+                  {preview !== null && (
+                    <Tabs defaultValue="pretty">
+                      <TabsList>
+                        <TabsTrigger value="pretty">Pretty</TabsTrigger>
+                        <TabsTrigger value="raw">Raw</TabsTrigger>
+                      </TabsList>
+                      <TabsContent value="pretty"><pre>{JSON.stringify(preview, null, 2)}</pre></TabsContent>
+                      <TabsContent value="raw"><pre>{JSON.stringify(preview)}</pre></TabsContent>
+                    </Tabs>
+                  )}
                 </CardContent>
               </Card>
             </>

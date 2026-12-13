@@ -64,41 +64,4 @@ pre {
   line-height: 1.6;
 }
 
-textarea {
-  width: 100%;
-  min-height: 100px;
-  resize: vertical;
-  border: 1px solid var(--input);
-  border-radius: calc(var(--radius) - 2px);
-  background: var(--background);
-  color: var(--foreground);
-  padding: 13px;
-}
 
-.primary {
-  margin-top: 13px;
-  padding: 12px 17px;
-  background: var(--primary);
-  color: var(--primary-foreground);
-  border: 0;
-  border-radius: calc(var(--radius) - 3px);
-  cursor: pointer;
-  font-weight: 700;
-}
-
-.primary:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.preview {
-  margin-top: 17px;
-}
-
-.error {
-  background: var(--destructive);
-  border: 1px solid var(--destructive);
-  padding: 12px;
-  border-radius: calc(var(--radius) - 2px);
-  margin-bottom: 20px;
-}
