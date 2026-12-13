@@ -2,7 +2,7 @@
 
 > **Warnings**
 >
-> - split dev: fewer than 6 instances: no comparison can be significant at 95%; see docs/STATISTICS.md
+> - split validation: fewer than 6 instances: no comparison can be significant at 95%; see docs/STATISTICS.md
 > - split test: fewer than 6 instances: no comparison can be significant at 95%; see docs/STATISTICS.md
 > - arm b: 1 run(s) were served inconsistently between turns; see served_model
 > - arm b was served by 2 different providers; see served_model
@@ -10,7 +10,7 @@
 |  |  |
 | --- | --- |
 | Experiment | report-demo-000000000000 (spec agents-ab) |
-| Spec digest | ebe8fbed361b |
+| Spec digest | 09729b6f73a7 |
 | Git rev | abc1234def56 |
 | Status | finished |
 | Baseline arm | a |
@@ -22,7 +22,7 @@
 
 Cells show mean [95% CI] over task instances (repeats averaged), then the SD between repeats.
 
-## Arms
+## Arms (validation and test only)
 
 | metric | a (baseline) | b |
 | --- | --- | --- |
@@ -44,7 +44,7 @@ Cells show mean [95% CI] over task instances (repeats averaged), then the SD bet
 
 ## By split
 
-### dev (seeds 1, 2)
+### validation (seeds 1, 2)
 
 | metric | a (baseline) | b |
 | --- | --- | --- |

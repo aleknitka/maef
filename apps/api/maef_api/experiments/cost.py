@@ -131,7 +131,7 @@ def _task_bytes(spec: ExperimentSpec) -> int:
     family = FAMILIES[spec.task.family]
     return max(
         len(family.render_task(family.sample(seed, noise)).encode())
-        for seed in spec.task.seed_list()
+        for seed in spec.planned_seeds()
         for noise in spec.task.noise_levels
     )
 
@@ -144,7 +144,7 @@ def estimate(
 ) -> Estimate:
     from ..ledger import worst_case_tokens  # ledger imports experiments' types, so import late
 
-    runs = len(spec.task.seed_list()) * len(spec.task.noise_levels) * spec.repeats
+    runs = len(spec.planned_seeds()) * len(spec.task.noise_levels) * spec.repeats
     prompt_bytes = _task_bytes(spec)
     entries: list[ArmEstimate] = []
     notes: list[str] = []

@@ -234,6 +234,20 @@ MIGRATIONS = [
     ALTER TABLE runs ADD COLUMN served_consistent INTEGER;
     ALTER TABLE runs ADD COLUMN served_values TEXT;
     """,
+    # Test-split uses (maef#450): one acknowledged use of the held-out test split per experiment.
+    """
+    CREATE TABLE experiment_test_uses (
+        experiment_id TEXT PRIMARY KEY REFERENCES experiments(id),
+        agents TEXT NOT NULL,
+        family TEXT NOT NULL,
+        seed_count INTEGER NOT NULL,
+        why TEXT NOT NULL,
+        acknowledged INTEGER NOT NULL DEFAULT 1,
+        principal TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    );
+    CREATE INDEX experiment_test_uses_target ON experiment_test_uses (family, agents);
+    """,
 ]
 
 
@@ -243,6 +257,7 @@ class SqliteDialect:
     order_col = "rowid"  # insertion order of a table
     row_lock = ""  # BEGIN IMMEDIATE already serialises writers
     skip_locked = ""
+    true_literal, false_literal = "1", "0"
     jsonp = "?"  # placeholder for a JSON text parameter
 
     def __init__(self, path: Path | str):

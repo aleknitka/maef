@@ -21,7 +21,7 @@ from decimal import Decimal
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..artifacts import ArtifactError
 from ..endings import ending_of, is_loss
@@ -33,12 +33,14 @@ from . import service
 from . import stats as st
 from .cost import price_kind, pricer
 from .spec import ExperimentSpec
+from .splits import HEADLINE_SPLITS, SPLIT_NAMES
 
 TERMINAL = ("succeeded", "failed", "cancelled")
 CI = 0.95
 MIN_INSTANCES = 6
 MINUS = chr(0x2212)  # the Unicode minus sign, for display
 STATISTICS_NOTE = "fewer than 6 instances: no comparison can be significant at 95%; see docs/STATISTICS.md"
+DEV_ONLY_NOTE = "dev-only: every seed is in the dev split, so these results are for tuning and make no claim"
 UNFINISHED_NOTE = "report on an unfinished experiment"
 
 Format = Literal["json", "md"]
@@ -169,6 +171,10 @@ class ExperimentReport(_Model):
     n_boot: int
     boot_seed: int
     ci: float
+    # `held_out`: `arms` and `comparisons` use validation and test slots only. `dev_only`: the experiment ran dev
+    # seeds only, so they are dev statistics and there is no headline verdict.
+    # Absent when the spec has neither `split` nor `splits`.
+    headline_scope: Literal["held_out", "dev_only"] | None = Field(default=None, exclude_if=lambda v: v is None)
     arms: dict[str, dict[str, ArmMetric]]
     comparisons: list[ComparisonOut]
     by_split: dict[str, SplitReport] | None
@@ -303,15 +309,27 @@ def build_report(
             obs[metric].append(st.Observation(s.arm, s.seed, s.noise, s.repeat, _f(value)))
 
     info = {m: ((defs[m].higher_is_better, defs[m].unit == "1/0") if m in defs else (None, False)) for m in metrics}
-    arm_table, comparisons = _family(obs, arms, info, n_boot=n_boot, seed=seed)
+    split_by_seed = {s.seed: (s.split or spec.split_of(s.seed)) for s in slots}
+    headline_scope: Literal["held_out", "dev_only"] | None = None
+    headline_obs = obs
+    if spec.uses_splits:
+        headline_obs = {m: [o for o in xs if split_by_seed.get(o.seed) in HEADLINE_SPLITS] for m, xs in obs.items()}
+        held_out = any(s in HEADLINE_SPLITS for s in split_by_seed.values())
+        headline_scope = "held_out" if held_out else "dev_only"
+        if not held_out:
+            headline_obs = obs  # dev statistics, labelled as such: there is no headline
+    arm_table, comparisons = _family(headline_obs, arms, info, n_boot=n_boot, seed=seed)
 
     by_split: dict[str, SplitReport] | None = None
-    if spec.splits:
+    if spec.uses_splits:
         by_split = {}
-        for name, seeds in spec.splits.items():
+        for name in SPLIT_NAMES:
+            seeds = sorted(sd for sd, sp in split_by_seed.items() if sp == name)
+            if not seeds:
+                continue
             part = {m: [o for o in xs if o.seed in set(seeds)] for m, xs in obs.items()}
             table, comps = _family(part, arms, info, n_boot=n_boot, seed=seed)
-            by_split[name] = SplitReport(seeds=sorted(seeds), arms=table, comparisons=comps)
+            by_split[name] = SplitReport(seeds=seeds, arms=table, comparisons=comps)
 
     by_noise: dict[str, dict[str, dict[str, NoiseCell]]] = {}
     for metric in metrics:
@@ -332,6 +350,8 @@ def build_report(
     cost = _cost(arms, facts, record.ceiling_usd, record.status, record.stop_reason, profiles)
 
     warnings: list[str] = []
+    if headline_scope == "dev_only":
+        warnings.append(DEV_ONLY_NOTE)
     if record.status != "finished":
         warnings.append(UNFINISHED_NOTE)
     if any(c.n_pairs < MIN_INSTANCES for c in comparisons):
@@ -381,6 +401,7 @@ def build_report(
         n_boot=n_boot,
         boot_seed=seed,
         ci=CI,
+        headline_scope=headline_scope,
         arms=arm_table,
         comparisons=comparisons,
         by_split=by_split,
@@ -564,7 +585,7 @@ def _arm_section(report: ExperimentReport, table: dict[str, dict[str, ArmMetric]
     return _table(header, rows)
 
 
-def _comparison_section(report: ExperimentReport, comps: list[ComparisonOut]) -> list[str]:
+def _comparison_section(report: ExperimentReport, comps: list[ComparisonOut], *, verdicts: bool = True) -> list[str]:
     rows = []
     for c in comps:
         d = c.diff
@@ -574,12 +595,14 @@ def _comparison_section(report: ExperimentReport, comps: list[ComparisonOut]) ->
             else f"{_signed(d.mean)}"
             + (f" [{_signed(d.ci_low)}, {_signed(d.ci_high)}]" if d.ci_low is not None else "")
         )
+        shown = c.verdict if verdicts else "-"
         rows.append(
-            [_label(report, c.metric), f"{c.arm} vs {c.baseline}", diff, _num(c.d_z), _num(c.p_adjusted), c.verdict]
+            [_label(report, c.metric), f"{c.arm} vs {c.baseline}", diff, _num(c.d_z), _num(c.p_adjusted), shown]
         )
     out = _table(["metric", "comparison", f"diff [{report.ci * 100:g}% CI]", "d_z", "p_adj", "verdict"], rows)
-    out.append("")
-    out += [f"- {c.wording}" for c in comps]
+    if verdicts:
+        out.append("")
+        out += [f"- {c.wording}" for c in comps]
     return out
 
 
@@ -610,8 +633,14 @@ def render_markdown(report: ExperimentReport) -> str:
         f"Cells show mean [{r.ci * 100:g}% CI] over task instances (repeats averaged), then the SD between repeats.",
         "",
     ]
-    lines += ["## Arms", "", *_arm_section(r, r.arms)]
-    lines += ["", "## Comparisons against the baseline", "", *_comparison_section(r, r.comparisons)]
+    dev_only = r.headline_scope == "dev_only"
+    scope = {"held_out": " (validation and test only)", "dev_only": " (dev only: no headline verdict)"}
+    lines += [f"## Arms{scope.get(r.headline_scope or '', '')}", "", *_arm_section(r, r.arms)]
+    if dev_only:
+        lines += ["", "## Dev comparisons against the baseline (descriptive: results are dev-only, no verdict)", ""]
+        lines += _comparison_section(r, r.comparisons, verdicts=False)
+    else:
+        lines += ["", "## Comparisons against the baseline", "", *_comparison_section(r, r.comparisons)]
     if r.by_split:
         lines += ["", "## By split", ""]
         for name, part in r.by_split.items():

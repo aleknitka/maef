@@ -176,6 +176,10 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--timeout", type=float, metavar="SECONDS", help="stop submitting after this long (exit 3)")
     s.add_argument("--no-grade", action="store_true", help="do not grade finished runs here")
     s.add_argument("--max-attempts", type=int, default=3, metavar="N", help="attempts per slot lost to infrastructure")
+    s.add_argument(
+        "--use-test-split", action="store_true", help="acknowledge a plan that includes held-out test-split seeds"
+    )
+    s.add_argument("--reason", metavar="TEXT", help="why the test split is used (required with --use-test-split)")
     s = exp_sub.add_parser("stop", help="stop an experiment: a running driver submits nothing more (resumable)")
     s.add_argument("id")
     s.add_argument("--reason", metavar="TEXT")
@@ -525,7 +529,7 @@ def _experiment(args) -> int:
     if args.experiment_cmd == "estimate":
         return _experiment_estimate(args, spec, result.arms)
     if args.experiment_cmd == "validate":
-        print(f"ok: {spec.id} ({len(spec.arms)} arms, {len(runs)} runs)")
+        print(f"ok: {spec.id} ({len(spec.arms)} arms, {len(runs)} runs; splits: {_split_counts(spec, runs)})")
         return EXIT_OK
     differing = differing_factors(result.arms)
     arms = {name: arm.agent for name, arm in spec.arms.items()}
@@ -539,6 +543,7 @@ def _experiment(args) -> int:
                 {"arm": r.arm, "seed": r.seed, "noise": r.noise, "repeat": r.repeat, "split": r.split} for r in runs
             ],
             "count": len(runs),
+            "split_counts": _split_counts(spec, runs, as_dict=True),
         }
         if spec.design == "factorial":
             value["design"] = _factorial_json(spec)
@@ -553,6 +558,11 @@ def _experiment(args) -> int:
     if spec.design == "factorial":
         print(_factorial_text(spec))
     print(f"runs: {len(runs)}")
+    print(f"splits (runs): {_split_counts(spec, runs)}")
+    if not spec.uses_splits and (legacy := {r.seed for r in runs if r.split == "test"}):
+        from .experiments import splits as split_rules
+
+        print(split_rules.unguarded_test_warning(len(legacy), len({r.seed for r in runs})))
     print("arm seed noise repeat split")
     for r in runs:
         print(f"{r.arm} {r.seed} {r.noise} {r.repeat} {r.split or '-'}")
@@ -560,6 +570,17 @@ def _experiment(args) -> int:
         for line in _plan_power_lines(args, spec, runs):
             print(line)
     return EXIT_OK
+
+
+def _split_counts(spec, runs, *, as_dict: bool = False):
+    """Planned runs per split, and seeds per split: `dev 12 runs/3 seeds, ...`."""
+    from .experiments import splits as split_rules
+
+    runs_by = split_rules.counts(r.split for r in runs)
+    seeds_by = split_rules.counts(spl for _seed, spl in sorted({(r.seed, r.split) for r in runs}))
+    if as_dict:
+        return {n: {"runs": runs_by[n], "seeds": seeds_by[n]} for n in runs_by}
+    return ", ".join(f"{n} {runs_by[n]} runs/{seeds_by[n]} seeds" for n in runs_by) or "none"
 
 
 def _factorial_json(spec) -> dict:
@@ -746,6 +767,8 @@ def _experiment_status_text(d: dict) -> str:
     lines.append(f"spend: {_money(s['spent_usd'])}{ceiling}; reserved in flight {_money(s['reserved_usd'])}")
     eta = d.get("eta_seconds")
     lines.append("eta: " + ("unknown (nothing has finished)" if eta is None else f"about {eta:.0f}s"))
+    uses, unack = d.get("test_split_uses", 0), d.get("test_split_unacknowledged", 0)
+    lines.append(f"test split used {uses} times ({unack} unacknowledged)")
     return "\n".join(lines)
 
 
@@ -779,9 +802,13 @@ def _experiment_remote(client: MaefClient, args) -> int:
         if args.concurrency < 1 or args.max_attempts < 1:
             _err("--concurrency and --max-attempts must be at least 1")
             return EXIT_USAGE
+        if args.use_test_split != bool((args.reason or "").strip()):
+            _err('--use-test-split and --reason "<text>" go together')
+            return EXIT_USAGE
         return run_experiment(
             client,
             args.spec,
+            test_split_why=args.reason.strip() if args.use_test_split else None,
             resume=args.resume,
             yes=args.yes,
             concurrency=args.concurrency,

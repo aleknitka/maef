@@ -25,9 +25,10 @@ from ..models import (
     SlotKey,
 )
 from ..scoring import resolve_name
+from ..variants import split_ref
 from .cost import price_kind, pricer, reservation_usd
 from .run import LocalBackend, SchedulerError
-from .spec import inspect_spec, plan_runs
+from .spec import ExperimentSpec, inspect_spec, plan_runs
 
 TERMINAL = ("succeeded", "failed", "cancelled")
 
@@ -51,7 +52,7 @@ def _admission(exc: AdmissionError) -> ExperimentError:
     return ExperimentError(409, exc.code, str(exc))
 
 
-def create(ledger: Ledger, definitions: Definitions, body, created_by: str) -> ExperimentRecord:
+def create(ledger: Ledger, definitions: Definitions, body, created_by: str, client: str = "api") -> ExperimentRecord:
     """Validate the spec text against the server's definitions, plan its slots and store the experiment."""
     try:
         data = yaml.safe_load(body.spec_yaml)
@@ -77,16 +78,62 @@ def create(ledger: Ledger, definitions: Definitions, body, created_by: str) -> E
         }
         for a in result.arms
     }
+    planned = plan_runs(spec)
+    test_use = _test_use(spec, planned, body, created_by, client)
     experiment_id = ledger.create_experiment(
         spec,
         body.spec_yaml.encode("utf-8"),
         arms=arms,
-        planned=plan_runs(spec),
+        planned=planned,
         git_rev=body.git_rev,
         created_by=created_by,
         shuffle_seed=body.shuffle_seed,
+        test_use=test_use,
     )
     return get(ledger, experiment_id)
+
+
+def agents_key(arm_agents: list[str]) -> str:
+    """The agent(s) of an experiment as the ledger keys test-split uses: sorted base agent ids, comma-joined."""
+    return ",".join(sorted({split_ref(a)[0] for a in arm_agents}))
+
+
+def _test_use(spec: ExperimentSpec, planned, body, principal: str, client: str) -> dict | None:
+    """The test-split use of a create, or None when the plan holds no test seed. A spec that never opted in to
+    splits (no `split`, no `splits`) is not guarded (it ran every seed before maef#450 and keeps doing so) but its
+    test seeds are counted: the use is recorded with `acknowledged` False. Otherwise refuses with 409
+    `test_split_requires_ack` without `use_test_split` AND a non-blank reason."""
+    seeds = {p.seed for p in planned if p.split == "test"}
+    if not seeds:
+        return None
+    if not spec.uses_splits:  # not guarded, but counted: recorded as an unacknowledged use
+        return {
+            "agents": agents_key([a.agent for a in spec.arms.values()]),
+            "family": spec.task.family,
+            "seed_count": len(seeds),
+            "why": "",
+            "acknowledged": False,
+            "principal": principal,
+            "client": client,
+        }
+    why = (body.test_split_why or "").strip()
+    if not body.use_test_split or not why:
+        raise ExperimentError(
+            409,
+            "test_split_requires_ack",
+            f"The plan includes {len(seeds)} test-split seed(s). Acknowledge with use_test_split and a "
+            "test_split_why (CLI: --use-test-split --reason TEXT).",
+            test_seeds=len(seeds),
+        )
+    return {
+        "agents": agents_key([a.agent for a in spec.arms.values()]),
+        "family": spec.task.family,
+        "seed_count": len(seeds),
+        "why": why,
+        "acknowledged": True,
+        "principal": principal,
+        "client": client,
+    }
 
 
 def get(ledger: Ledger, experiment_id: str) -> ExperimentRecord:
@@ -191,8 +238,15 @@ def detail(ledger: Ledger, runs, experiment_id: str) -> ExperimentDetail:
     remaining = sum(p.in_flight + p.queued + p.lost for p in progress.by_arm.values())
     in_flight = sum(p.in_flight for p in progress.by_arm.values())
     eta = fmean(durations) * remaining / max(1, in_flight) if durations else None
+    try:
+        spec = ExperimentSpec.model_validate(yaml.safe_load(spec_text(ledger, experiment_id)))
+        uses, unack = ledger.test_split_uses(agents_key([a.agent for a in spec.arms.values()]), spec.task.family)
+    except ValueError:  # a spec stored before this schema (free split names) no longer validates
+        uses = unack = 0
     return ExperimentDetail(
         **record.model_dump(),
+        test_split_uses=uses,
+        test_split_unacknowledged=unack,
         slots=slots,
         spend=spend(ledger, runs, experiment_id),
         progress=progress,

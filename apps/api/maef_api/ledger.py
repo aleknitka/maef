@@ -488,9 +488,12 @@ class Ledger:
         git_rev: str | None,
         created_by: str,
         shuffle_seed: int | None = None,
+        test_use: dict | None = None,
     ) -> str:
         """Store an experiment and one attempt-1 slot per planned run in one transaction. `arms` maps each
-        arm to {agent, fingerprint, definition_digest, profile_digest}. Returns the experiment id."""
+        arm to {agent, fingerprint, definition_digest, profile_digest}. `test_use` ({agents, family, seed_count,
+        why, principal, client}) records an acknowledged use of the test split and its audit row in the same
+        transaction. Returns the experiment id."""
         unknown = sorted({p.arm for p in planned} - set(arms))
         if unknown:
             raise ValueError(f"planned runs name arms missing from `arms`: {unknown}")
@@ -522,7 +525,40 @@ class Ledger:
                     "state, run_id, created_at) VALUES (?, ?, ?, ?, ?, 1, ?, 'planned', NULL, ?)",
                     (experiment_id, p.arm, p.seed, p.noise, p.repeat, p.split, stamp),
                 )
+            if test_use is not None:
+                flag = self.d.true_literal if test_use["acknowledged"] else self.d.false_literal
+                conn.execute(
+                    "INSERT INTO experiment_test_uses (experiment_id, agents, family, seed_count, why, acknowledged, "
+                    f"principal, created_at) VALUES (?, ?, ?, ?, ?, {flag}, ?, ?)",
+                    (
+                        experiment_id,
+                        test_use["agents"],
+                        test_use["family"],
+                        test_use["seed_count"],
+                        test_use["why"],
+                        test_use["principal"],
+                        stamp,
+                    ),
+                )
+                detail = (
+                    f"{'' if test_use['acknowledged'] else 'unacknowledged '}"
+                    f"agents={test_use['agents']} family={test_use['family']} seeds={test_use['seed_count']} "
+                    f"why={test_use['why']}"
+                )
+                conn.execute(
+                    "INSERT INTO audit_log (ts, principal, action, target, outcome, client) VALUES (?, ?, ?, ?, ?, ?)",
+                    (stamp, test_use["principal"], "experiment.test_split_use", experiment_id, detail[:200],
+                     test_use["client"][:100]),
+                )  # fmt: skip
         return experiment_id
+
+    def test_split_uses(self, agents: str, family: str) -> tuple[int, int]:
+        """(all uses, unacknowledged uses) recorded for this agent set (sorted, comma-joined) and family."""
+        with self.connect() as conn:
+            rows = conn.execute(
+                "SELECT acknowledged FROM experiment_test_uses WHERE agents=? AND family=?", (agents, family)
+            ).fetchall()
+        return len(rows), sum(1 for r in rows if not r["acknowledged"])
 
     def get_experiment(self, experiment_id: str) -> ExperimentRecord | None:
         with self.connect() as conn:

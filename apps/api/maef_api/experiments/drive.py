@@ -24,10 +24,11 @@ from ..client import MaefClient, MaefClientError
 from ..endings import CONFIGURATION_HINTS, reason_base
 from ..models import ExperimentSlot, RunRecord
 from ..project import project_root
+from . import splits as sp
 from .cost import HistoryLookup, confirm_estimate, estimate
 from .http import HttpBackend
 from .run import Progress, Scheduler, SchedulerError, SchedulerResult
-from .spec import load_spec_file, project_definitions
+from .spec import load_spec_file, plan_runs, project_definitions
 
 EXIT_OK, EXIT_FAILURE, EXIT_USAGE, EXIT_TIMEOUT = 0, 1, 2, 3
 GRADE_NAME = "bench"
@@ -90,6 +91,7 @@ def run_experiment(
     timeout: float | None = None,
     do_grade: bool = True,
     max_attempts: int = 3,
+    test_split_why: str | None = None,
     grader: Grader = grade.run_grader,
     history: HistoryLookup | None = None,
     poll_seconds: float = 1.0,
@@ -123,6 +125,18 @@ def run_experiment(
                 for error in checked.errors:
                     say(str(error))
                 return EXIT_USAGE
+            planned = plan_runs(checked.spec)
+            test_seeds = {p.seed for p in planned if p.split == "test"} if checked.spec.uses_splits else set()
+            if test_seeds and not (test_split_why or "").strip():
+                say(
+                    f"error: the plan includes {len(test_seeds)} test-split seed(s); acknowledge with "
+                    '--use-test-split --reason "<text>" (the use is logged)'
+                )
+                return EXIT_USAGE
+            if test_seeds == set() and not checked.spec.uses_splits:
+                legacy = {p.seed for p in planned if p.split == "test"}
+                if legacy:
+                    say(sp.unguarded_test_warning(len(legacy), len({p.seed for p in planned})))
             profiles = {a.name: definitions.resolve(a.agent_ref).profile for a in checked.arms}
             try:
                 confirmed = confirm_estimate(
@@ -135,7 +149,9 @@ def run_experiment(
             if not confirmed:
                 say("cancelled, nothing was created")
                 return EXIT_FAILURE
-            created = client.experiment_create(Path(spec_path).read_text(encoding="utf-8"))
+            created = client.experiment_create(
+                Path(spec_path).read_text(encoding="utf-8"), test_split_why=test_split_why if test_seeds else None
+            )
             experiment_id = created["id"]
             say(f"created experiment {experiment_id}")
         print(f"experiment: {experiment_id}", file=out, flush=True)

@@ -110,7 +110,7 @@ Status: R1, R2, R3, R4 and R7 are recorded as fixed under CHANGELOG [Unreleased]
 | 4.5 | Second task family | A family unlike bowling (for example a text-parsing or refactoring task) with noise and hidden cases | `bench/families/` | L | 45 hidden cases, noise levels 0–2, grader tests |
 | 4.6 | Factorial designs and factor attribution (done) | Cross factors in one experiment spec; report each factor's effect and its interval. Merged; runs carry overrides since maef#495 | done | done | a fake-model 2×2 experiment runs end to end and reports an effect and an interval for each factor |
 | 4.7 | Power and sample-size planner | Work out the runs a question needs, from an effect size and the noise in past runs; shown before an experiment starts | tbd | tbd | proposed: the planner's run count matches a hand-computed case |
-| 4.8 | Held-out seed splits | `dev`, `validation` and `test` seed splits declared in the spec; splits do not overlap; the report shows each split (builds on the per-split comparisons in 4.4) | `experiments/spec.py`, `experiments/report.py` | tbd | proposed: a spec with one seed in two splits is refused |
+| 4.8 | Held-out seed splits (done, maef#450) | `dev`, `validation` and `test` seed splits declared in the spec; splits do not overlap; the report shows each split (builds on the per-split comparisons in 4.4) | `experiments/spec.py`, `experiments/report.py` | tbd | proposed: a spec with one seed in two splits is refused |
 
 ## Phase 5: FAIR records
 

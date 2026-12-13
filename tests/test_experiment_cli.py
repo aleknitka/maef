@@ -593,7 +593,7 @@ def test_experiment_cli_scores_table_exists_after_migrating_an_old_sqlite_databa
     conn.close()
     Ledger(path)
     with sqlite3.connect(path) as check:
-        assert check.execute("PRAGMA user_version").fetchone()[0] == len(MIGRATIONS) == 16
+        assert check.execute("PRAGMA user_version").fetchone()[0] == len(MIGRATIONS) == 17
         assert {r[1] for r in check.execute("PRAGMA table_info(experiment_scores)")} == {
             "experiment_id",
             "run_id",
@@ -602,3 +602,82 @@ def test_experiment_cli_scores_table_exists_after_migrating_an_old_sqlite_databa
             "source",
             "recorded_at",
         }
+
+
+# --- held-out splits: the test-split guard (maef#450) ---
+
+
+def _splits_spec(fake, **over):
+    task = {"family": "bowling", "noise_levels": [0], "seeds": {"start": 0, "count": 2}}
+    return write_spec(fake.root, task=task, **over)
+
+
+def test_split_test_split_is_refused_without_the_ack_over_the_api(fake):
+    path = _splits_spec(fake, split="test")
+    client = http(fake.api, token_for(fake.api, "experiments:write", "read"))
+    body = {"spec_yaml": path.read_text()}
+    refused = client.post("/api/v1/experiments", json=body)
+    assert refused.status_code == 409 and refused.json()["detail"]["code"] == "test_split_requires_ack"
+    blank = client.post("/api/v1/experiments", json={**body, "use_test_split": True, "test_split_why": "  "})
+    assert blank.status_code == 409
+    assert client.get("/api/v1/experiments").json() == []
+    ok = client.post("/api/v1/experiments", json={**body, "use_test_split": True, "test_split_why": "final"})
+    assert ok.status_code == 201
+    audit = [r for r in fake.api.ledger.audit_after(limit=500) if r["action"] == "experiment.test_split_use"]
+    assert len(audit) == 1 and audit[0]["target"] == ok.json()["id"] and "seeds=2" in audit[0]["outcome"]
+    assert "tdd-engineer" in audit[0]["outcome"] and "bowling" in audit[0]["outcome"]
+
+
+def test_split_cli_run_needs_the_ack_and_then_runs_audits_and_counts_the_uses(fake):
+    path = _splits_spec(fake, split="test")
+    code, _, err = fake.run(spec=path)
+    assert code == 2 and "--use-test-split" in err and fake.client.experiment_list() == []
+    code, _, err = fake.run(spec=path, test_split_why="final claim")
+    assert code == 0, err
+    exp_id = fake.only_experiment()
+    detail = fake.client.experiment_get(exp_id)
+    assert detail["test_split_uses"] == 1 and {s["split"] for s in detail["slots"]} == {"test"}
+    audit = [r for r in fake.api.ledger.audit_after(limit=500) if r["action"] == "experiment.test_split_use"]
+    assert len(audit) == 1 and "final claim" in audit[0]["outcome"]
+    from maef_api.cli import _experiment_status_text
+
+    assert "test split used 1 times (0 unacknowledged)" in _experiment_status_text(detail)
+    # the flags go together
+    assert cli_main(["experiment", "run", str(path), "--use-test-split"]) == 2
+
+
+def test_split_dev_only_and_legacy_specs_need_no_ack(fake):
+    dev = _splits_spec(fake, split="dev")
+    code, _, err = fake.run(spec=dev)
+    assert code == 0, err
+    assert fake.client.experiment_get(fake.only_experiment())["test_split_uses"] == 0
+    assert fake.api.ledger.test_split_uses("tdd-engineer", "bowling") == (0, 0)
+
+
+def test_split_plan_prints_the_split_counts(fake, capsys):
+    path = _splits_spec(fake, split=["dev", "test"])
+    assert cli_main(["experiment", "plan", str(path)]) == 0
+    out = capsys.readouterr().out
+    assert "splits (runs):" in out and "dev" in out and "test" in out
+    assert cli_main(["experiment", "validate", str(path)]) == 0
+    assert "splits:" in capsys.readouterr().out
+
+
+def test_split_legacy_spec_with_test_seeds_runs_without_ack_but_is_counted_and_warned(fake, capsys):
+    from maef_api.cli import _experiment_status_text
+    from maef_api.experiments import splits as sp
+
+    seeds = [s for s in range(60) if sp.split_of("bowling", s) == "test"][:2] + [
+        s for s in range(60) if sp.split_of("bowling", s) == "dev"
+    ][:2]
+    path = write_spec(fake.root, task={"family": "bowling", "noise_levels": [0], "seeds": seeds})
+    code, _, err = fake.run(spec=path)
+    assert code == 0, err
+    assert "2 of 4 seeds are in the held-out test split; this use is recorded. Set `split:` to avoid it" in err
+    detail = fake.client.experiment_get(fake.only_experiment())
+    assert (detail["test_split_uses"], detail["test_split_unacknowledged"]) == (1, 1)
+    assert "test split used 1 times (1 unacknowledged)" in _experiment_status_text(detail)
+    (row,) = [r for r in fake.api.ledger.audit_after(limit=500) if r["action"] == "experiment.test_split_use"]
+    assert row["outcome"].startswith("unacknowledged ")
+    assert cli_main(["experiment", "plan", str(path)]) == 0
+    assert "this use is recorded" in capsys.readouterr().out
