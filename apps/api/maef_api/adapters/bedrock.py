@@ -73,17 +73,17 @@ class BedrockAdapter:
             )
         return self._client
 
-    def converse(
+    def build_request(
         self,
         *,
         system: str,
         messages: list[Message],
         tools: list[ToolSpec],
         max_output_tokens: int,
-        timeout_seconds: float,
         settings: ModelSettings | None = None,
         dropped: frozenset[str] = frozenset(),
-    ) -> ModelResponse:
+    ) -> dict:
+        """The exact keyword arguments of one Converse call. Pure: no credentials, no client."""
         kwargs = {}
         resolved = resolve(self.profile, settings, dropped)
         inference = {"maxTokens": max_output_tokens}
@@ -105,13 +105,34 @@ class BedrockAdapter:
                     for t in tools
                 ]
             }
-        reply = self._get_client(timeout_seconds).converse(
-            modelId=self._endpoint.model_id,
-            system=[{"text": system}],
-            messages=_wire_messages(messages),
-            inferenceConfig=inference,
+        return {
+            "modelId": self._endpoint.model_id,
+            "system": [{"text": system}],
+            "messages": _wire_messages(messages),
+            "inferenceConfig": inference,
             **kwargs,
+        }
+
+    def converse(
+        self,
+        *,
+        system: str,
+        messages: list[Message],
+        tools: list[ToolSpec],
+        max_output_tokens: int,
+        timeout_seconds: float,
+        settings: ModelSettings | None = None,
+        dropped: frozenset[str] = frozenset(),
+    ) -> ModelResponse:
+        request = self.build_request(
+            system=system,
+            messages=messages,
+            tools=tools,
+            max_output_tokens=max_output_tokens,
+            settings=settings,
+            dropped=dropped,
         )
+        reply = self._get_client(timeout_seconds).converse(**request)
         blocks = reply["output"]["message"]["content"]
         usage = reply["usage"]
         cache_read = token_count(usage.get("cacheReadInputTokens"))

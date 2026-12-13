@@ -27,6 +27,15 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--version", action="version", version=f"maef {_version()}")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("agents", help="list available agents").add_argument("--json", action="store_true")
+    a = sub.add_parser("agent", help="local agent tools (no API needed)").add_subparsers(
+        dest="agent_cmd", required=True
+    )
+    s = a.add_parser("render", help="show the first model request of AGENT[@VARIANT] without running it")
+    s.add_argument("agent", metavar="AGENT[@VARIANT]")
+    s.add_argument("--task", default=None, metavar="TEXT", help="the task instruction (default: a placeholder)")
+    s.add_argument("--profile", metavar="ID", help="use this model profile instead of the agent's")
+    s.add_argument("--format", choices=("text", "json"), default="text", help="json: exactly the request body")
+    s.add_argument("--diff", metavar="OTHER_REF", help="unified diff of this render against OTHER_REF's")
     for name in ("preview", "run"):
         s = sub.add_parser(name, help=f"{name} a task (INSTRUCTION '-' reads stdin)")
         s.add_argument("agent")
@@ -421,6 +430,29 @@ def _lint(args) -> int:
                 print(f"{os.path.relpath(top / finding.path)}: " + str(finding).partition(": ")[2])
                 errors += finding.severity == "error"
     return EXIT_FAILURE if errors else EXIT_OK
+
+
+def _agent_render(args) -> int:
+    from .experiments import project_definitions
+    from .render import DEFAULT_TASK, RenderError, render_agent, render_json, render_text, unified_diff
+
+    definitions = project_definitions(project_root())
+    task = DEFAULT_TASK if args.task is None else args.task
+    show = render_json if args.format == "json" else render_text
+    try:
+        first = render_agent(definitions, args.agent, task, args.profile)
+        other = render_agent(definitions, args.diff, task, args.profile) if args.diff else None
+    except RenderError as exc:
+        _err(f"error: {exc}")
+        return EXIT_FAILURE
+    if other is None:
+        print(show(first))
+        for note in first.notes if args.format == "json" else ():
+            _err(f"note: {note}")
+        return EXIT_OK
+    diff = unified_diff(show(first), show(other), args.agent, args.diff)
+    print(diff if diff else "(no differences)", file=sys.stdout if diff else sys.stderr)
+    return EXIT_OK
 
 
 def _experiment(args) -> int:
@@ -947,6 +979,8 @@ def main(argv: list[str] | None = None, client: MaefClient | None = None) -> int
     try:
         if args.cmd == "lint":
             return _lint(args)
+        if args.cmd == "agent":
+            return _agent_render(args)
         if args.cmd == "experiment":
             if args.experiment_cmd in ("validate", "plan", "estimate"):
                 return _experiment(args)

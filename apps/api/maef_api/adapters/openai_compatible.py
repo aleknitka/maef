@@ -63,19 +63,18 @@ class OpenAICompatibleAdapter:
         self._policy = policy or EgressPolicy()
         self._extra = {"sleep": sleep} if sleep else {}
 
-    def converse(
+    def build_request(
         self,
         *,
         system: str,
         messages: list[Message],
         tools: list[ToolSpec],
         max_output_tokens: int,
-        timeout_seconds: float,
         settings: ModelSettings | None = None,
         dropped: frozenset[str] = frozenset(),
-    ) -> ModelResponse:
+    ) -> dict:
+        """The exact JSON body of one chat-completions call. Pure: no credentials, no network."""
         ep = self._endpoint
-        key = self._credentials.resolve(self.profile.credential_ref)
         body = {
             "model": ep.model_id,
             ep.token_param: max_output_tokens,
@@ -98,6 +97,29 @@ class OpenAICompatibleAdapter:
                 }
                 for t in tools
             ]
+        return body
+
+    def converse(
+        self,
+        *,
+        system: str,
+        messages: list[Message],
+        tools: list[ToolSpec],
+        max_output_tokens: int,
+        timeout_seconds: float,
+        settings: ModelSettings | None = None,
+        dropped: frozenset[str] = frozenset(),
+    ) -> ModelResponse:
+        ep = self._endpoint
+        key = self._credentials.resolve(self.profile.credential_ref)
+        body = self.build_request(
+            system=system,
+            messages=messages,
+            tools=tools,
+            max_output_tokens=max_output_tokens,
+            settings=settings,
+            dropped=dropped,
+        )
         reply = post_json(
             f"{ep.base_url}/chat/completions",
             {"Authorization": f"Bearer {key.reveal()}"} if key else {},
