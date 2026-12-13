@@ -101,7 +101,8 @@ class ExperimentSpec(BaseModel):
     fixed: list[str] = Field(default_factory=list)
     task: TaskSpec
     repeats: int = Field(ge=1)
-    # Metric names are only checked for shape here; the registry check comes with the metric registry (4.1).
+    # Metric names are only checked for shape here. A name outside the metric registry is an external score, so
+    # it is not an error; `lint_experiments` warns about it.
     metrics: list[Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,62}$")]] = Field(min_length=1)
     budget_per_run: BudgetOverride | None = None
     ceiling_usd: float | None = Field(default=None, gt=0)

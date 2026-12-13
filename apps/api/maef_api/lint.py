@@ -244,6 +244,7 @@ def lint_experiments(root: Path | str) -> list[Finding]:
     the missing-profile finding for agents: model profiles are local and gitignored, so a clean checkout
     (or CI) has none, and that says nothing about whether the spec is well formed."""
     from .experiments import load_spec_file, project_definitions
+    from .scoring import resolve_name
 
     root = Path(root)
     directory = root / "experiments"
@@ -253,11 +254,22 @@ def lint_experiments(root: Path | str) -> list[Finding]:
     out: list[Finding] = []
     for path in sorted(directory.rglob("*.yaml")):
         rel = path.relative_to(root).as_posix()
+        spec = None
         try:
-            errors = load_spec_file(path, definitions).errors
+            checked = load_spec_file(path, definitions)
+            errors, spec = checked.errors, checked.spec
         except (ValueError, OSError) as exc:  # e.g. an agent.yaml the registry cannot parse
             errors = []
             out.append(Finding(path=rel, message=f"cannot check the spec: {type(exc).__name__}: {exc}"))
+        for name in spec.metrics if spec is not None else []:
+            if resolve_name(name) is None:
+                out.append(
+                    Finding(
+                        path=rel,
+                        message=f"metric {name} is not in the registry; it must be posted as an external score",
+                        severity="warning",
+                    )
+                )
         for err in errors:
             severity = "warning" if err.code == "missing_model_profiles" else "error"
             out.append(Finding(path=rel, message=str(err), severity=severity))

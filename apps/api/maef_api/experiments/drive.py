@@ -3,7 +3,7 @@
 The scheduler runs in this process over `HttpBackend`; the server only stores. If this process dies, the
 experiment stays `running` in the store and `run_experiment(resume=<id>)` builds a new scheduler on it. Finished
 runs are graded here, the way `maef bench run` grades: the hidden-case grader needs a container runtime, so it
-runs on the client and posts its score to the server (`source: bench-grader`).
+runs on the client and posts its raw result to the server as the run's `bench` grade.
 
 Exit codes (the CLI's): 0 finished with no abandoned slots; 1 stopped (ceiling, user, a refusal), finished with
 abandoned slots, or an API/file error; 2 invalid spec; 3 the timeout elapsed (the scheduler stops, runs already
@@ -29,7 +29,7 @@ from .run import Progress, Scheduler, SchedulerError, SchedulerResult
 from .spec import load_spec_file, project_definitions
 
 EXIT_OK, EXIT_FAILURE, EXIT_USAGE, EXIT_TIMEOUT = 0, 1, 2, 3
-GRADER_SOURCE = "bench-grader"
+GRADE_NAME = "bench"
 TIMEOUT_REASON = "timeout"
 
 Grader = Callable[[str, list[dict], Path], dict]
@@ -47,18 +47,17 @@ def progress_line(p: Progress) -> str:
 
 
 def grade_slot(client: MaefClient, experiment_id: str, family, slot: ExperimentSlot, run: RunRecord, grader: Grader):
-    """Grade one finished run: download its artifacts, run the family grader, post the pass rate.
-    Returns an error text, or None when the score was stored."""
+    """Grade one finished run: download its artifacts, run the family grader, post its raw result as the run's
+    `bench` grade (the server scores `hidden_pass_rate` from it). Returns an error text, or None when the grade
+    was stored and checked cases."""
     variant = family.sample(slot.seed, slot.noise)
     with tempfile.TemporaryDirectory(prefix="maef-exp-grade-") as tmp:
         download_artifacts(client, run.id, Path(tmp))
         result = grader(family.grader_source(variant), family.hidden_cases(variant), Path(tmp))
+    client.run_grade(run.id, GRADE_NAME, result)  # even a failed grading is kept: the metric is then None
     checked = int(result.get("passed", 0)) + int(result.get("failed", 0))
     if result.get("error") or checked == 0:
         return str(result.get("error") or "the grader checked no cases")
-    client.experiment_scores(
-        experiment_id, run.id, {"hidden_pass_rate": int(result["passed"]) / checked}, GRADER_SOURCE
-    )
     return None
 
 

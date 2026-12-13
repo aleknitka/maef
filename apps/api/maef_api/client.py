@@ -283,6 +283,21 @@ class MaefClient:
             "POST", self._exp(experiment_id, "/scores"), {"run_id": run_id, "scores": scores, "source": source}
         )
 
+    def run_grade(self, run_id: str, grader: str, result: dict) -> list[dict]:
+        """Store a grader's raw result for a run; the server rescores the run and returns its scores."""
+        return self._call("POST", f"/api/v1/runs/{quote(run_id, safe='')}/grades", {"grader": grader, "result": result})
+
+    def run_scores(self, run_id: str, all_versions: bool = False) -> list[dict]:
+        return self._call(
+            "GET", f"/api/v1/runs/{quote(run_id, safe='')}/scores" + ("?all_versions=true" if all_versions else "")
+        )
+
+    def rescore(
+        self, *, run_id: str | None = None, experiment_id: str | None = None, metrics: list[str] | None = None
+    ) -> dict:
+        body = {k: v for k, v in (("run_id", run_id), ("experiment_id", experiment_id), ("metrics", metrics)) if v}
+        return self._call("POST", "/api/v1/scoring/rescore", body)
+
     def experiment_report(self, experiment_id: str) -> dict:
         return self._call("GET", self._exp(experiment_id, "/report"))
 

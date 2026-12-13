@@ -165,6 +165,17 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--json", action="store_true")
     s = exp_sub.add_parser("list", help="stored experiments, newest first")
     s.add_argument("--json", action="store_true")
+    m = sub.add_parser("metrics", help="the metric registry: list metrics, rescore runs").add_subparsers(
+        dest="metrics_cmd", required=True
+    )
+    m.add_parser("list", help="the latest version of each registered metric").add_argument(
+        "--json", action="store_true"
+    )
+    s = m.add_parser("rescore", help="score a run or an experiment's runs again with the current metric versions")
+    target = s.add_mutually_exclusive_group(required=True)
+    target.add_argument("--run", metavar="ID")
+    target.add_argument("--experiment", metavar="ID")
+    s.add_argument("--metric", action="append", metavar="NAME", help="only this metric (repeatable)")
     s = sub.add_parser("schema", help="JSON Schemas of the definition formats")
     schema_sub = s.add_subparsers(dest="schema_cmd", required=True)
     s = schema_sub.add_parser("export", help="write schemas/*.schema.json")
@@ -498,6 +509,31 @@ def _number(value: float | None) -> str:
     return "-" if value is None else f"{value:.4g}"
 
 
+def _metrics_list(args) -> int:
+    from .scoring import list_metrics
+
+    defs = [m.describe() for m in list_metrics()]
+    direction = {True: "higher", False: "lower", None: "-"}
+    rows = [["name", "version", "group", "unit", "better", "description"]]
+    rows += [
+        [m["name"], str(m["version"]), m["group"], m["unit"], direction[m["higher_is_better"]], m["description"]]
+        for m in defs
+    ]
+    _out(args, defs, _table(rows))
+    return EXIT_OK
+
+
+def _metrics_rescore(client: MaefClient, args) -> int:
+    result = client.rescore(run_id=args.run, experiment_id=args.experiment, metrics=args.metric)
+    print(
+        f"rescored {result['runs']} run(s): {result['rows_written']} score row(s) written, "
+        f"{len(result['errors'])} error(s)"
+    )
+    for e in result["errors"]:
+        _err(f"  {e['run_id']} {e['metric']}@{e['version']}: {e['error']}")
+    return EXIT_FAILURE if result["errors"] else EXIT_OK
+
+
 def _experiment_status_text(d: dict) -> str:
     p, s = d["progress"], d["spend"]
     lines = [
@@ -522,9 +558,11 @@ def _experiment_report_text(r: dict) -> str:
     lines = [f"experiment: {r['experiment_id']} ({r['status']})"]
     rows = [["metric", "arm", "n", "mean", "min", "max"]]
     for metric in r["metrics"]:
+        version = r.get("versions", {}).get(metric)
+        label = f"{metric}@{version}" if version is not None else metric
         for arm, per in r["arms"].items():
             m = per[metric]
-            rows.append([metric, arm, str(m["n"]), _number(m["mean"]), _number(m["min"]), _number(m["max"])])
+            rows.append([label, arm, str(m["n"]), _number(m["mean"]), _number(m["min"]), _number(m["max"])])
     lines.append(_table(rows))
     lines.append("losses:")
     loss_rows = [["arm", "infrastructure losses", "abandoned", "failed (agent)"]]
@@ -919,6 +957,10 @@ def main(argv: list[str] | None = None, client: MaefClient | None = None) -> int
             if args.experiment_cmd in ("validate", "plan", "estimate"):
                 return _experiment(args)
             return _experiment_remote(client or MaefClient(HttpTransport()), args)
+        if args.cmd == "metrics":
+            if args.metrics_cmd == "list":
+                return _metrics_list(args)
+            return _metrics_rescore(client or MaefClient(HttpTransport()), args)
         if args.cmd == "schema":
             return _schema_export(args)
         if args.cmd == "admin":

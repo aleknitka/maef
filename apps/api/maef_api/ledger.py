@@ -14,6 +14,7 @@ provider-neutral and exact. Fails closed on a dirty or unknown git state.
 
 import builtins  # `list` is shadowed by Ledger.list in annotations
 import hashlib
+import logging
 import re
 import secrets
 import uuid
@@ -47,6 +48,7 @@ from .models import (
 
 if TYPE_CHECKING:  # experiments.spec imports runs, which imports this module
     from .experiments.spec import ExperimentSpec, PlannedRun
+    from .scoring.registry import ScoreRow
 
 TERMINAL = ("succeeded", "failed", "cancelled")
 # Statuses a worker may move a run to through report(); terminal states only via finish().
@@ -265,6 +267,8 @@ class Ledger:
         self.url = self.d.url
         self.backend = self.d.name
         self.database_error = self.d.database_error  # what the driver raises on a constraint or trigger failure
+        # Called with the run id after a run's terminal state is committed (see `_notify_terminal`).
+        self.on_terminal: Callable[[str], None] | None = None
         with self.connect() as conn:
             self.d.migrate(conn)
 
@@ -378,11 +382,26 @@ class Ledger:
                 conn.execute("UPDATE runs SET cancel_requested=1 WHERE id=?", (run_id,))
                 _append(self.d, conn, run_id, "cancel.requested", {})
                 _settle(self.d, conn, run_id, 0, "cancelled", "cancelled_by_user")
-                return "cancelled"
-            if not row["cancel_requested"]:
-                conn.execute("UPDATE runs SET cancel_requested=1 WHERE id=?", (run_id,))
-                _append(self.d, conn, run_id, "cancel.requested", {})
-            return "requested"
+                outcome = "cancelled"
+            else:
+                if not row["cancel_requested"]:
+                    conn.execute("UPDATE runs SET cancel_requested=1 WHERE id=?", (run_id,))
+                    _append(self.d, conn, run_id, "cancel.requested", {})
+                outcome = "requested"
+        if outcome == "cancelled":
+            self._notify_terminal(run_id)
+        return outcome
+
+    def _notify_terminal(self, run_id: str) -> None:
+        """Tell `on_terminal` (if set) that the run is settled. Called only after the settling transaction has
+        committed; whatever the hook does, it cannot change or fail the settle (every exception is logged)."""
+        hook = self.on_terminal
+        if hook is None:
+            return
+        try:
+            hook(run_id)
+        except Exception as exc:  # noqa: BLE001  # a hook must never fail the settle
+            logging.getLogger("maef.ledger").warning("terminal hook failed for %s: %s", run_id, type(exc).__name__)
 
     def admit(
         self,
@@ -700,6 +719,100 @@ class Ledger:
             ).fetchall()
         return [dict(r) for r in rows]
 
+    # --- grades and scores (phase 4.1) ---
+
+    def record_grade(self, run_id: str, grader: str, result: dict) -> None:
+        """Store a grader's raw result for a run; a second post by the same grader replaces the first.
+        Raises UnknownRun."""
+        with self._transaction() as conn:
+            if conn.execute("SELECT 1 FROM runs WHERE id=?", (run_id,)).fetchone() is None:
+                raise UnknownRun(run_id)
+            conn.execute(
+                f"INSERT INTO run_grades (run_id, grader, result, recorded_at) VALUES (?, ?, {self.d.jsonp}, ?) "
+                "ON CONFLICT (run_id, grader) DO UPDATE SET result=excluded.result, recorded_at=excluded.recorded_at",
+                (run_id, grader, self.d.dump_json(result), now()),
+            )
+
+    def run_grades(self, run_id: str) -> dict[str, dict]:
+        """The run's grader results by grader name."""
+        with self.connect() as conn:
+            rows = conn.execute("SELECT grader, result FROM run_grades WHERE run_id=?", (run_id,)).fetchall()
+        return {r["grader"]: self.d.load_json(r["result"]) for r in rows}
+
+    def record_run_scores(self, run_id: str, rows: "builtins.list[ScoreRow]") -> int:
+        """Upsert one row per (run, metric, version); scoring again replaces the value and error. Returns the
+        number of rows written. Older versions' rows are never touched."""
+        if not rows:
+            return 0
+        with self._transaction() as conn:
+            if conn.execute("SELECT 1 FROM runs WHERE id=?", (run_id,)).fetchone() is None:
+                raise UnknownRun(run_id)
+            for r in rows:
+                conn.execute(
+                    "INSERT INTO run_scores (run_id, metric, version, value, error, scored_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (run_id, metric, version) DO UPDATE SET "
+                    "value=excluded.value, error=excluded.error, scored_at=excluded.scored_at",
+                    (run_id, r.metric, r.version, r.value, r.error, r.scored_at),
+                )
+        return len(rows)
+
+    def run_scores(self, run_id: str, latest_only: bool = False) -> builtins.list[dict]:
+        """{metric, version, value, error, scored_at} per stored row, ordered by metric then version.
+        `latest_only` keeps the highest stored version of each metric."""
+        with self.connect() as conn:
+            rows = conn.execute(
+                "SELECT metric, version, value, error, scored_at FROM run_scores WHERE run_id=? "
+                "ORDER BY metric, version",
+                (run_id,),
+            ).fetchall()
+        out = [dict(r) for r in rows]
+        if latest_only:
+            out = list({r["metric"]: r for r in out}.values())  # ordered by version, so the last one wins
+        return out
+
+    def scores_for_runs(self, run_ids: "builtins.list[str]", metrics: "builtins.list[str]") -> dict[tuple, dict]:
+        """(run_id, metric) -> {version, value, error} at the highest stored version of the metric, for the
+        given runs and metric names. Runs or metrics with no stored row are absent."""
+        if not run_ids or not metrics:
+            return {}
+        out: dict[tuple, dict] = {}
+        with self.connect() as conn:
+            for i in range(0, len(run_ids), 200):
+                chunk = run_ids[i : i + 200]
+                rows = conn.execute(
+                    "SELECT run_id, metric, version, value, error FROM run_scores WHERE run_id IN "
+                    f"({', '.join('?' * len(chunk))}) AND metric IN ({', '.join('?' * len(metrics))}) "
+                    "ORDER BY version",
+                    (*chunk, *metrics),
+                ).fetchall()
+                for r in rows:  # ascending version: the last row per key is the latest
+                    out[(r["run_id"], r["metric"])] = {
+                        "version": r["version"],
+                        "value": r["value"],
+                        "error": r["error"],
+                    }
+        return out
+
+    def run_data_inputs(self, run_id: str) -> tuple[RunRecord, builtins.list[dict]] | None:
+        """The run record and its events as dicts ({seq, type, ts, payload}), or None for an unknown run."""
+        detail = self.get(run_id)
+        if detail is None:
+            return None
+        record = RunRecord.model_validate(detail.model_dump(exclude={"events"}))
+        return record, [e.model_dump(exclude={"run_id"}) for e in detail.events]
+
+    def run_ids_of_experiment(self, experiment_id: str) -> builtins.list[str]:
+        """Every run linked to the experiment's slots (any attempt), oldest first."""
+        with self.connect() as conn:
+            if conn.execute("SELECT 1 FROM experiments WHERE id=?", (experiment_id,)).fetchone() is None:
+                raise UnknownExperiment(experiment_id)
+            rows = conn.execute(
+                "SELECT r.id AS id FROM experiment_slots s JOIN runs r ON r.id = s.run_id "
+                "WHERE s.experiment_id=? ORDER BY r.created_at, r.id",
+                (experiment_id,),
+            ).fetchall()
+        return [r["id"] for r in rows]
+
     def experiment_run_facts(self, experiment_id: str) -> builtins.list[dict]:
         """One row per run linked to the experiment (any attempt): arm, attempt, slot_state, run_id, status,
         terminal_reason, created_at, finished_at, tokens (input, output, cache_read, cache_write), reported_cost
@@ -829,6 +942,7 @@ class Ledger:
         """Charge the actual usage, return the unused reservation and close the run."""
         with self._transaction() as conn:
             _settle(self.d, conn, run_id, tokens_used, status, terminal_reason)
+        self._notify_terminal(run_id)
 
     def release(self, run_id: str, reason: str) -> None:
         """Cancel a run that never used anything."""
@@ -1142,6 +1256,7 @@ class Ledger:
         with self._transaction() as conn:
             _check_lease(self.d, conn, run_id, token, worker_id)
             _settle(self.d, conn, run_id, tokens_used, status, terminal_reason)
+        self._notify_terminal(run_id)
 
     def expire_leases(self, now: float) -> int:
         """Fail runs whose lease lapsed (or that hold none from before leases existed). Their spend
@@ -1166,6 +1281,8 @@ class Ledger:
                         {"worker_id": r["worker_id"], "fencing_token": r["fencing_token"]},
                     )
                 _settle(self.d, conn, r["id"], 0, "failed", "worker_lost", fail_closed=True)
+        for r in rows:
+            self._notify_terminal(r["id"])
         return len(rows)
 
 

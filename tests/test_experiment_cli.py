@@ -455,32 +455,32 @@ def test_experiment_cli_status_and_slot_routes_report_conflicts(fake):
 
 
 def test_experiment_cli_scores_upsert_and_must_belong_to_the_experiment(fake):
+    # `style` is not in the metric registry, so the report reads it from the posted external scores.
+    write_spec(fake.root, metrics=["style", "tokens_total"])
     exp_id = fake.client.experiment_create(fake.spec_path.read_text())["id"]
     slot = {"experiment_id": exp_id, "arm": "with-skill", "seed": 1, "noise": 0, "repeat": 1}
     run_id = fake.client.submit("tdd-engineer", "task", experiment=slot)["run_id"]
     fake.drain()
     stray = fake.client.submit("tdd-engineer", "unrelated")["run_id"]
     fake.drain()
-    assert fake.client.experiment_scores(exp_id, run_id, {"hidden_pass_rate": 0.25}, "t")["recorded"] == [
-        "hidden_pass_rate"
-    ]
-    fake.client.experiment_scores(exp_id, run_id, {"hidden_pass_rate": 0.75, "style": 3}, "t2")
+    assert fake.client.experiment_scores(exp_id, run_id, {"style": 0.25}, "t")["recorded"] == ["style"]
+    fake.client.experiment_scores(exp_id, run_id, {"style": 0.75, "tone": 3}, "t2")
     scores = fake.api.ledger.experiment_scores(exp_id)
     assert [(s["metric"], s["value"], s["source"]) for s in scores] == [
-        ("hidden_pass_rate", 0.75, "t2"),
-        ("style", 3.0, "t2"),
+        ("style", 0.75, "t2"),
+        ("tone", 3.0, "t2"),
     ]
     for run in (stray, "no-such-run"):
         with pytest.raises(MaefClientError) as err:
-            fake.client.experiment_scores(exp_id, run, {"hidden_pass_rate": 1}, "t")
+            fake.client.experiment_scores(exp_id, run, {"style": 1}, "t")
         assert (err.value.status, err.value.code) == (409, "run_not_in_experiment")
     api = http(fake.api)
     body = {"run_id": run_id, "scores": {"Bad Name": 1}, "source": "t"}
     assert api.post(f"/api/v1/experiments/{exp_id}/scores", json=body).status_code == 422
     report = fake.client.experiment_report(exp_id)
-    assert report["arms"]["with-skill"]["hidden_pass_rate"]["mean"] == 0.75
-    assert report["arms"]["with-skill"]["hidden_pass_rate"]["n"] == 1
-    assert report["arms"]["without-skill"]["hidden_pass_rate"]["n"] == 0
+    assert report["arms"]["with-skill"]["style"]["mean"] == 0.75
+    assert report["arms"]["with-skill"]["style"]["n"] == 1
+    assert report["arms"]["without-skill"]["style"]["n"] == 0
 
 
 def test_experiment_cli_a_report_with_no_data_has_empty_metrics(fake):
@@ -581,7 +581,7 @@ def test_experiment_cli_scores_table_exists_after_migrating_an_old_sqlite_databa
     conn.close()
     Ledger(path)
     with sqlite3.connect(path) as check:
-        assert check.execute("PRAGMA user_version").fetchone()[0] == len(MIGRATIONS) == 12
+        assert check.execute("PRAGMA user_version").fetchone()[0] == len(MIGRATIONS) == 13
         assert {r[1] for r in check.execute("PRAGMA table_info(experiment_scores)")} == {
             "experiment_id",
             "run_id",

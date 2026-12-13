@@ -5,6 +5,7 @@ The ledger holds the state; this module reads it, prices it with the arms' model
 server's own definitions) and shapes it.
 """
 
+import logging
 from datetime import datetime
 from statistics import fmean
 from typing import Any
@@ -24,13 +25,13 @@ from ..models import (
     ModelEndpointProfile,
     SlotKey,
 )
-from .cost import cost_of, price_kind, pricer, reservation_usd
+from ..scoring import resolve_name
+from ..scoring import service as scoring_service
+from .cost import price_kind, pricer, reservation_usd
 from .run import LocalBackend, SchedulerError
 from .spec import ExperimentSpec, inspect_spec, plan_runs
 
 TERMINAL = ("succeeded", "failed", "cancelled")
-# Metrics computed from the ledger; any other name in a spec is read from stored scores.
-BUILTIN_METRICS = ("tokens_total", "cost_usd", "turns", "duration_seconds", "success_rate")
 REPORT_NOTE = "This summary is replaced by the statistical report (maef#464)."
 
 
@@ -249,6 +250,14 @@ def set_ceiling(ledger: Ledger, experiment_id: str, usd: float | None) -> Experi
 
 
 def record_scores(ledger: Ledger, experiment_id: str, run_id: str, scores: dict[str, float], source: str) -> dict:
+    """Store external scores. A registry metric (or alias) is refused, and then nothing in the batch is stored."""
+    for name in scores:
+        if resolve_name(name) is not None:
+            raise ExperimentError(
+                422,
+                "registry_metric",
+                f"{name} is a registry metric; post a grade (POST /runs/{{id}}/grades) instead",
+            )
     try:
         ledger.record_scores(experiment_id, run_id, scores, source)
     except UnknownExperiment:
@@ -267,14 +276,28 @@ def _summary(values: list[float]) -> dict:
     return {"n": len(values), "mean": fmean(values), "min": min(values), "max": max(values)}
 
 
-def report(ledger: Ledger, runs, experiment_id: str) -> dict:
+def report(ledger: Ledger, runs, experiment_id: str, artifacts=None) -> dict:
     """Per arm and metric {n, mean, min, max} over runs that ended as the agent's own outcome, plus the losses.
-    Built-in metrics come from the ledger; any other metric from stored scores. A stand-in for maef#464."""
+    A spec metric that is in the metric registry (see `scoring`) reads the stored scores at its latest version,
+    scoring the runs that lack one first; `versions` says which. Any other metric reads the external scores
+    posted to the experiment. A stand-in for maef#464."""
     record = get(ledger, experiment_id)
     spec = ExperimentSpec.model_validate(yaml.safe_load(spec_text(ledger, experiment_id)))
     profiles = _profiles_or_none(ledger, runs, experiment_id)
     facts = ledger.experiment_run_facts(experiment_id)
-    stored: dict[tuple[str, str], float] = {
+    defs = {m: d for m in spec.metrics if (d := resolve_name(m)) is not None}
+    pricing = scoring_service.Pricing(runs, {experiment_id: profiles} if profiles is not None else {})
+    counted = [
+        row["run_id"]
+        for row in facts
+        if row["status"] in TERMINAL and ending_of(row["terminal_reason"]) != "infrastructure"
+    ]
+    try:
+        scoring_service.ensure_scored(ledger, artifacts, pricing, counted, [d.name for d in defs.values()])
+    except Exception as exc:  # noqa: BLE001  # render from whatever rows exist
+        logging.getLogger("maef.scoring").warning("scoring for the report failed: %s", type(exc).__name__)
+    registry_scores = ledger.scores_for_runs(counted, [d.name for d in defs.values()])
+    external: dict[tuple[str, str], float] = {
         (s["run_id"], s["metric"]): s["value"] for s in ledger.experiment_scores(experiment_id)
     }
     abandoned = {a: 0 for a in spec.arms}
@@ -296,20 +319,12 @@ def report(ledger: Ledger, runs, experiment_id: str) -> dict:
             continue
         if row["status"] == "failed":
             losses[arm]["failed"] += 1
-        profile = (profiles or {}).get(arm)
-        tokens = row["tokens"]
-        cost = row["reported_cost"]
-        if cost is None and profile is not None and price_kind(profile) != "unknown":
-            cost = cost_of(tokens, profile.pricing)
-        builtin: dict[str, float | None] = {
-            "tokens_total": float(tokens["input"] + tokens["output"]),
-            "turns": float(row["turns"]),
-            "duration_seconds": _seconds(row),
-            "success_rate": 1.0 if row["status"] == "succeeded" else 0.0,
-            "cost_usd": cost,
-        }
         for metric in spec.metrics:
-            value = builtin[metric] if metric in BUILTIN_METRICS else stored.get((row["run_id"], metric))
+            if metric in defs:
+                stored = registry_scores.get((row["run_id"], defs[metric].name))
+                value = stored["value"] if stored else None
+            else:
+                value = external.get((row["run_id"], metric))
             if value is not None:
                 values[arm][metric].append(float(value))
     return {
@@ -317,6 +332,7 @@ def report(ledger: Ledger, runs, experiment_id: str) -> dict:
         "status": record.status,
         "stop_reason": record.stop_reason,
         "metrics": list(spec.metrics),
+        "versions": {m: (defs[m].version if m in defs else None) for m in spec.metrics},
         "arms": {a: {m: _summary(v) for m, v in per.items()} for a, per in values.items()},
         "losses": losses,
         "notes": [REPORT_NOTE],
