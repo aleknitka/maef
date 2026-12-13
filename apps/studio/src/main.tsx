@@ -6,9 +6,11 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Toaster } from '@/components/ui/sonner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
+import { toast } from 'sonner';
 import './index.css';
 import './style.css';
 
@@ -43,9 +45,37 @@ function App() {
   const [preview, setPreview] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>('');
+  const [reload, setReload] = useState(0);
+  const [loadingAgents, setLoadingAgents] = useState(true);
+  const [loadingFiles, setLoadingFiles] = useState(false);
 
-  useEffect(() => { fetch('/api/v1/agents').then(r => { if (!r.ok) throw new Error(`API returned ${r.status}`); return r.json(); }).then((data: Agent[]) => { setAgents(data); if (data.length) setSelected(data[0].id); }).catch(e => setError(String(e))); }, []);
-  useEffect(() => { if (selected) fetch(`/api/v1/agents/${selected}/files`).then(r => r.json()).then(setFiles).catch(e => setError(String(e))); }, [selected]);
+  useEffect(() => {
+    let live = true;
+    setLoadingAgents(true);
+    fetch('/api/v1/agents')
+      .then(r => { if (!r.ok) throw new Error(`API returned ${r.status}`); return r.json(); })
+      .then((data: Agent[]) => {
+        if (!live) return;
+        setAgents(data);
+        setError('');
+        setSelected(prev => (data.some(a => a.id === prev) ? prev : data[0]?.id ?? ''));
+      })
+      .catch(e => live && setError(String(e)))
+      .finally(() => live && setLoadingAgents(false));
+    return () => { live = false; };
+  }, [reload]);
+  useEffect(() => {
+    if (!selected) { setFiles([]); return; }
+    let live = true;
+    setLoadingFiles(true);
+    fetch(`/api/v1/agents/${selected}/files`)
+      .then(r => { if (!r.ok) throw new Error(`API returned ${r.status}`); return r.json(); })
+      .then((data: AgentFile[]) => { if (!live) return; setFiles(data); setError(''); })
+      .catch(e => live && setError(String(e)))
+      .finally(() => live && setLoadingFiles(false));
+    return () => { live = false; };
+  }, [selected, reload]);
+  useEffect(() => { setFiles([]); }, [selected]);
   const agent = agents.find(a => a.id === selected);
   async function createPreview() {
     if (!agent || busy) return;
@@ -55,7 +85,8 @@ function App() {
       const result = await response.json();
       if (!response.ok) throw new Error(typeof result?.detail === 'string' ? result.detail : JSON.stringify(result));
       setPreview(result);
-    } catch (e) { setError(String(e)); }
+      toast.success('Preview generated');
+    } catch (e) { setError(String(e)); toast.error('Preview failed'); }
     finally { setBusy(false); }
   }
   const profileRows: [string, string][] = agent ? [
@@ -72,7 +103,11 @@ function App() {
         <div className="text-2xl font-extrabold tracking-wide">MAEF <span className="text-[13px] font-medium tracking-[0.2em] text-muted-foreground">STUDIO</span></div>
         <div className="mt-2 text-[9px] uppercase tracking-[0.15em] text-muted-foreground">Modular Agent Execution Framework</div>
         <div className="mb-4 mt-12 px-2 text-[11px] font-bold uppercase tracking-[0.15em] text-muted-foreground max-sm:mt-6">Agent Registry</div>
-        <AgentRegistry agents={agents} selected={selected} onSelect={id => { setSelected(id); setPreview(null); setError(''); }} />
+        {loadingAgents && agents.length === 0 ? (
+          <div className="space-y-2 px-1">{[0, 1, 2].map(i => <Skeleton key={i} className="h-[52px] w-full rounded-md" />)}</div>
+        ) : (
+          <AgentRegistry agents={agents} selected={selected} onSelect={id => { setSelected(id); setPreview(null); setError(''); }} />
+        )}
         <div className="mt-auto px-2 pt-5 text-xs text-muted-foreground">Bootstrap v0.1 · Local mode</div>
       </aside>
 
@@ -90,7 +125,10 @@ function App() {
           {error && (
             <Alert variant="destructive" className="mb-5">
               <AlertTitle>Request failed</AlertTitle>
-              <AlertDescription>{error}</AlertDescription>
+              <AlertDescription className="flex items-center justify-between gap-4">
+                <span>{error}</span>
+                <Button variant="outline" size="sm" onClick={() => setReload(n => n + 1)}>Retry</Button>
+              </AlertDescription>
             </Alert>
           )}
 
@@ -134,7 +172,9 @@ function App() {
               <Card className="mb-5">
                 <CardHeader><CardTitle>Source files <span className="text-xs font-normal text-muted-foreground">read-only</span></CardTitle></CardHeader>
                 <CardContent>
-                  {files.length ? (
+                  {loadingFiles && files.length === 0 ? (
+                    <div className="space-y-2">{[0, 1, 2].map(i => <Skeleton key={i} className="h-9 w-full" />)}</div>
+                  ) : files.length ? (
                     <Accordion type="multiple">
                       {files.map(f => (
                         <AccordionItem key={f.path} value={f.path}>
@@ -171,6 +211,14 @@ function App() {
                 </CardContent>
               </Card>
             </>
+          ) : loadingAgents ? (
+            <Card>
+              <CardContent className="space-y-3 py-8">
+                <Skeleton className="h-6 w-1/3" />
+                <Skeleton className="h-4 w-2/3" />
+                <Skeleton className="h-4 w-1/2" />
+              </CardContent>
+            </Card>
           ) : (
             <Card>
               <CardContent className="py-12 text-center text-sm text-muted-foreground">
