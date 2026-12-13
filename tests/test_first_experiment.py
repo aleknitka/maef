@@ -90,4 +90,4 @@ def test_first_experiment_pilot_spec_plans_six_runs_over_three_instances(first):
     assert result.ok, result.errors
     runs = plan_runs(result.spec)
     assert len(runs) == 2 * 1 * 3 * 1 == 6
-    assert len({(r.seed, r.noise) for r in runs}) == 3 and result.spec.ceiling_usd == 0.05
+    assert len({(r.seed, r.noise) for r in runs}) == 3 and result.spec.ceiling_usd == 0.20
