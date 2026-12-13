@@ -1,0 +1,17 @@
+schema_version: maef.dev/v1alpha1
+id: reasoning-effort
+question: Does medium reasoning effort beat low for the TDD engineer on bowling?
+arms:
+  low:
+    agent: tdd-engineer@low
+  medium:
+    agent: tdd-engineer@medium
+fixed: [instructions, skills, tools, sandbox_profile, budget]
+task:
+  family: bowling
+  noise_levels: [0, 1, 2]
+  seeds: {start: 1, count: 5}
+repeats: 3
+metrics: [hidden_pass_rate, success, test_first, tokens_total, cost_usd, turns, wall_time_s]
+budget_per_run: {max_tokens: 200000, max_turns: 30}
+ceiling_usd: 0.50
