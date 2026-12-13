@@ -45,7 +45,9 @@ from .auth import (
 )
 from .definitions import Definitions
 from .drafts import MAX_FILE_BYTES, DraftNotFound, DraftRejected, Drafts
+from .experiments import report as report_service
 from .experiments import service as experiments_service
+from .experiments.report import ExperimentReport, StoredReport
 from .leases import FencingError, SequenceGap
 from .ledger import Ledger, UnknownRun
 from .metrics import CONTENT_TYPE as METRICS_CONTENT_TYPE
@@ -571,6 +573,10 @@ def list_run_artifacts(run_id: str):
 def get_artifact(digest: str):
     # Only digests recorded for some run are served: the store cannot be probed.
     ref = runs.ledger.artifact_by_digest(digest) if DIGEST_RE.match(digest) else None
+    if ref is None and DIGEST_RE.match(digest) and (stored := runs.ledger.experiment_report_by_digest(digest)):
+        # A stored experiment report is not a run artifact; its row says what it is.
+        ext, mime = ("json", "application/json") if stored["format"] == "json" else ("md", "text/markdown")
+        ref = ArtifactRef(digest=digest, size=0, mime=mime, name=f"{stored['experiment_id']}-report.{ext}")
     if ref is None:
         raise HTTPException(status_code=404, detail="Artifact not found")
     try:
@@ -749,12 +755,33 @@ def post_experiment_scores(experiment_id: str, body: ScoresBody):
         raise _experiment_error(exc) from exc
 
 
-@app.get("/api/v1/experiments/{experiment_id}/report", dependencies=[read_access])
-def get_experiment_report(experiment_id: str):
+@app.get("/api/v1/experiments/{experiment_id}/report", response_model=ExperimentReport, dependencies=[read_access])
+def get_experiment_report(experiment_id: str, format: Literal["json", "md"] = "json"):
+    """Build the statistical report from stored data, store it (JSON and Markdown, by digest) and return it.
+
+    This writes under a read-scoped GET, on purpose: the report is a pure function of what the ledger already
+    holds, and the only things written are derived rows (scores for runs that lack the latest metric version,
+    exactly as the lazy scoring of the old report did, and the stored copy of the report itself). No run, model
+    or sandbox is started."""
     try:
-        return experiments_service.report(ledger, runs, experiment_id, artifacts)
+        report = report_service.build_report(ledger, artifacts, experiment_id, runs=runs)
     except experiments_service.ExperimentError as exc:
         raise _experiment_error(exc) from exc
+    # Unchanged data is not stored again: the stored copy (and its digest) is returned instead of the fresh build.
+    stored = report_service.store_report(ledger, artifacts, report)
+    if format == "md":
+        return Response(content=stored["md"][1], media_type="text/markdown; charset=utf-8")
+    return Response(content=stored["json"][1], media_type="application/json")
+
+
+@app.get("/api/v1/experiments/{experiment_id}/reports", dependencies=[read_access])
+def list_experiment_reports(experiment_id: str) -> list[StoredReport]:
+    """The reports stored for the experiment, oldest first; download one with GET /api/v1/artifacts/{digest}."""
+    try:
+        experiments_service.get(ledger, experiment_id)
+    except experiments_service.ExperimentError as exc:
+        raise _experiment_error(exc) from exc
+    return [StoredReport(**row) for row in ledger.experiment_reports(experiment_id)]
 
 
 # --- Grades, scores and rescoring (phase 4.1) ---

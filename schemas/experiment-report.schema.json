@@ -1,0 +1,664 @@
+{
+  "$defs": {
+    "ArmLosses": {
+      "additionalProperties": false,
+      "properties": {
+        "abandoned": {
+          "title": "Abandoned",
+          "type": "integer"
+        },
+        "agent_failures": {
+          "title": "Agent Failures",
+          "type": "integer"
+        },
+        "infrastructure_losses": {
+          "title": "Infrastructure Losses",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "infrastructure_losses",
+        "abandoned",
+        "agent_failures"
+      ],
+      "title": "ArmLosses",
+      "type": "object"
+    },
+    "ArmMetric": {
+      "additionalProperties": false,
+      "properties": {
+        "ci_high": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ci High"
+        },
+        "ci_low": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ci Low"
+        },
+        "dropped_from_common": {
+          "title": "Dropped From Common",
+          "type": "integer"
+        },
+        "mean": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Mean"
+        },
+        "n_common_instances": {
+          "title": "N Common Instances",
+          "type": "integer"
+        },
+        "n_instances": {
+          "title": "N Instances",
+          "type": "integer"
+        },
+        "n_obs": {
+          "title": "N Obs",
+          "type": "integer"
+        },
+        "repeat_sd": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Repeat Sd"
+        }
+      },
+      "required": [
+        "mean",
+        "ci_low",
+        "ci_high",
+        "repeat_sd",
+        "n_instances",
+        "n_obs",
+        "n_common_instances",
+        "dropped_from_common"
+      ],
+      "title": "ArmMetric",
+      "type": "object"
+    },
+    "ComparisonOut": {
+      "additionalProperties": false,
+      "properties": {
+        "arm": {
+          "title": "Arm",
+          "type": "string"
+        },
+        "baseline": {
+          "title": "Baseline",
+          "type": "string"
+        },
+        "d_z": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "D Z"
+        },
+        "diff": {
+          "$ref": "#/$defs/IntervalOut"
+        },
+        "dropped": {
+          "$ref": "#/$defs/DroppedOut"
+        },
+        "metric": {
+          "title": "Metric",
+          "type": "string"
+        },
+        "n_pairs": {
+          "title": "N Pairs",
+          "type": "integer"
+        },
+        "p_adjusted": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "P Adjusted"
+        },
+        "p_value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "P Value"
+        },
+        "risk_difference": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IntervalOut"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "verdict": {
+          "title": "Verdict",
+          "type": "string"
+        },
+        "verdict_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Verdict Reason"
+        },
+        "wording": {
+          "title": "Wording",
+          "type": "string"
+        },
+        "zero_variance": {
+          "title": "Zero Variance",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "metric",
+        "arm",
+        "baseline",
+        "n_pairs",
+        "dropped",
+        "diff",
+        "d_z",
+        "zero_variance",
+        "risk_difference",
+        "p_value",
+        "p_adjusted",
+        "verdict",
+        "verdict_reason",
+        "wording"
+      ],
+      "title": "ComparisonOut",
+      "type": "object"
+    },
+    "Cost": {
+      "additionalProperties": false,
+      "properties": {
+        "by_arm_usd": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "By Arm Usd",
+          "type": "object"
+        },
+        "ceiling_usd": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ceiling Usd"
+        },
+        "spent_usd": {
+          "title": "Spent Usd",
+          "type": "number"
+        },
+        "stopped_on_ceiling": {
+          "title": "Stopped On Ceiling",
+          "type": "boolean"
+        },
+        "unpriced_runs": {
+          "title": "Unpriced Runs",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "spent_usd",
+        "by_arm_usd",
+        "ceiling_usd",
+        "stopped_on_ceiling",
+        "unpriced_runs"
+      ],
+      "title": "Cost",
+      "type": "object"
+    },
+    "DroppedOut": {
+      "additionalProperties": false,
+      "properties": {
+        "baseline_only": {
+          "title": "Baseline Only",
+          "type": "integer"
+        },
+        "none_values": {
+          "title": "None Values",
+          "type": "integer"
+        },
+        "other_only": {
+          "title": "Other Only",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "baseline_only",
+        "other_only",
+        "none_values"
+      ],
+      "title": "DroppedOut",
+      "type": "object"
+    },
+    "IntervalOut": {
+      "additionalProperties": false,
+      "properties": {
+        "ci_high": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ci High"
+        },
+        "ci_low": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ci Low"
+        },
+        "mean": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Mean"
+        }
+      },
+      "required": [
+        "mean",
+        "ci_low",
+        "ci_high"
+      ],
+      "title": "IntervalOut",
+      "type": "object"
+    },
+    "Losses": {
+      "additionalProperties": false,
+      "properties": {
+        "by_arm": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ArmLosses"
+          },
+          "title": "By Arm",
+          "type": "object"
+        },
+        "total": {
+          "$ref": "#/$defs/ArmLosses"
+        }
+      },
+      "required": [
+        "by_arm",
+        "total"
+      ],
+      "title": "Losses",
+      "type": "object"
+    },
+    "MetricInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "binary": {
+          "title": "Binary",
+          "type": "boolean"
+        },
+        "group": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Group"
+        },
+        "higher_is_better": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Higher Is Better"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Unit"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Version"
+        }
+      },
+      "required": [
+        "version",
+        "group",
+        "unit",
+        "higher_is_better",
+        "binary"
+      ],
+      "title": "MetricInfo",
+      "type": "object"
+    },
+    "NoiseCell": {
+      "additionalProperties": false,
+      "properties": {
+        "mean": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Mean"
+        },
+        "n": {
+          "title": "N",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "mean",
+        "n"
+      ],
+      "title": "NoiseCell",
+      "type": "object"
+    },
+    "SplitReport": {
+      "additionalProperties": false,
+      "properties": {
+        "arms": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "$ref": "#/$defs/ArmMetric"
+            },
+            "type": "object"
+          },
+          "title": "Arms",
+          "type": "object"
+        },
+        "comparisons": {
+          "items": {
+            "$ref": "#/$defs/ComparisonOut"
+          },
+          "title": "Comparisons",
+          "type": "array"
+        },
+        "seeds": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Seeds",
+          "type": "array"
+        }
+      },
+      "required": [
+        "seeds",
+        "arms",
+        "comparisons"
+      ],
+      "title": "SplitReport",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "arms": {
+      "additionalProperties": {
+        "additionalProperties": {
+          "$ref": "#/$defs/ArmMetric"
+        },
+        "type": "object"
+      },
+      "title": "Arms",
+      "type": "object"
+    },
+    "arms_order": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Arms Order",
+      "type": "array"
+    },
+    "baseline_arm": {
+      "title": "Baseline Arm",
+      "type": "string"
+    },
+    "boot_seed": {
+      "title": "Boot Seed",
+      "type": "integer"
+    },
+    "by_noise": {
+      "additionalProperties": {
+        "additionalProperties": {
+          "additionalProperties": {
+            "$ref": "#/$defs/NoiseCell"
+          },
+          "type": "object"
+        },
+        "type": "object"
+      },
+      "title": "By Noise",
+      "type": "object"
+    },
+    "by_split": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/SplitReport"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "By Split"
+    },
+    "ci": {
+      "title": "Ci",
+      "type": "number"
+    },
+    "comparisons": {
+      "items": {
+        "$ref": "#/$defs/ComparisonOut"
+      },
+      "title": "Comparisons",
+      "type": "array"
+    },
+    "cost": {
+      "$ref": "#/$defs/Cost"
+    },
+    "experiment_id": {
+      "title": "Experiment Id",
+      "type": "string"
+    },
+    "generated_at": {
+      "title": "Generated At",
+      "type": "string"
+    },
+    "git_rev": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Git Rev"
+    },
+    "losses": {
+      "$ref": "#/$defs/Losses"
+    },
+    "metric_info": {
+      "additionalProperties": {
+        "$ref": "#/$defs/MetricInfo"
+      },
+      "title": "Metric Info",
+      "type": "object"
+    },
+    "metric_versions": {
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "title": "Metric Versions",
+      "type": "object"
+    },
+    "metrics": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Metrics",
+      "type": "array"
+    },
+    "n_boot": {
+      "title": "N Boot",
+      "type": "integer"
+    },
+    "question": {
+      "title": "Question",
+      "type": "string"
+    },
+    "served_model": {
+      "additionalProperties": true,
+      "title": "Served Model",
+      "type": "object"
+    },
+    "spec_digest": {
+      "title": "Spec Digest",
+      "type": "string"
+    },
+    "spec_id": {
+      "title": "Spec Id",
+      "type": "string"
+    },
+    "status": {
+      "title": "Status",
+      "type": "string"
+    },
+    "stop_reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Stop Reason"
+    },
+    "warnings": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
+    }
+  },
+  "required": [
+    "experiment_id",
+    "spec_id",
+    "question",
+    "spec_digest",
+    "git_rev",
+    "status",
+    "stop_reason",
+    "generated_at",
+    "baseline_arm",
+    "arms_order",
+    "metrics",
+    "metric_versions",
+    "metric_info",
+    "n_boot",
+    "boot_seed",
+    "ci",
+    "arms",
+    "comparisons",
+    "by_split",
+    "by_noise",
+    "losses",
+    "cost",
+    "served_model",
+    "warnings"
+  ],
+  "title": "ExperimentReport",
+  "type": "object"
+}

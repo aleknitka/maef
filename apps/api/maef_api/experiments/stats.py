@@ -222,7 +222,7 @@ def _wording(
     interval = f"({ci * 100:g}% CI {_fmt(diff.ci_low)} to {_fmt(diff.ci_high)})"
     if verdict != "within_noise":
         tail = verdict
-    elif n_comparisons is not None and n_comparisons > 1:
+    elif why == "not_significant_after_correction" and n_comparisons is not None and n_comparisons > 1:
         tail = f"within noise after correction for {n_comparisons} comparisons"
     elif why == "interval_and_test_disagree":
         tail = "within noise (interval excludes 0 but the permutation test is not significant)"
@@ -341,6 +341,41 @@ def compare(
         n_boot=n_boot,
         ci=ci,
     )
+
+
+def common_arm_stats(
+    obs: list[Observation], arms: list[str], *, n_boot: int = 10_000, seed: int = 0, ci: float = 0.95
+) -> tuple[dict[str, ArmStats], int]:
+    """Per-arm stats over the COMMON instances: those where every arm in `arms` has at least one value (repeats
+    averaged first, as in `compare`). -> ({arm: ArmStats}, dropped), `dropped` counting instances that some arm
+    has but not all. The interval is the same seeded bootstrap `compare` uses for an arm (one stream over the
+    common instances, shared by all arms), so for two arms the numbers equal the ones in their comparison. The
+    result does not depend on the order of `arms`. With fewer than 2 common instances there is a mean but no
+    interval."""
+    groups = {a: _instance_means(obs, a)[0] for a in arms}
+    keysets = [set(g) for g in groups.values()]
+    keys = sorted(set.intersection(*keysets)) if keysets else []
+    dropped = len(set.union(*keysets)) - len(keys) if keysets else 0
+    n = len(keys)
+    out: dict[str, ArmStats] = {}
+    inst = {a: [_mean(groups[a][k]) for k in keys] for a in arms}
+    boot: dict[str, list[float]] = {}
+    if n >= 2:
+        names = sorted(arms)
+        boots = _boot_means(random.Random(f"{seed}:arm"), [inst[a] for a in names], n, n_boot)  # noqa: S311
+        boot = dict(zip(names, boots, strict=True))
+    for a in arms:
+        variances = [statistics.variance(groups[a][k]) for k in keys if len(groups[a][k]) >= 2]
+        iv = _interval(boot[a], _mean(inst[a]), ci) if a in boot else None
+        out[a] = ArmStats(
+            mean=_mean(inst[a]) if n else None,
+            ci_low=iv.ci_low if iv else None,
+            ci_high=iv.ci_high if iv else None,
+            n_instances=n,
+            n_obs=sum(len(groups[a][k]) for k in keys),
+            repeat_sd=math.sqrt(_mean(variances)) if variances else None,
+        )
+    return out, dropped
 
 
 def holm_adjust(ps: list[float | None]) -> list[float | None]:

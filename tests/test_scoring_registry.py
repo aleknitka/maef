@@ -279,7 +279,7 @@ def test_registry_tables_exist_on_both_backends_and_a_v12_sqlite_database_opens(
     with store.connect() as conn:
         assert conn.execute("SELECT COUNT(*) AS n FROM run_scores").fetchone()["n"] == 0
         assert conn.execute("SELECT COUNT(*) AS n FROM run_grades").fetchone()["n"] == 0
-    assert len(MIGRATIONS) == 14 and len(PG_MIGRATIONS) == 7
+    assert len(MIGRATIONS) == 15 and len(PG_MIGRATIONS) == 8
     path = tmp_path / "v12.db"
     conn = sqlite3.connect(path, isolation_level=None)
     for n, script in enumerate(MIGRATIONS[:12], start=1):
@@ -289,7 +289,7 @@ def test_registry_tables_exist_on_both_backends_and_a_v12_sqlite_database_opens(
     conn.close()
     old = Ledger(path)
     with sqlite3.connect(path) as check:
-        assert check.execute("PRAGMA user_version").fetchone()[0] == 14
+        assert check.execute("PRAGMA user_version").fetchone()[0] == 15
         assert {r[1] for r in check.execute("PRAGMA table_info(run_scores)")} == {
             "run_id",
             "metric",
@@ -440,9 +440,9 @@ def test_registry_the_report_shows_registry_versions_and_the_numbers_it_always_h
     assert code == 0, err
     exp_id = fake.only_experiment()
     report = fake.client.experiment_report(exp_id)
-    assert report["versions"] == {"hidden_pass_rate": 2, "tokens_total": 1, "turns": 1, "success_rate": 2}
+    assert report["metric_versions"] == {"hidden_pass_rate": 2, "tokens_total": 1, "turns": 1, "success_rate": 2}
     arm = report["arms"]["with-skill"]
-    assert arm["hidden_pass_rate"]["n"] == 4 and arm["hidden_pass_rate"]["mean"] == pytest.approx(0.75)
+    assert arm["hidden_pass_rate"]["n_obs"] == 4 and arm["hidden_pass_rate"]["mean"] == pytest.approx(0.75)
     assert arm["turns"]["mean"] == 1.0 and arm["success_rate"]["mean"] == 1.0
     assert arm["tokens_total"]["mean"] == 110.0
     # the stored rows are what the report read: one grade per run, one row per metric
@@ -469,9 +469,15 @@ def test_registry_an_external_metric_still_reads_posted_scores(fake):
     run_id = fake.client.submit("tdd-engineer", "task", experiment=slot)["run_id"]
     fake.drain()
     fake.client.experiment_scores(exp_id, run_id, {"style": 4}, "judge")
+    fake.client.submit("tdd-engineer@no-python-skill", "task", experiment={**slot, "arm": "without-skill"})
+    other = fake.api.ledger.run_ids_of_experiment(exp_id)[-1]
+    fake.drain()
+    fake.client.experiment_scores(exp_id, other, {"style": 3}, "judge")
     report = fake.client.experiment_report(exp_id)
-    assert report["versions"] == {"tokens_total": 1, "style": None}
-    assert report["arms"]["with-skill"]["style"]["mean"] == 4.0
+    assert report["metric_versions"] == {"tokens_total": 1, "style": None}
+    assert (
+        report["arms"]["with-skill"]["style"]["mean"] == 4.0 and report["arms"]["without-skill"]["style"]["mean"] == 3.0
+    )
 
 
 def test_registry_external_scores_under_a_registry_name_are_refused_whole(fake):
@@ -499,7 +505,7 @@ def test_registry_the_report_renders_when_scoring_fails(fake, monkeypatch):
 
     monkeypatch.setattr(scoring_service, "ensure_scored", broken)
     report = fake.client.experiment_report(exp_id)
-    assert report["arms"]["with-skill"]["tokens_total"]["n"] == 0  # nothing stored, but the report renders
+    assert report["arms"]["with-skill"]["tokens_total"]["mean"] is None  # nothing stored, but the report renders
 
 
 # --- lint and the CLI ---

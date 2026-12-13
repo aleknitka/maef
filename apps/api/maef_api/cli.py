@@ -160,9 +160,9 @@ def _parser() -> argparse.ArgumentParser:
     s = exp_sub.add_parser("status", help="progress, spend and ETA of an experiment")
     s.add_argument("id")
     s.add_argument("--json", action="store_true")
-    s = exp_sub.add_parser("report", help="per-arm metrics and losses (a stand-in for the statistical report)")
+    s = exp_sub.add_parser("report", help="the statistical report: paired comparisons, intervals, losses, cost")
     s.add_argument("id")
-    s.add_argument("--json", action="store_true")
+    s.add_argument("--format", choices=("md", "json"), default="md", help="markdown (default) or JSON")
     s = exp_sub.add_parser("list", help="stored experiments, newest first")
     s.add_argument("--json", action="store_true")
     m = sub.add_parser("metrics", help="the metric registry: list metrics, rescore runs").add_subparsers(
@@ -505,10 +505,6 @@ def _table(rows: list[list[str]]) -> str:
     return "\n".join("  ".join(cell.ljust(w) for cell, w in zip(r, widths, strict=True)).rstrip() for r in rows)
 
 
-def _number(value: float | None) -> str:
-    return "-" if value is None else f"{value:.4g}"
-
-
 def metrics_markdown() -> str:
     """The metric reference table of docs/BENCHMARKS.md: the latest version of each metric."""
     from .scoring import list_metrics
@@ -570,26 +566,6 @@ def _experiment_status_text(d: dict) -> str:
     return "\n".join(lines)
 
 
-def _experiment_report_text(r: dict) -> str:
-    lines = [f"experiment: {r['experiment_id']} ({r['status']})"]
-    rows = [["metric", "arm", "n", "mean", "min", "max"]]
-    for metric in r["metrics"]:
-        version = r.get("versions", {}).get(metric)
-        label = f"{metric}@{version}" if version is not None else metric
-        for arm, per in r["arms"].items():
-            m = per[metric]
-            rows.append([label, arm, str(m["n"]), _number(m["mean"]), _number(m["min"]), _number(m["max"])])
-    lines.append(_table(rows))
-    lines.append("losses:")
-    loss_rows = [["arm", "infrastructure losses", "abandoned", "failed (agent)"]]
-    loss_rows += [
-        [arm, str(v["infrastructure_losses"]), str(v["abandoned"]), str(v["failed"])] for arm, v in r["losses"].items()
-    ]
-    lines.append(_table(loss_rows))
-    lines.extend(f"note: {n}" for n in r.get("notes", []))
-    return "\n".join(lines)
-
-
 def _experiment_remote(client: MaefClient, args) -> int:
     """The experiment commands that talk to the API."""
     cmd = args.experiment_cmd
@@ -621,8 +597,10 @@ def _experiment_remote(client: MaefClient, args) -> int:
         detail.pop("slots", None)
         _out(args, detail, _experiment_status_text(detail))
     elif cmd == "report":
-        rep = client.experiment_report(args.id)
-        _out(args, rep, _experiment_report_text(rep))
+        if args.format == "json":
+            print(json.dumps(client.experiment_report(args.id), indent=2, ensure_ascii=False))
+        else:
+            print(client.experiment_report_markdown(args.id), end="")
     elif cmd == "list":
         records = client.experiment_list()
         _out(

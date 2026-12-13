@@ -316,3 +316,13 @@ def test_stats_input_validation():
     with pytest.raises(ValueError, match="binary"):
         compare(_paired([1.0, 0.0], [0.5, 1.0]), "A", "B", metric="m", higher_is_better=True, binary=True)
     compare(_paired([1.0, 0.0], [0.0, 1.0]), "A", "B", metric="m", higher_is_better=True, binary=True, n_boot=10)
+
+
+def test_compare_all_wording_mentions_correction_only_when_correction_decided_it():
+    base = [float(i) for i in range(8)]
+    obs = _obs("A", {(i, 0): [x] for i, x in enumerate(base)}) + _obs("B", {(i, 0): [x] for i, x in enumerate(base)})
+    obs += _obs("C", {(i, 0): [x + 1.0] for i, x in enumerate(base)})
+    r = compare_all({"m": obs}, ["A", "B", "C"], {"m": (True, False)}, n_boot=200)
+    same = next(c for c in r.comparisons if c.other == "B")
+    assert same.verdict_reason == "interval_covers_zero" and "correction" not in same.wording
+    assert "within noise" in same.wording

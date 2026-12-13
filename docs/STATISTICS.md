@@ -241,15 +241,17 @@ Wording is a single line built from the verdict. Examples:
 
 ```
 B vs A on m: +2.00 (95% CI +1.00 to +3.00), better (n=6 instances)
-B vs A on m: +0.10 (95% CI −0.90 to +1.10), within noise after correction for 4 comparisons (n=12 instances)
+B vs A on m: +1.00 (95% CI +0.20 to +1.80), within noise after correction for 4 comparisons (n=12 instances)
 B vs A on m: +2.00 (95% CI +1.00 to +3.00), within noise (interval excludes 0 but the permutation test is not significant) (n=3 instances)
 B vs A on m: insufficient data (n=1 instance, need at least 2)
 ```
 
-The middle form appears in `compare_all` when the report has more than one comparison and the verdict is
-`within_noise`. It says "after correction for N comparisons", where N is the number of comparisons in the report,
-not `m`. A `compare_all` report with a single comparison uses the plain `within noise` wording. The parenthesised
-explanation appears only for `interval_and_test_disagree`.
+"After correction" appears only when correction was the reason for the verdict. That is the case when
+`verdict_reason` is `not_significant_after_correction`: in `compare_all`, the interval excludes 0 but `p_adjusted` is
+above alpha. Then the wording says "after correction for N comparisons", where N is the number of comparisons in the
+report, not `m`. That form needs more than one comparison; a single comparison uses the plain `within noise`. Every
+other `within_noise` verdict, including `interval_covers_zero`, uses the plain `within noise` wording. The
+parenthesised explanation appears only for `interval_and_test_disagree`.
 
 The minus sign is U+2212. Values are rounded to two decimals, and a value that rounds to zero is shown as `0.00`.
 
@@ -314,6 +316,23 @@ B vs A on m: +2.00 (95% CI +1.00 to +3.00), within noise (interval excludes 0 bu
 
 This is the point of the p-value check. With three instances the interval looks clean, but no sign pattern can
 produce a p-value below 0.25, so the data cannot support a directional claim. Three instances is only a smoke test.
+
+## In the experiment report
+
+The experiment report (see "Experiment report" in `packages/contracts/CONTRACTS.md`) calls `compare_all` once per
+family:
+
+- The baseline is the first arm of the spec (`arms_order[0]`). Every other arm is compared with it on every metric.
+- The per-arm figures (mean, interval, repeat SD) use the common instances: those where every arm in the family has
+  a value. They use one bootstrap shared by all arms, so they do not depend on arm order. The comparisons still
+  pair each other arm with the baseline. A comparison's `diff` and verdict are not changed by this.
+- Holm correction runs over the comparisons of one family. The main report is one family. With `splits`, each split
+  is its own family: its statistics use only that split's seeds, and its p-values are corrected only among that
+  split's comparisons.
+- Only registry metrics can be binary or have a known direction. An external metric has no `higher_is_better`, so its
+  verdict is `higher` or `lower`.
+- `by_noise` is descriptive. It gives the mean and `n` per arm at each noise level, for outcome-group metrics only. It
+  has no intervals, no tests and no verdicts.
 
 ## Limits
 

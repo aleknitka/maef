@@ -37,9 +37,8 @@ each version in the same sealed sandbox on the same seeded tasks, graded by hidd
 - *Why isolation matters:* no network, read-only root, capped memory and processes, pinned images and pinned agent
   files, so a difference between arms comes from the change, not the environment.
 - *Today:* `maef bench` runs one agent on seeded, noisy tasks with hidden grading and records everything. An experiment
-  can be run end to end from one command (`maef experiment run`), with a per-arm means report (`maef experiment
-  report`). The statistics (paired differences, intervals) and full condition manifests are still to come in phases
-  2–4.
+  can be run end to end from one command (`maef experiment run`). `maef experiment report` gives paired differences
+  between arms with intervals, effect sizes and corrected verdicts. Full condition manifests are still to come.
 
 ## 2. Off-the-shelf specialist agents
 

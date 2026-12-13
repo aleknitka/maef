@@ -66,6 +66,7 @@ ROUTES = [
     ("GET", "/api/v1/experiments/{experiment_id}/arms", "/api/v1/experiments/nope/arms", SCOPE_READ, {}),
     ("GET", "/api/v1/experiments/{experiment_id}/spend", "/api/v1/experiments/nope/spend", SCOPE_READ, {}),
     ("GET", "/api/v1/experiments/{experiment_id}/report", "/api/v1/experiments/nope/report", SCOPE_READ, {}),
+    ("GET", "/api/v1/experiments/{experiment_id}/reports", "/api/v1/experiments/nope/reports", SCOPE_READ, {}),
     ("POST", "/api/v1/experiments", "/api/v1/experiments", SCOPE_EXPERIMENTS, {"json": {"spec_yaml": "x: 1"}}),
     (
         "POST",

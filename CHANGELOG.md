@@ -66,6 +66,11 @@ Phase 1 of the roadmap: runs you can trust.
   with nothing to measure stores a reason in `run_scores.note`. Safety metrics count refused commands, denied egress,
   budget stops and injection-phrase hits. `tdd_verdict_ok` is renamed `test_first` (the old name still resolves).
   `maef metrics list --markdown` prints the table in `docs/BENCHMARKS.md`.
+- Experiment report (phase 4.4): `maef experiment report ID [--format md|json]` and `GET /api/v1/experiments/{id}/report`
+  build the statistical report from stored data: paired differences with intervals, effect sizes, corrected verdicts,
+  per-split comparisons, descriptive noise levels, losses and cost. Each build is stored by content digest, so
+  unchanged data is not stored twice. The schema is `schemas/experiment-report.schema.json`. See "Experiment report" in
+  `packages/contracts/CONTRACTS.md` and [docs/STATISTICS.md](docs/STATISTICS.md).
 - Run endings: every terminal reason is an agent outcome or an infrastructure loss (`ending` on the run record);
   bench reports leave losses out of the score. Model endpoint failures end as `provider_error`.
 - `maef admin account reset` starts a new budget period (audited).
@@ -78,6 +83,9 @@ Phase 1 of the roadmap: runs you can trust.
   instead of a score. Version 1 stays registered, so old rows keep their meaning.
 - A unittest or pytest run that collects 0 tests (`Ran 0 tests`, `NO TESTS RAN`, `collected 0 items`) no longer counts
   as red. It is counted as an empty run (`test_runs_empty`).
+- The experiment report route and CLI replaced the means-only report. `maef experiment report --json` became
+  `maef experiment report --format json`, and `GET /api/v1/experiments/{id}/report` returns the statistical report
+  (`format=json` by default, or `format=md`).
 
 ## [0.1.0] - 2026-11-26
 

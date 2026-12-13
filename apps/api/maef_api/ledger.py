@@ -794,6 +794,57 @@ class Ledger:
                     }
         return out
 
+    # --- stored reports (phase 4.4) ---
+
+    def record_experiment_report(
+        self,
+        experiment_id: str,
+        digest: str,
+        format: str,
+        metric_versions: dict[str, int | None],
+        content_digest: str = "",
+    ) -> None:
+        """Remember that the report in artifact `digest` (format `json` or `md`) was built for the experiment.
+        `content_digest` hashes the report without its `generated_at`, so a rebuild of unchanged data is found.
+        Idempotent for the same (experiment, digest, format): the first row (and its time) stays."""
+        with self._transaction() as conn:
+            if conn.execute("SELECT 1 FROM experiments WHERE id=?", (experiment_id,)).fetchone() is None:
+                raise UnknownExperiment(experiment_id)
+            conn.execute(
+                f"INSERT INTO experiment_reports (experiment_id, digest, format, content_digest, metric_versions, "
+                f"created_at) VALUES (?, ?, ?, ?, {self.d.jsonp}, ?) "
+                "ON CONFLICT (experiment_id, digest, format) DO NOTHING",
+                (experiment_id, digest, format, content_digest, self.d.dump_json(metric_versions), now()),
+            )
+
+    def experiment_reports(self, experiment_id: str) -> builtins.list[dict]:
+        """{digest, format, metric_versions, created_at} of the stored reports, oldest first."""
+        with self.connect() as conn:
+            rows = conn.execute(
+                "SELECT digest, format, metric_versions, created_at FROM experiment_reports "
+                "WHERE experiment_id=? ORDER BY created_at, format, digest",
+                (experiment_id,),
+            ).fetchall()
+        return [{**dict(r), "metric_versions": self.d.load_json(r["metric_versions"])} for r in rows]
+
+    def latest_experiment_report(self, experiment_id: str, format: str) -> dict | None:
+        """{digest, content_digest} of the newest stored report of this format, or None."""
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT digest, content_digest FROM experiment_reports WHERE experiment_id=? AND format=? "
+                f"ORDER BY created_at DESC, {self.d.order_col} DESC LIMIT 1",
+                (experiment_id, format),
+            ).fetchone()
+        return dict(row) if row else None
+
+    def experiment_report_by_digest(self, digest: str) -> dict | None:
+        """{experiment_id, format} of a stored report with this digest, or None."""
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT experiment_id, format FROM experiment_reports WHERE digest=? LIMIT 1", (digest,)
+            ).fetchone()
+        return dict(row) if row else None
+
     def run_data_inputs(self, run_id: str) -> tuple[RunRecord, builtins.list[dict]] | None:
         """The run record and its events as dicts ({seq, type, ts, payload}), or None for an unknown run."""
         detail = self.get(run_id)

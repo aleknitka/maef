@@ -199,6 +199,20 @@ MIGRATIONS = [
     """
     ALTER TABLE run_scores ADD COLUMN note TEXT;
     """,
+    # Experiment reports (phase 4.4): a stored report's artifact digest, one row per format.
+    """
+    CREATE TABLE experiment_reports (
+        ord BIGINT GENERATED ALWAYS AS IDENTITY,
+        experiment_id TEXT NOT NULL REFERENCES experiments(id),
+        digest TEXT NOT NULL,
+        format TEXT NOT NULL,
+        content_digest TEXT NOT NULL,
+        metric_versions JSONB NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (experiment_id, digest, format)
+    );
+    CREATE INDEX experiment_reports_experiment ON experiment_reports (experiment_id);
+    """,
 ]
 
 _MIGRATION_LOCK = 727_001  # pg_advisory_xact_lock key: serialises concurrent first starts

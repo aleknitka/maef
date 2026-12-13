@@ -9,6 +9,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
+from .experiments.report import ExperimentReport
 from .experiments.spec import ExperimentSpec
 from .manifest import RunManifest
 from .models import (
@@ -37,6 +38,7 @@ SCHEMA_MODELS: dict[str, type[BaseModel]] = {
     "mcp-server-manifest": McpServerManifest,
     "run-manifest": RunManifest,
     "experiment-spec": ExperimentSpec,
+    "experiment-report": ExperimentReport,
 }
 
 
