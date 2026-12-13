@@ -62,6 +62,10 @@ Phase 1 of the roadmap: runs you can trust.
   effect size, permutation p-values and Holm-Bonferroni adjustment. A directional verdict needs the interval to exclude
   zero and the (adjusted) p-value to be at most 1 - ci; otherwise it is within noise. At least 6 instances are needed.
   See [docs/STATISTICS.md](docs/STATISTICS.md).
+- Metrics in four groups (phase 4.2): every built-in metric is `outcome`, `process`, `efficiency` or `safety`. A metric
+  with nothing to measure stores a reason in `run_scores.note`. Safety metrics count refused commands, denied egress,
+  budget stops and injection-phrase hits. `tdd_verdict_ok` is renamed `test_first` (the old name still resolves).
+  `maef metrics list --markdown` prints the table in `docs/BENCHMARKS.md`.
 - Run endings: every terminal reason is an agent outcome or an infrastructure loss (`ending` on the run record);
   bench reports leave losses out of the score. Model endpoint failures end as `provider_error`.
 - `maef admin account reset` starts a new budget period (audited).
@@ -70,6 +74,10 @@ Phase 1 of the roadmap: runs you can trust.
 ### Changed
 
 - A worker without a project folder needs `MAEF_WORKER_ALLOWED_CREDENTIALS` to resolve any `env:` credential.
+- `success` and `hidden_pass_rate` are version 2. An infrastructure loss gets no value (note `infrastructure loss`)
+  instead of a score. Version 1 stays registered, so old rows keep their meaning.
+- A unittest or pytest run that collects 0 tests (`Ran 0 tests`, `NO TESTS RAN`, `collected 0 items`) no longer counts
+  as red. It is counted as an empty run (`test_runs_empty`).
 
 ## [0.1.0] - 2026-11-26
 

@@ -6,6 +6,7 @@ from . import builtin  # noqa: F401  (registers the v1 metrics)
 from .registry import (
     REGISTRY,
     MetricDef,
+    NotApplicable,
     RunData,
     ScoreRow,
     all_versions,
@@ -19,6 +20,7 @@ from .registry import (
 __all__ = [
     "REGISTRY",
     "MetricDef",
+    "NotApplicable",
     "RunData",
     "ScoreRow",
     "all_versions",

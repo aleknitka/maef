@@ -11,7 +11,7 @@ from ..artifacts import ArtifactError
 from ..experiments.cost import cost_of, price_kind
 from ..ledger import Ledger, UnknownExperiment, UnknownRun
 from ..models import ModelEndpointProfile, RunRecord
-from .registry import MetricDef, Price, RunData, ScoreRow, latest, list_metrics, score_run
+from .registry import MetricDef, Price, RunData, ScoreRow, list_metrics, resolve_name, score_run
 
 TRANSCRIPT = "transcript.jsonl"
 TERMINAL = ("succeeded", "failed", "cancelled")
@@ -33,8 +33,11 @@ def metric_defs(names: Iterable[str] | None) -> list[MetricDef]:
         return list_metrics()
     out, unknown = [], []
     for name in dict.fromkeys(names):
-        found = latest(name)
-        (out if found else unknown).append(found or name)
+        found = resolve_name(name)
+        if found is None:
+            unknown.append(name)
+        elif found not in out:  # an alias and its target name one metric
+            out.append(found)
     if unknown:
         raise ScoringError(422, "unknown_metric", f"Unknown metric: {', '.join(map(str, unknown))}")
     return out  # type: ignore[return-value]
