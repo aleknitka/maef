@@ -6,6 +6,7 @@ rootless runtime; like tests/test_sandbox_oci.py, a rootful runtime gets a copy 
 off (the shipped file and the worker's check are untouched). Nothing here calls a real model.
 """
 
+import json
 import shutil
 import subprocess
 import tempfile
@@ -17,6 +18,7 @@ import pytest
 from maef_api import harnesses
 from maef_api.adapters.base import ModelResponse
 from maef_api.artifacts import LocalArtifactStore
+from maef_api.bench import trace
 from maef_api.channel import LocalChannel
 from maef_api.definitions import compute_definition_digest
 from maef_api.ledger import Ledger
@@ -107,9 +109,68 @@ def test_stub_harness_run_succeeds_end_to_end(tmp_path, stub_image):
 
 
 def _mounts(name):
-    import json
-
     return json.loads(_rt("inspect", "--format", "{{json .Mounts}}", name).stdout or "[]")
+
+
+@pytest.fixture(scope="module")
+def deepagents_image():
+    had = _rt("image", "inspect", harnesses.DEEPAGENTS_IMAGE).returncode == 0
+    if not had:
+        built = _rt(
+            "build",
+            "-q",
+            "-t",
+            harnesses.DEEPAGENTS_IMAGE,
+            "-f",
+            str(ROOT / "harnesses/deepagents/Containerfile"),
+            str(ROOT / "harnesses/deepagents"),
+        )
+        if built.returncode != 0:
+            pytest.skip("could not build the deepagents harness image (needs registry access once)")
+    yield harnesses.DEEPAGENTS_IMAGE
+    if not had:
+        _rt("rmi", "-f", harnesses.DEEPAGENTS_IMAGE)
+
+
+def test_deepagents_harness_run_succeeds_end_to_end(tmp_path, deepagents_image, monkeypatch):
+    monkeypatch.setenv("MAEF_RECORD_TRANSCRIPT", "1")
+    store = Ledger(tmp_path / "oci.db")
+    store.ensure_account("default", 1_000_000)
+    d = definition()
+    agent = AgentDefinition(
+        **{**d.agent.model_dump(), "runtime": {**d.agent.runtime.model_dump(), "harness": "deepagents"}}
+    )
+    pinned = d.model_copy(
+        update={"agent": agent, "sandbox": profile(), "definition_digest": compute_definition_digest(b"", {})}
+    )
+    run_id = store.admit(pinned, Budget(max_tokens=500_000, max_turns=10), prompt_bytes=28, instruction="say hello")
+    channel = LocalChannel(store, artifacts=LocalArtifactStore(tmp_path / "blobs"))
+    worker = Worker(channel, lambda p: FakeModel(), worker_id="w1", sandbox=SANDBOX)
+    try:
+        assert worker.run_once() is True
+    finally:
+        worker.close()
+    detail = store.get(run_id)
+    assert (detail.status, detail.terminal_reason) == ("succeeded", "completed"), [e.type for e in detail.events]
+
+    def artifact(name):
+        return channel.artifacts.read(
+            next(
+                e.payload["digest"] for e in detail.events if e.type == "artifact.stored" and e.payload["name"] == name
+            )
+        )
+
+    rows = trace.load(artifact("transcript.jsonl").decode("utf-8", errors="replace"))
+    analysis = trace.analyse(rows)  # the TDD trace reads the proxy's transcript
+    assert analysis["turns"] >= 1
+    assert (
+        sum(e.payload.get("total_tokens") or 0 for e in detail.events if e.type == "usage.recorded")
+        == detail.tokens_used
+    )
+    harness = json.loads(artifact("run-manifest.json"))["conditions"]["harness"]
+    assert harness["name"] == "deepagents" and harness["framework"] == "deepagents"
+    assert harness["framework_version"].startswith("0.7.49")
+    assert _labelled(run_id) == []  # the harness container, the relay and the network are all gone
 
 
 def test_relay_reaches_the_proxy_socket_and_only_the_relay_has_the_socket_directory(tmp_path, stub_image):

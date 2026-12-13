@@ -32,6 +32,14 @@ class StubOptions(BaseModel):
     max_chars: int | None = Field(default=None, ge=1, le=1_000_000)
 
 
+class DeepAgentsOptions(BaseModel):
+    """Deep Agents keeps its general-purpose subagent and can add the write_todos planning tool."""
+
+    model_config = ConfigDict(extra="forbid")
+    subagents: bool = True
+    planning: bool = False
+
+
 @dataclass(frozen=True)
 class HarnessEntry:
     name: str
@@ -47,15 +55,24 @@ class HarnessEntry:
         return self.image is not None
 
 
-# The stub's image is built locally (`harnesses/stub/Containerfile`) and is not pinned by digest, so a worker needs
-# MAEF_ALLOW_UNPINNED_IMAGES=1 to run it, the same rule as any other unpinned image. Shipped framework images (H.3, H.4)
-# are pinned by digest.
+# The images are built locally (`harnesses/<name>/Containerfile`) and are not pinned by digest, so a worker needs
+# MAEF_ALLOW_UNPINNED_IMAGES=1 to run them, the same rule as any other unpinned image. A shipped framework image
+# (H.3, H.4) is pinned by digest in its deployment.
 STUB_IMAGE = "localhost/maef-harness-stub:local"
+DEEPAGENTS_IMAGE = "localhost/maef-harness-deepagents:local"
 
 _ENTRIES = (
     HarnessEntry("maef", None, "maef", None, NoOptions, supports_mcp=True),
     HarnessEntry(
         "stub", STUB_IMAGE, "python-stdlib", "1", StubOptions, command=("python", "/opt/maef-harness/entry.py")
+    ),
+    HarnessEntry(
+        "deepagents",
+        DEEPAGENTS_IMAGE,
+        "deepagents",
+        "0.7.49 (langgraph 1.3.3)",
+        DeepAgentsOptions,
+        command=("maef-harness-run",),
     ),
 )
 REGISTRY: dict[str, HarnessEntry] = {e.name: e for e in _ENTRIES}

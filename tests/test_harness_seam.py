@@ -64,6 +64,8 @@ def test_harness_seam_unknown_harness_is_refused_at_load():
         ("stub", {"max_chars": 0}, "max_chars"),
         ("stub", {"max_chars": "ten"}, "max_chars"),
         ("stub", {"surprise": True}, "surprise"),
+        ("deepagents", {"subagents": "maybe"}, "subagents"),
+        ("deepagents", {"surprise": True}, "surprise"),
     ],
 )
 def test_harness_seam_bad_options_are_refused_at_load(harness, options, message):
@@ -76,6 +78,14 @@ def test_harness_seam_valid_options_and_mcp_limit():
     assert a.runtime.harness_options == {"max_chars": 100}
     with pytest.raises(ValidationError, match="cannot use mcp_servers"):
         agent_with(runtime=runtime(), mcp_servers=["fetch@0.3.0"])
+
+
+def test_deepagents_harness_entry_records_its_framework():
+    entry = harnesses.get("deepagents")
+    assert entry is not None and entry.external
+    assert (entry.framework, entry.framework_version) == ("deepagents", "0.7.49 (langgraph 1.3.3)")
+    assert harnesses.problems("deepagents", {"subagents": False, "planning": True}) == []
+    assert harnesses.problems("deepagents", {}, ["fetch@0.3.0"])  # MCP comes in H.5
 
 
 def test_harness_seam_lint_refuses_unknown_harness_and_bad_options(repo):  # noqa: F811

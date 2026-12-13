@@ -24,6 +24,12 @@ Phase 1 of the roadmap: runs you can trust.
 
 ### Added
 
+- Deep Agents harness adapter (H.3): `harnesses/deepagents/` with locked dependencies, a `Containerfile` on the
+  pinned python base and a `maef-harness-run` entry point. It builds a deep agent (`ChatOpenAI` through the model
+  proxy, skills read from the read-only `/maef` mount, a shell backend rooted at `/workspace`, and the
+  `harness_options` `subagents` and `planning`) and writes `/workspace/out/output.md`. Registered as
+  `runtime.harness: deepagents`; the manifest records the framework and its version. An OCI test runs it end to
+  end on the fake model.
 - Second benchmark family (4.5): `settings`, a text-parsing family (an INI-like settings format to typed dicts)
   whose noise changes the comment character, separator, boolean words and names, then the rules (inline comments,
   last duplicate wins, an implicit default section). A reference parser defines the expected values, each variant

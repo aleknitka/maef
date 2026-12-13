@@ -20,7 +20,16 @@ of [PLAN_OF_ACTION.md](PLAN_OF_ACTION.md).
   proxy through a relay container, over a Unix socket. Details are in "run.json and exit codes" below and in
   `packages/contracts/CONTRACTS.md`, "Harness seam". Verified end to end on rootful docker. The rootless podman and
   rootless docker user paths are implemented but not yet run.
-- **H.3 to H.6 (Deep Agents and Strands adapters, MCP for external harnesses, fair comparison): not done.** Until H.5,
+- **H.3, the Deep Agents adapter: implemented** (`harnesses/deepagents/`: the locked `requirements.txt`, the
+  `Containerfile` on the pinned python base, and `entry.py` behind `maef-harness-run`). It builds a deep agent with
+  `ChatOpenAI` pointed at the proxy, the system prompt, skills from the read-only `/maef` mount (a composite
+  backend: shell on `/workspace`, filesystem on `/maef`), `LocalShellBackend(root_dir="/workspace")` for
+  `execute`, and `harness_options` (`subagents`, default true; `planning`, default false, adds `write_todos`).
+  Writes `/workspace/out/output.md`. The OCI test runs it end to end on the fake model, checks that every call is
+  counted, that the TDD trace reads its transcript, and that the manifest records the framework and version.
+  - The image is built locally for the test (`localhost/maef-harness-deepagents:local`), so a worker needs
+    `MAEF_ALLOW_UNPINNED_IMAGES=1`; a shipped image is pinned by digest.
+- **H.4 to H.6 (Strands adapter, MCP for external harnesses, fair comparison): not done.** Until H.5,
   a harness other than `maef` refuses `mcp_servers`.
 
 ## Why
