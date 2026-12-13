@@ -67,6 +67,8 @@ class AgentConditions(_Strict):
     git_rev: str | None
     dirty: bool
     definition_digest: str
+    # The variant applied to the base agent (`agent@variant`); None for the base agent.
+    variant: str | None = None
     # sha256 of every pinned file by agent-relative path, agent.yaml and MCP manifests included.
     files: dict[str, str]
     skills: list[str]
@@ -325,6 +327,7 @@ def build_conditions(
             git_rev=pinned.git_rev,
             dirty=pinned.dirty,
             definition_digest=pinned.definition_digest,
+            variant=pinned.variant,
             files=files,
             skills=list(agent.skills),
             tools=list(agent.tools),

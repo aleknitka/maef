@@ -372,7 +372,7 @@ class Worker:
             sink.complete(tokens_used=0, status="failed", terminal_reason=reason)
 
         if compute_definition_digest(
-            pinned.definition_bytes, pinned.files, pinned.mcp_bytes
+            pinned.definition_bytes, pinned.files, pinned.mcp_bytes, pinned.variant
         ) != pinned.definition_digest or not self._mcp_consistent(pinned):
             return reject("definition_mismatch")
         if mcp_ref_problem(pinned.agent, pinned.mcp_servers) == "network_not_permitted":

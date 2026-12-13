@@ -20,3 +20,7 @@ budget:
   max_duration_seconds: 1800
   max_turns: 40
 outputs: [source-python, tests-python, notes-markdown]
+variants:
+  no-python-skill:
+    description: Ablation - without the python-sandbox skill.
+    skills: {remove: [skills/python-sandbox.md]}

@@ -57,6 +57,18 @@
           "title": "Tools",
           "type": "array"
         },
+        "variant": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Variant"
+        },
         "version": {
           "title": "Version",
           "type": "string"

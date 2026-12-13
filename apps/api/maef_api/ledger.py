@@ -281,8 +281,8 @@ class Ledger:
             conn.execute(
                 "INSERT INTO runs (id, status, account_id, agent_id, git_rev, dirty, "
                 "definition_digest, profile_digest, "
-                f"effective_budget, reserved_tokens, created_at, task) "
-                f"VALUES (?, 'admitted', ?, ?, ?, ?, ?, ?, {self.d.jsonp}, ?, ?, ?)",
+                f"effective_budget, reserved_tokens, created_at, task, variant) "
+                f"VALUES (?, 'admitted', ?, ?, ?, ?, ?, ?, {self.d.jsonp}, ?, ?, ?, ?)",
                 (
                     run_id,
                     account_id,
@@ -295,6 +295,7 @@ class Ledger:
                     reserve,
                     now(),
                     task,
+                    pinned.variant,
                 ),
             )
             conn.execute(

@@ -134,7 +134,7 @@ make worker                          # terminal 2, with MAEF_WORKER_CREDENTIAL e
 
 ## 5. Give agents work
 
-**Command line** (`maef`; exit codes: 0 ok, 1 run failed or cancelled, 2 usage or API error, 3 timeout):
+**Command line** (`maef`; exit codes: 0 ok, 1 failure (run failed or cancelled, API error such as an unknown agent or variant), 2 usage error, 3 timeout):
 
 ```bash
 maef agents
@@ -165,6 +165,47 @@ a running one stops within one heartbeat (about 15 s) and is charged only for wh
 
 **Web Studio** (`cd apps/studio && npm install && npm run dev`, http://127.0.0.1:5173) shows agents and profiles, but
 it cannot send tokens yet, so with login on it only works with `MAEF_AUTH_DISABLED=1`.
+
+### Variants
+
+A variant is a named change to an agent, for comparing two setups. Declare it under `variants:` in the agent's
+`agent.yaml`:
+
+```yaml
+variants:
+  no-python-skill:
+    description: Ablation - without the python-sandbox skill.
+    skills: {remove: [skills/python-sandbox.md]}
+  short-run:
+    description: A shorter prompt and fewer turns.
+    instructions: SYSTEM-SHORT.md
+    budget: {max_turns: 20}
+```
+
+Run it with `agent@variant`:
+
+```bash
+maef preview tdd-engineer@no-python-skill "Build the slugify module"
+maef run tdd-engineer@no-python-skill "Build the slugify module" --wait
+```
+
+A variant can change `instructions`, `skills`, `runtime` (the model and sandbox profiles) and `budget`. It can
+narrow `tools`, `mcp_servers` and `budget`, but it cannot add tools, MCP servers, network access or budget above
+the base agent. The base agent sets the limit. Lists take a plain list to replace them, or `{add: [...], remove: [...]}`
+to edit them. The full rules are in [packages/contracts/CONTRACTS.md](../packages/contracts/CONTRACTS.md).
+
+`maef lint` applies each variant and checks it. Its problems are printed with a `variants.<name>: ` prefix, for
+example `variants.short-run: unknown tool: <name>`. Run `maef lint` before you run a variant.
+
+An unknown variant is refused and nothing runs. The API returns HTTP 404 with `code: unknown_variant` and the list of
+variants the agent has:
+
+```json
+{"detail": {"code": "unknown_variant", "message": "agent tdd-engineer has no variant 'nope'; known: no-python-skill, short-run", "known": ["no-python-skill", "short-run"]}}
+```
+
+A malformed reference, or a variant that widens the base agent, returns HTTP 409 with `code` and `message`. Each run
+records its variant in `variant`, and the agent id stays the base id.
 
 ## 6. Containers: sandbox and MCP tools
 

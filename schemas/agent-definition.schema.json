@@ -39,6 +39,97 @@
       "title": "Budget",
       "type": "object"
     },
+    "BudgetOverride": {
+      "additionalProperties": false,
+      "description": "A request's budget: each field may only tighten the agent's ceiling; omitted fields keep it.",
+      "properties": {
+        "max_duration_seconds": {
+          "anyOf": [
+            {
+              "maximum": 86400,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Duration Seconds"
+        },
+        "max_tokens": {
+          "anyOf": [
+            {
+              "maximum": 100000000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Tokens"
+        },
+        "max_turns": {
+          "anyOf": [
+            {
+              "maximum": 100000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Turns"
+        }
+      },
+      "title": "BudgetOverride",
+      "type": "object"
+    },
+    "ListChange": {
+      "additionalProperties": false,
+      "description": "Edit a list in a variant: `add` appends names not already present, `remove` drops names.",
+      "properties": {
+        "add": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Add",
+          "type": "array"
+        },
+        "remove": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Remove",
+          "type": "array"
+        }
+      },
+      "title": "ListChange",
+      "type": "object"
+    },
+    "PermissionsOverlay": {
+      "additionalProperties": false,
+      "properties": {
+        "network_open": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Network Open"
+        }
+      },
+      "title": "PermissionsOverlay",
+      "type": "object"
+    },
     "Runtime": {
       "properties": {
         "model_profile": {
@@ -53,6 +144,149 @@
         }
       },
       "title": "Runtime",
+      "type": "object"
+    },
+    "RuntimeOverlay": {
+      "additionalProperties": false,
+      "properties": {
+        "model_profile": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Profile"
+        },
+        "sandbox_profile": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sandbox Profile"
+        }
+      },
+      "title": "RuntimeOverlay",
+      "type": "object"
+    },
+    "Variant": {
+      "additionalProperties": false,
+      "description": "A named overlay on an agent definition (`agent@name`). Unset fields keep the base value; maps\n(runtime, permissions, budget) merge field by field; list fields are replaced or edited with\nadd/remove. The base agent is the envelope: a variant may narrow the budget, tools, MCP servers and\nnetwork permission but never widen them; instructions, skills and profiles may change freely.",
+      "properties": {
+        "budget": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BudgetOverride"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "instructions": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Instructions"
+        },
+        "mcp_servers": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "#/$defs/ListChange"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mcp Servers"
+        },
+        "permissions": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PermissionsOverlay"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "runtime": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuntimeOverlay"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "skills": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "#/$defs/ListChange"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Skills"
+        },
+        "tools": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "#/$defs/ListChange"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tools"
+        }
+      },
+      "title": "Variant",
       "type": "object"
     }
   },
@@ -123,6 +357,13 @@
       },
       "title": "Tools",
       "type": "array"
+    },
+    "variants": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Variant"
+      },
+      "title": "Variants",
+      "type": "object"
     },
     "version": {
       "title": "Version",
