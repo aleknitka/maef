@@ -22,7 +22,7 @@ from maef_api.experiments.cost import (
 )
 from maef_api.experiments.run import SchedulerError
 from maef_api.ledger import Ledger
-from maef_api.models import ModelEndpointProfile, Pricing, Variant
+from maef_api.models import ModelEndpointProfile, Pricing
 from test_experiment_scheduler import Env
 from test_experiment_spec import BASE, make_project
 from test_experiment_store import admit, create, key
@@ -324,8 +324,8 @@ def test_cost_guard_token_history(store):
 def price_env(env: Env, **pricing) -> None:
     inner = env.runs.definitions
 
-    def resolve(ref):
-        pinned = inner.resolve(ref)
+    def resolve(ref, *args, **kw):
+        pinned = inner.resolve(ref, *args, **kw)
         profile = pinned.profile.model_copy(update={"pricing": Pricing.model_validate({**PRICING, **pricing})})
         return pinned.model_copy(update={"profile": profile})
 
@@ -502,11 +502,23 @@ def test_cost_guard_cli_estimate_invalid_spec_exits_2(cli_spec, capsys):
     assert capsys.readouterr().out == ""
 
 
-def test_cost_guard_estimate_refuses_arms_with_overrides(project):
-    spec, arms, profiles = resolve(project, PRICE_YAML)
-    spec = spec.model_copy(deep=True)
-    spec.arms["with-skill"].overrides = Variant(budget={"max_tokens": 50000})
-    est = estimate(spec, arms, profiles, None)
-    assert [e.basis for e in est.arms] == ["unknown", "worst_case"]
-    assert est.total_usd is None
-    assert "arm with-skill: arms with overrides are not supported yet" in est.notes
+def test_cost_guard_estimate_prices_an_override_arm_by_its_effective_profile(project):
+    resolve(project, PRICE_YAML)  # writes the project's base profile
+    from test_api import PROFILE
+
+    pricey = "pricing: {input_usd_per_mtok: 30, output_usd_per_mtok: 60, source: test, as_of: 2026-12-13}\n"
+    (project / "model-profiles" / "pricey.yaml").write_text(PROFILE.format(id="pricey", extra=pricey))
+    defs = project_definitions(project)
+    data = {**BASE, "fixed": [], "arms": {**BASE["arms"], "with-skill": {**BASE["arms"]["with-skill"]}}}
+    data["arms"]["with-skill"]["overrides"] = {"runtime": {"model_profile": "pricey"}}
+    result = inspect_spec(data, defs)
+    assert result.ok, result.errors
+    profiles = {
+        a.name: defs.resolve(a.agent_ref, overrides=result.spec.arms[a.name].overrides).profile for a in result.arms
+    }
+    assert [profiles[a.name].id for a in result.arms] == ["pricey", "local-default"]
+    est = estimate(result.spec, result.arms, profiles, None)
+    assert [e.basis for e in est.arms] == ["worst_case", "worst_case"]
+    assert est.arms[0].usd_per_run == pytest.approx(est.arms[1].usd_per_run * 4)  # dearest price 60 against 15
+    assert est.total_usd is not None
+    assert not any("overrides" in n for n in est.notes)

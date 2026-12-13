@@ -44,7 +44,7 @@ from .credentials import (
     worker_allowed_credentials,
 )
 from .decisions import execute_decision
-from .definitions import compute_definition_digest, mcp_ref_problem
+from .definitions import compute_definition_digest, mcp_ref_problem, overrides_problem
 from .harness import PreparedRun, SinkFailure, execute
 from .harness_run import (
     ModelProxyHost,
@@ -386,9 +386,14 @@ class Worker:
             sink.append("run.rejected", {"reason": reason, **detail}, status="running")
             sink.complete(tokens_used=0, status="failed", terminal_reason=reason)
 
-        if compute_definition_digest(
-            pinned.definition_bytes, pinned.files, pinned.mcp_bytes, pinned.variant
-        ) != pinned.definition_digest or not self._mcp_consistent(pinned):
+        if (
+            compute_definition_digest(
+                pinned.definition_bytes, pinned.files, pinned.mcp_bytes, pinned.variant, pinned.overrides_bytes
+            )
+            != pinned.definition_digest
+            or overrides_problem(pinned)
+            or not self._mcp_consistent(pinned)
+        ):
             return reject("definition_mismatch")
         if mcp_ref_problem(pinned.agent, pinned.mcp_servers) == "network_not_permitted":
             return reject("network_not_permitted")

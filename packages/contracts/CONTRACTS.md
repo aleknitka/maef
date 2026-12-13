@@ -79,6 +79,10 @@ Each HTTP adapter (`openai_compatible.py`, `anthropic.py`, `bedrock.py`) has a p
 exact JSON body of one model call, with no credentials and no network. `converse()` sends that body, and
 `maef agent render` (`render.py`) prints it. Both use the same function, so render cannot drift from what is sent.
 
+`maef agent render AGENT[@VARIANT] --overrides FILE.yaml` renders with an inline overlay applied after the variant. The
+file holds the fields of a variant. The output is the request a run with that overlay would send. A file that is not a
+valid overlay exits 1, with an error that names `--overrides`.
+
 ### runtime.skills_mode and runtime.tool_limits (implemented, phase 2.5)
 
 Two `runtime` fields change what the agent's prompt and built-in tools carry. Code: `models.py` (`SkillsMode`,
@@ -141,7 +145,7 @@ One file per profile in `model-profiles/<id>.yaml` (gitignored: profiles are loc
 "Provider pin checking" under Served model). Unknown fields are rejected so a stray `api_key` cannot be committed into a profile.
 
 ## TaskSubmission (preview implemented)
-`agent_id`, `instruction`, optional `budget`. Optional `agent_revision` (40-hex commit sha, or a branch/tag name resolved to a sha at submit time; see Definition authoring). Future: `context_refs`, `artifact_targets`, `priority`, `idempotency_key`, `approval_policy`, `worker_class`.
+`agent_id`, `instruction`, optional `budget`, optional `overrides` (an inline variant overlay, see "Inline overrides on runs"). Optional `agent_revision` (40-hex commit sha, or a branch/tag name resolved to a sha at submit time; see Definition authoring). Future: `context_refs`, `artifact_targets`, `priority`, `idempotency_key`, `approval_policy`, `worker_class`.
 
 ## WorkerRegistration (credentials implemented in step 11; the rest planned)
 Implemented: a worker is identified by its credential (see "Auth and audit"). Planned fields:
@@ -162,7 +166,7 @@ Schemas carry explicit API versions. Unknown fields should be rejected on securi
 
 
 ## PinnedDefinition (implemented, internal)
-An agent and its model profile pinned for a run (`Definitions.resolve`): `agent`, `profile`, `instructions` (decoded from the digested bytes), `git_rev`, `dirty`, `definition_digest` (sha256 over agent.yaml, instructions and skills), `profile_digest`. Unknown git state counts as dirty.
+An agent and its model profile pinned for a run (`Definitions.resolve`): `agent`, `profile`, `instructions` (decoded from the digested bytes), `git_rev`, `dirty`, `definition_digest` (sha256 over agent.yaml, instructions and skills), `profile_digest`, `overrides_bytes` (the inline overlay as canonical JSON, empty when there is none). Unknown git state counts as dirty.
 
 ## Changes in this revision
 `Budget.max_cost_usd` was replaced by `max_tokens` (total input + output tokens); there are no price schedules. `Runtime.kind` was removed: the dialect comes from the model profile.
@@ -628,7 +632,7 @@ The request and response models are `ExperimentCreate`, `ExperimentStatusBody`, 
 
 | Method and path | Scope | Purpose | Errors |
 |---|---|---|---|
-| `POST /experiments` | `experiments:write` | Create from `spec_yaml`, with optional `git_rev` and `shuffle_seed`. Plans the slots. 201 with the record. | 422 `invalid_spec` (with `errors`, a list of `path` and `message`); 422 `overrides_unsupported` |
+| `POST /experiments` | `experiments:write` | Create from `spec_yaml`, with optional `git_rev` and `shuffle_seed`. Plans the slots. 201 with the record. | 422 `invalid_spec` (with `errors`, a list of `path` and `message`) |
 | `GET /experiments` | `read` | List stored experiments, newest first, without the spec text | |
 | `GET /experiments/{id}` | `read` | Detail: the record, `slots`, `spend`, `progress`, `eta_seconds` (see Detail) | 404 `experiment_unknown` |
 | `GET /experiments/{id}/spec` | `read` | The stored spec as `text/yaml` | 404 |
@@ -717,7 +721,6 @@ reserve. The HTTP backend's `reservation()` reads this field.
 ### Not implemented yet
 
 - Cancelling in-flight runs on stop. A stop only prevents new submissions.
-- Inline `overrides` in arms (refused with `overrides_unsupported`). Named variants (`agent@variant`) work.
 
 ## Experiment cost guard (implemented, phase 3.4)
 
@@ -773,9 +776,7 @@ reported costs. It uses prices.
 
 - **free**: the profile is free, either `none:local` or every price set at 0. The arm costs $0. `ArmEstimate.local` is
   true for a local arm and false for a zero-priced remote one. The rendered label and the `--json` field follow it.
-- **unknown**: the profile has no pricing. The arm's cost is unknown, and so is the total. An arm with inline
-  `overrides` also gets this basis, whatever its profile. Its `usd`, `tokens_per_run` and `usd_per_run` are None,
-  and the note reads `arm <name>: arms with overrides are not supported yet`.
+- **unknown**: the profile has no pricing. The arm's cost is unknown, and so is the total.
 - **history**: at least `MIN_HISTORY` (3) finished agent runs have the same agent definition digest and profile digest.
   The estimate uses the mean input and output tokens of up to `HISTORY_LIMIT` (50) of the newest such runs. Runs lost
   to infrastructure, cancelled runs and runs that reported no usage are left out. History holds only input and output
@@ -784,7 +785,8 @@ reported costs. It uses prices.
   bound for the run. Every token is priced at the dearest of the profile's set prices (input, output, and the cache
   prices when set). It is an upper bound and usually far above the real cost.
 
-The total is the sum of the arms, or unknown when any arm is unknown.
+The total is the sum of the arms, or unknown when any arm is unknown. An arm with inline `overrides` is priced from the
+profile its overlaid definition resolves to, the same way as a named variant.
 
 The worst case uses the longest rendered task over the spec's seeds and noise levels as its prompt size. That leaves out
 the agent's instructions, the tool specifications and the MCP allowance that admission adds. So when the budget does
@@ -844,8 +846,7 @@ profiles, or by clearing the ceiling. Arms on free or priced profiles are fine.
 ### CLI
 
 `maef experiment estimate SPEC.yaml [--json]` validates the spec as `plan` does. Errors go to stderr, with exit code 2.
-It then resolves each arm's model profile and prints the estimate, with exit code 0. An arm with inline `overrides`
-does not make the command fail; it shows as unknown. It submits nothing and does not change the ledger. `--json`
+It then resolves each arm's model profile and prints the estimate, with exit code 0. Arms with inline `overrides` are priced from their effective profile. It submits nothing and does not change the ledger. `--json`
 prints the `Estimate` object: `arms` (each with `arm`, `runs`, `basis`, `local`, `tokens_per_run`, `usd_per_run` and
 `usd`), `total_usd` and `notes`.
 
@@ -855,8 +856,6 @@ on without history. Opening an existing ledger migrates it forward, as every oth
 
 ### Not implemented yet
 
-- Arms with inline `overrides`. They are not estimated (basis `unknown`), and the scheduler refuses them with
-  `NotImplementedError`. Named variants (`agent@variant`) are priced and run normally.
 - Full prompt size in the estimate's worst case. See Estimate.
 
 ## Experiment scheduler (implemented, phase 3.3)
@@ -945,8 +944,6 @@ When a run ends, its ending (`ending_of` on the terminal reason) decides what ha
 - A finished experiment is refused: `run()` raises `SchedulerError` with code `experiment_finished`.
 - If a run's slot cannot be found when the run ends (the store changed under the scheduler), `run()` raises
   `SchedulerError` with code `slot_missing`.
-- An arm with an inline `overrides` block makes `run()` raise `NotImplementedError`, before the experiment's status
-  changes. Named variants (`agent@variant`) run normally.
 - With a `ceiling_usd`, an arm whose model profile has no pricing makes `run()` raise `SchedulerError` with code
   `price_unknown`, before the experiment's status changes. See Experiment cost guard.
 
@@ -987,7 +984,6 @@ raises `SchedulerError` with code `experiment_unknown`. Store errors from `set_s
 
 - Cancelling in-flight runs on stop. Stop only prevents new submissions.
 - Any use of `splits`.
-- Inline `overrides` (refused, see above).
 
 ## Experiment store (implemented, phase 3.2)
 
@@ -1263,10 +1259,8 @@ line each, joined with ` = `), and the effects clear of each other. Aliases of o
 arm to its `{factor: level}`. `fraction` is null for a full factorial, or the fraction object (`fraction`, `k`, `p`,
 `arms`, `letters`, `generators`, `defining_relation`, `resolution`, `alias_sets`, `clear_effects`, `note`).
 
-**Limit (not implemented yet).** A generated arm carries inline overrides, and runs cannot carry them yet.
-`POST /experiments` therefore refuses a factorial spec with 422 `overrides_unsupported`, and `maef experiment run`
-refuses it the same way. A follow-up task lifts the limit. Until then no factorial experiment can be stored, so
-`attribute` has no data. Validate, plan, estimate and lint work on a factorial spec.
+**Running.** A generated arm carries inline overrides, and a run carries them (see "Inline overrides on runs"). So
+`POST /experiments` and `maef experiment run` accept a factorial spec, and `attribute` reads the finished experiment.
 
 ### CLI
 
@@ -1388,13 +1382,32 @@ the prefix `variants.<name>: ` on the agent.yaml path, for example `variants.no-
 a widening variant, a missing or non-UTF-8 file, a duplicate skill, an unknown tool and an unknown profile. Problems
 the base already has are not repeated for each variant. All of these are errors.
 
+### Inline overrides on runs
+
+`RunRequest.overrides` takes an inline variant overlay: the fields of a variant under `variants:`, with the same envelope
+rule as an experiment arm's `overrides`. It is sent as `overrides` in the body of `POST /api/v1/runs` and
+`POST /api/v1/runs/preview`, and `MaefClient.submit` and `preview` take `overrides=`. The overlay is applied after the
+named variant, if the reference has one. It never widens the base agent. A widening overlay returns 409 `variant_widens`,
+and a field that is not a variant field returns 422, and nothing is admitted.
+
+- The effective overlay is pinned as canonical JSON: sorted keys, no spaces, only the fields the author set, nulls
+  included. It is `PinnedDefinition.overrides_bytes`.
+- `definition_digest` adds an `overrides` record only when an overlay is present. A run without one keeps the digest it
+  had before.
+- The worker re-derives the effective agent from `agent.yaml`, the variant and the overlay bytes, and checks it. A
+  changed, dropped or swapped overlay ends the run with `definition_mismatch`, before any model call.
+- The run manifest records `files["overrides.json"]`, the sha256 of the overlay bytes, only for an overlay run.
+- Experiments use the same path. An arm with `overrides` runs with its overlay, and each run's digest equals its arm's
+  planned digest. Cost estimates price the arm from its effective profile.
+- There is no schema migration. The overlay travels inside the run's pinned definition.
+
 ## Run manifest (implemented, phase 2.1)
 
 Every agent run records the conditions it starts under before its first model call: the `run-manifest.json` artifact (`application/json`, model `manifest.RunManifest`, JSON Schema `schemas/run-manifest.schema.json`). Not to be confused with `run.manifest`, the result event written at the end.
 
 - `manifest_version` (`"1"`), `digest`, `sections`, `conditions`, `context`.
 - `conditions` holds everything that could change the run:
-  - `agent`: id, version, git_rev, dirty, definition_digest, variant (null for the base agent), the sha256 of every pinned file (agent.yaml, instructions, skills, `mcp-servers/<id>.yaml`), skills, tools, mcp_servers, and the effective budget;
+  - `agent`: id, version, git_rev, dirty, definition_digest, variant (null for the base agent), the sha256 of every pinned file (agent.yaml, instructions, skills, `mcp-servers/<id>.yaml`, and `overrides.json` for a run with an inline overlay), skills, tools, mcp_servers, and the effective budget;
   - `model`: profile id, version and digest, dialect, vendor, the endpoint as requested (kind, base URL or region, model id, routing), credential_ref (a name, never a value), timeout and retries, and `provider_pin` (`{order, allow_fallbacks}`). `conditions.model.provider_pin` is omitted when the profile sets no pin, so manifests stored before phase 2.3 keep their digest;
   - `settings`: every known request setting (`max_output_tokens`, `reasoning_effort`, `temperature`, `top_p`,
     `seed`) and every `runtime.model.extra` key, as `{status, value, wire_name}`. `status` is `sent`, `unset` or `ignored` (`ignored`: the agent set it, the adapter cannot send it and it is in `optional`; `wire_name` is then null). `rejected` appears only in the `run.settings` event, because the manifest is written before the first call. It mirrors what the adapters send (see "runtime.model");

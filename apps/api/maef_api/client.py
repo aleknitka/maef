@@ -198,17 +198,21 @@ class MaefClient:
             raise MaefClientError(status, "bad_response", "The API returned a non-JSON response.") from None
 
     @staticmethod
-    def _run_body(agent_id: str, instruction: str, budget: dict | None) -> dict:
+    def _run_body(agent_id: str, instruction: str, budget: dict | None, overrides: dict | None = None) -> dict:
         body = {"agent_id": agent_id, "instruction": instruction}
         if budget:
             body["budget"] = budget
+        if overrides is not None:
+            body["overrides"] = overrides
         return body
 
     def list_agents(self) -> list[dict]:
         return self._call("GET", "/api/v1/agents")
 
-    def preview(self, agent_id: str, instruction: str, budget: dict | None = None) -> dict:
-        return self._call("POST", "/api/v1/runs/preview", self._run_body(agent_id, instruction, budget))
+    def preview(
+        self, agent_id: str, instruction: str, budget: dict | None = None, overrides: dict | None = None
+    ) -> dict:
+        return self._call("POST", "/api/v1/runs/preview", self._run_body(agent_id, instruction, budget, overrides))
 
     def submit(
         self,
@@ -217,10 +221,12 @@ class MaefClient:
         budget: dict | None = None,
         agent_revision: str | None = None,
         experiment: dict | None = None,
+        overrides: dict | None = None,
     ) -> dict:
         """-> {"run_id", "status"}. `agent_revision` (commit sha, branch or tag) runs the committed definition;
-        `experiment` is a slot ({experiment_id, arm, seed, noise, repeat}) for the run to fill."""
-        body = self._run_body(agent_id, instruction, budget)
+        `experiment` is a slot ({experiment_id, arm, seed, noise, repeat}) for the run to fill;
+        `overrides` is an inline variant overlay (JSON of an experiment arm's `overrides`)."""
+        body = self._run_body(agent_id, instruction, budget, overrides)
         if agent_revision:
             body["agent_revision"] = agent_revision
         if experiment:

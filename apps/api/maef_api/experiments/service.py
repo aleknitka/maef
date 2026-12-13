@@ -68,13 +68,6 @@ def create(ledger: Ledger, definitions: Definitions, body, created_by: str) -> E
             errors=[{"path": e.path, "message": e.message} for e in result.errors],
         )
     spec = result.spec
-    overridden = sorted(n for n, arm in spec.arms.items() if arm.overrides is not None)
-    if overridden:
-        raise ExperimentError(
-            422,
-            "overrides_unsupported",
-            f"Arms {overridden} carry inline `overrides`, which runs cannot carry yet; use `agent@variant`.",
-        )
     arms = {
         a.name: {
             "agent": spec.arms[a.name].agent,

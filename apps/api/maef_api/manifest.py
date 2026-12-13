@@ -67,7 +67,8 @@ class AgentConditions(_Strict):
     definition_digest: str
     # The variant applied to the base agent (`agent@variant`); None for the base agent.
     variant: str | None = None
-    # sha256 of every pinned file by agent-relative path, agent.yaml and MCP manifests included.
+    # sha256 of every pinned file by agent-relative path, agent.yaml and MCP manifests included; an inline
+    # overlay (an experiment arm's `overrides`) is `overrides.json`, its canonical JSON.
     files: dict[str, str]
     skills: list[str]
     tools: list[str]
@@ -318,6 +319,8 @@ def build_conditions(
     files = {"agent.yaml": _sha256(pinned.definition_bytes)}
     files.update({name: _sha256(data) for name, data in pinned.files.items()})
     files.update({f"mcp-servers/{sid}.yaml": _sha256(data) for sid, data in sorted(pinned.mcp_bytes.items())})
+    if pinned.overrides_bytes:  # only a run with an inline overlay: other runs keep their manifest digest
+        files["overrides.json"] = _sha256(pinned.overrides_bytes)
     profile = pinned.profile
     sandbox = None
     if pinned.sandbox is not None:

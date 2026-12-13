@@ -6,7 +6,7 @@ import time
 from collections.abc import Callable
 
 from .adapters.decision import DecisionRequest, DecisionRunRequest
-from .definitions import Definitions, ResolveError, VariantRefused
+from .definitions import Definitions, PinnedDefinition, ResolveError, VariantRefused
 from .leases import DecisionTask
 from .ledger import AdmissionError, AlreadyTerminal, Ledger, UnknownRun, worst_case_tokens
 from .mcp import ADMISSION_ALLOWANCE_BYTES
@@ -21,9 +21,10 @@ from .models import (
     RunPreview,
     RunRecord,
     RunRequest,
+    Variant,
 )
 from .tools import builtin_specs, spec_bytes
-from .variants import VariantError, apply_variant, split_ref
+from .variants import VariantError, apply_overrides, apply_variant, split_ref
 
 
 class RunsError(Exception):
@@ -142,8 +143,8 @@ class Runs:
         self._execution_enabled = execution_enabled
         self._allow_dirty = allow_dirty
 
-    def _agent(self, ref: str) -> tuple[AgentDefinition, str | None]:
-        """The effective definition for `agent` or `agent@variant`, and the variant name."""
+    def _agent(self, ref: str, overrides: Variant | None = None) -> tuple[AgentDefinition, str | None]:
+        """The effective definition for `agent` or `agent@variant` (and an inline overlay), and the variant name."""
         try:
             agent_id, variant = split_ref(ref)
         except VariantError as exc:
@@ -152,15 +153,15 @@ class Runs:
         if agent is None:
             raise AgentNotFound(agent_id)
         try:
-            return apply_variant(agent, variant), variant
+            return apply_overrides(apply_variant(agent, variant), overrides), variant
         except VariantError as exc:
             raise _variant_error(exc) from None
 
     def preview(self, req: RunRequest) -> RunPreview:
-        agent, variant = self._agent(req.agent_id)
+        agent, variant = self._agent(req.agent_id, req.overrides)
         budget = effective_budget(agent.budget, req.budget)
         try:
-            reserved = self.reservation(req.agent_id, req.instruction, req.budget)
+            reserved = self.reservation(req.agent_id, req.instruction, req.budget, req.overrides)
         except (ResolveError, ValueError):
             # A definition that cannot be pinned here (no model profile on this host, say) still previews:
             # the budget's token cap is the most admission could ever reserve.
@@ -182,13 +183,9 @@ class Runs:
         if not self._execution_enabled():
             raise ExecutionDisabled("Execution disabled. Set MAEF_EXECUTION_ENABLED=1 or use /api/v1/runs/preview.")
         if req.agent_revision is None:
-            self._agent(req.agent_id)  # unknown agent: 404 before pinning
+            self._agent(req.agent_id, req.overrides)  # unknown agent: 404 before pinning
         try:
-            pinned = (
-                self.definitions.resolve(req.agent_id)
-                if req.agent_revision is None
-                else self.definitions.resolve(req.agent_id, req.agent_revision)
-            )
+            pinned = self._pin(req)
         except VariantRefused as exc:
             raise _variant_error(exc) from None
         except ResolveError as exc:
@@ -218,10 +215,25 @@ class Runs:
             raise RunNotFound(run_id)
         return RunRecord.model_validate(record.model_dump(exclude={"events"}))
 
-    def reservation(self, agent_id: str, instruction: str, override: BudgetOverride | None) -> int:
+    def _pin(self, req: RunRequest) -> PinnedDefinition:
+        """The definition the run is admitted with; `overrides` is passed only when there is one."""
+        if req.overrides is not None:
+            return self.definitions.resolve(req.agent_id, req.agent_revision, overrides=req.overrides)
+        if req.agent_revision is not None:
+            return self.definitions.resolve(req.agent_id, req.agent_revision)
+        return self.definitions.resolve(req.agent_id)
+
+    def reservation(
+        self, agent_id: str, instruction: str, override: BudgetOverride | None, overrides: Variant | None = None
+    ) -> int:
         """The tokens `submit` would reserve for this run (the worst-case bound capped by the budget), without
         admitting anything. Raises ResolveError for an agent that cannot be pinned."""
-        pinned = self.definitions.resolve(agent_id)
+        # `overrides` is passed only when there is one, so a resolver that predates overlays keeps working.
+        pinned = (
+            self.definitions.resolve(agent_id)
+            if overrides is None
+            else self.definitions.resolve(agent_id, overrides=overrides)
+        )
         budget = effective_budget(pinned.agent.budget, override)
         bound = worst_case_tokens(
             budget,

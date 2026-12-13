@@ -176,31 +176,6 @@ def factorial_spec(**over):
     }
 
 
-@pytest.fixture
-def runs_without_overrides(monkeypatch):
-    """Runs cannot carry inline `overrides` yet (the server and the scheduler refuse them), and every generated
-    factorial arm that is not the base has some. Strip them so the cells run the base agent on the fake model:
-    attribution reads the factor levels from the stored spec, not from what ran."""
-    from maef_api.experiments import service
-    from maef_api.experiments.http import HttpBackend
-
-    def strip(spec):
-        for arm in spec.arms.values():
-            arm.overrides = None
-        return spec
-
-    inspect, backend_spec = service.inspect_spec, HttpBackend.spec
-
-    def inspect_stripped(*args, **kw):
-        result = inspect(*args, **kw)
-        if result.spec is not None:
-            strip(result.spec)
-        return result
-
-    monkeypatch.setattr(service, "inspect_spec", inspect_stripped)
-    monkeypatch.setattr(HttpBackend, "spec", lambda self, experiment_id: strip(backend_spec(self, experiment_id)))
-
-
 def varied_grader():
     counter = {"n": 0}
 
@@ -212,7 +187,7 @@ def varied_grader():
     return grade
 
 
-def test_attribution_cli_prints_the_json_of_a_factorial_experiment(fake, runs_without_overrides, capsys):  # noqa: F811
+def test_attribution_cli_prints_the_json_of_a_factorial_experiment(fake, capsys):  # noqa: F811
     path = fake.root / "experiments" / "factorial.yaml"
     path.write_text(yaml.safe_dump(factorial_spec(), sort_keys=False))
     code, _, err = fake.run(spec=path, grader=varied_grader())
@@ -266,3 +241,39 @@ def test_attribution_cli_says_how_to_install_statsmodels_when_it_is_missing(fake
     monkeypatch.setattr(at, "require_statsmodels", missing)
     assert cli_main(["experiment", "attribute", "any", "--metric", "m"], client=fake.client) == EXIT_FAILURE
     assert "install with: uv pip install 'maef-control-plane[stats]'" in capsys.readouterr().err
+
+
+def test_a_factorial_experiment_runs_each_cell_with_its_own_overlay(fake):  # noqa: F811
+    from maef_api.experiments import project_definitions
+    from maef_api.experiments.spec import ExperimentSpec
+    from maef_api.render import render_agent
+
+    path = fake.root / "experiments" / "factorial.yaml"
+    path.write_text(yaml.safe_dump(factorial_spec(), sort_keys=False))
+    code, _, err = fake.run(spec=path, grader=varied_grader())
+    assert code == 0, err
+    exp_id = fake.only_experiment()
+    spec = ExperimentSpec.model_validate(yaml.safe_load(fake.client.experiment_spec(exp_id)))
+    arms = fake.client.experiment_get(exp_id)["arms"]
+    runs = fake.api.ledger.list()
+    assert len(runs) == 24 and {r.status for r in runs} == {"succeeded"}
+    # every run was pinned to exactly the digest its arm was planned with
+    by_arm: dict[str, set[str]] = {}
+    for r in runs:
+        by_arm.setdefault(r.experiment.arm, set()).add(r.definition_digest)
+    assert {a: {arms[a]["definition_digest"]} for a in arms} == by_arm
+    assert len({arms[a]["definition_digest"] for a in arms}) == 4
+    # the model saw, per cell, the request the spec's overlay renders; the cells differ only in their factor levels
+    defs = project_definitions(fake.root)
+    base = render_agent(defs, "tdd-engineer")
+    rendered = {a: render_agent(defs, "tdd-engineer", overrides=spec.arms[a].overrides) for a in spec.arms}
+    sent = {call["system"] for call in fake.api.adapter.calls}
+    assert sent == {r.system for r in rendered.values()}
+    for arm, r in rendered.items():
+        levels = spec.factorial_cells()[arm]
+        assert (r.request == base.request) == (levels["mode"] == "on-demand"), arm
+        # on demand the skills are not in the request at all (the ablation shows in the pinned files, hence the digest)
+        assert (r.system != base.system) == (levels["mode"] == "inline"), arm
+        assert r.pinned.agent.skills == (
+            base.pinned.agent.skills[:1] if levels["skills"] == "ablated" else base.pinned.agent.skills
+        )
