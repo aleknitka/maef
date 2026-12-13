@@ -1,17 +1,18 @@
 schema_version: maef.dev/v1alpha1
 id: openrouter-effort-medium
 version: 0.1.0
-display_name: OpenRouter nvidia/nemotron-3-ultra-550b-a55b:free, reasoning effort medium
+display_name: OpenRouter openai/gpt-oss-20b, reasoning effort medium
 vendor: OpenRouter
 api_dialect: openai-compatible
 endpoint:
   kind: openai-compatible
   base_url: https://openrouter.ai/api/v1
-  # The owner picks the final model. This one is free and its OpenRouter page lists tools, reasoning and
-  # reasoning_effort. Free models are rate-limited, and their providers may log prompts. The alternative that
-  # also supports reasoning_effort is meta/muse-ember-1.1:free. Whatever model is used must support tools and
-  # reasoning_effort. Keep the two openrouter-effort-* profiles identical except for `id` and `reasoning_effort`.
-  model_id: nvidia/nemotron-3-ultra-550b-a55b:free
+  # The owner picks the final model. gpt-oss-20b has native low/medium/high reasoning effort, and OpenRouter
+  # lists tools and reasoning_effort for it. The alternative is openai/gpt-oss-120b (0.09 / 0.36 USD per Mtok),
+  # roughly 3x the cost. Whatever model is used must support tools and reasoning_effort, and the pricing below
+  # must be updated to match. Keep the two openrouter-effort-* profiles identical except for `id` and
+  # `reasoning_effort`.
+  model_id: openai/gpt-oss-20b
   reasoning_effort: medium   # minimal | low | medium | high; sent as top-level reasoning_effort
 credential_ref: env:OPENROUTER_API_KEY
 capabilities:
@@ -19,9 +20,10 @@ capabilities:
   streaming: false
 timeout_seconds: 300
 max_retries: 2
-# A ":free" model costs nothing; the explicit 0/0 pricing satisfies the experiment ceiling guard.
+# US dollars per million tokens, from the OpenRouter models API on 2026-12-13.
 pricing:
-  input_usd_per_mtok: 0
-  output_usd_per_mtok: 0
-  source: https://openrouter.ai/nvidia/nemotron-3-ultra-550b-a55b:free
+  input_usd_per_mtok: 0.03
+  output_usd_per_mtok: 0.13
+  cache_read_usd_per_mtok: 0.03
+  source: https://openrouter.ai/openai/gpt-oss-20b
   as_of: 2026-12-13

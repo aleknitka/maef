@@ -1,16 +1,23 @@
 #!/usr/bin/env bash
 # Runs the first real experiment (experiments/examples/reasoning-effort.yaml) against OpenRouter.
-# Uses a free model, so the run costs nothing, but it makes real network model calls: run it on purpose.
-# Env: MAEF_PORT (default 8765), CONCURRENCY (default 1; free models are rate-limited).
+# Makes real, paid model calls (ceiling in the spec): run it on purpose.
+# Usage: run-first-experiment.sh [--pilot]   (--pilot runs the 6-run pilot spec)
+# Env: MAEF_PORT (default 8765), CONCURRENCY (default 2).
 set -euo pipefail
 
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$repo"
 port=${MAEF_PORT:-8765}
-concurrency=${CONCURRENCY:-1}
+concurrency=${CONCURRENCY:-2}
 stamp=$(date +%F)
 keyfile="$HOME/.config/maef/openrouter.key"
 spec=experiments/examples/reasoning-effort.yaml
+suffix=reasoning-effort
+case "${1:-}" in
+  "") ;;
+  --pilot) spec=experiments/examples/reasoning-effort-pilot.yaml; suffix=reasoning-effort-pilot ;;
+  *) echo "usage: $0 [--pilot]" >&2; exit 2 ;;
+esac
 
 if [ ! -f "$keyfile" ]; then
   echo "error: no key file at $keyfile (put the OpenRouter API key there, chmod 600)" >&2
@@ -75,6 +82,6 @@ exp_id=$(sed -n 's/^experiment: //p' "$exp_out" | head -1 | awk '{print $1}')
 [ -n "$exp_id" ] || { echo "error: could not read the experiment id from the run output" >&2; exit 1; }
 
 mkdir -p docs/experiments
-out="docs/experiments/$stamp-reasoning-effort.md"
+out="docs/experiments/$stamp-$suffix.md"
 uv run maef experiment report "$exp_id" --format md >"$out"
 echo "report written to $out"

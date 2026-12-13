@@ -14,4 +14,4 @@ task:
 repeats: 3
 metrics: [hidden_pass_rate, success, test_first, tokens_total, cost_usd, turns, wall_time_s]
 budget_per_run: {max_tokens: 200000, max_turns: 30}
-ceiling_usd: 0.75
+ceiling_usd: 0.50

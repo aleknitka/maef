@@ -58,7 +58,7 @@ def test_first_experiment_committed_spec_plans_ninety_runs_over_fifteen_instance
     )
     assert result.ok, result.errors
     spec = result.spec
-    assert list(spec.arms) == ["low", "medium"] and spec.ceiling_usd == 0.75
+    assert list(spec.arms) == ["low", "medium"] and spec.ceiling_usd == 0.50
     runs = plan_runs(spec)
     assert len(runs) == 2 * 5 * 3 * 3 == 90
     assert len({(r.seed, r.noise) for r in runs}) == 15
@@ -81,3 +81,13 @@ def test_first_experiment_runs_end_to_end_on_the_fake_model(first):
     from maef_api.cli import main as cli_main
 
     assert cli_main(["experiment", "report", exp_id], client=first.client) == 0
+
+
+def test_first_experiment_pilot_spec_plans_six_runs_over_three_instances(first):
+    result = load_spec_file(
+        first.root / "experiments" / "examples" / "reasoning-effort-pilot.yaml", project_definitions(first.root)
+    )
+    assert result.ok, result.errors
+    runs = plan_runs(result.spec)
+    assert len(runs) == 2 * 1 * 3 * 1 == 6
+    assert len({(r.seed, r.noise) for r in runs}) == 3 and result.spec.ceiling_usd == 0.05
