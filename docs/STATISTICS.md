@@ -44,6 +44,49 @@ six instances.
 If a comparison is `within_noise` because there are too few instances, that is the honest answer, not a failure of
 the arms.
 
+## Power and sample size: how many seeds and repeats
+
+The instance count above says when a verdict is *possible*. Power says how likely it is to *find* an effect of a
+given size. `maef experiment power` estimates that from a pilot experiment in the project's ledger:
+
+```bash
+maef experiment power --experiment <id> --metric hidden_pass_rate --effect 0.10
+maef experiment power --experiment <id> --metric hidden_pass_rate --effect 0.10 --power 0.8 --alpha 0.05 --json
+```
+
+It reads every slot of the experiment (the latest attempt of each `(arm, seed, noise, repeat)`), takes the metric's
+stored score per run, and splits the spread into two variance components:
+
+- **within-instance** (repeat) SD: how much one instance varies when it runs again. Estimated by pooling the
+  variance inside each `(arm, seed, noise)` group.
+- **between-instance** SD: how much instance means differ beyond that repeat noise. Estimated as the variance of
+  the instance means around their arm mean, minus `within^2 / repeats` (a method of moments estimate; never
+  negative).
+
+The paired comparison subtracts the same instance under both arms, so the between-instance part cancels and the
+standard error of the difference is `sqrt(2) * within / sqrt(repeats)` over `n` instances. Power is the normal
+approximation of the two-sided paired test (`stats.NormalDist`, no extra dependency):
+
+```
+power = P(|Z + effect * sqrt(n * repeats) / (sqrt(2) * within)| > z_{1-alpha/2})
+```
+
+The command prints a table of `(seeds, repeats)` pairs that reach the target, with the number of runs
+(`arms x seeds x noise levels x repeats`) and the cost at the pilot's mean reported cost per run. It keeps the
+trade-off: the cheapest pair first, then only pairs that use fewer repeats. Below 5 distinct seeds the variance
+estimate is unreliable and the command says so; run a larger pilot.
+
+`maef experiment plan SPEC.yaml --power-from <id>` prints the minimum detectable effect for the spec's own size
+(`instances x repeats`) per spec metric, from the same pilot, or says that no variance data exists:
+
+```
+MDE = (z_{1-alpha/2} + z_{power}) * sqrt(2) * within / sqrt(instances * repeats)
+```
+
+Limits: the normal approximation is optimistic for very few instances (the permutation test is more conservative),
+the estimate assumes the pilot and the planned experiment have the same variance, and metric values outside the
+pilot's range (for example a ceiling at 1.0) can shrink the observed variance.
+
 ## Data
 
 The input is a list of `Observation(arm, seed, noise, repeat, value)`. One observation is one graded run of one arm

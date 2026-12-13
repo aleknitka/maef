@@ -152,6 +152,14 @@ def _parser() -> argparse.ArgumentParser:
     s = exp_sub.add_parser("plan", help="validate, then list the runs the spec expands to")
     s.add_argument("spec", metavar="SPEC.yaml")
     s.add_argument("--json", action="store_true")
+    s.add_argument("--power-from", metavar="ID", help="experiment to take variance components from, for the MDE")
+    s = exp_sub.add_parser("power", help="how many seeds x repeats a comparison needs, from a pilot's variance")
+    s.add_argument("--experiment", required=True, metavar="ID", help="the pilot experiment (in this project's ledger)")
+    s.add_argument("--metric", required=True, metavar="NAME")
+    s.add_argument("--effect", required=True, type=float, metavar="D", help="difference to detect, in metric units")
+    s.add_argument("--alpha", type=float, default=0.05)
+    s.add_argument("--power", type=float, default=0.8, help="target power")
+    s.add_argument("--json", action="store_true")
     s = exp_sub.add_parser("estimate", help="validate, then estimate what the experiment will cost")
     s.add_argument("spec", metavar="SPEC.yaml")
     s.add_argument("--json", action="store_true")
@@ -483,6 +491,8 @@ def _agent_render(args) -> int:
 def _experiment(args) -> int:
     from .experiments import differing_factors, load_spec_file, plan_runs, project_definitions
 
+    if args.experiment_cmd == "power":
+        return _experiment_power(args)
     result = load_spec_file(args.spec, project_definitions(project_root()))
     if result.errors or result.spec is None:
         for error in result.errors:
@@ -524,6 +534,9 @@ def _experiment(args) -> int:
     print("arm seed noise repeat split")
     for r in runs:
         print(f"{r.arm} {r.seed} {r.noise} {r.repeat} {r.split or '-'}")
+    if args.experiment_cmd == "plan":
+        for line in _plan_power_lines(args, spec, runs):
+            print(line)
     return EXIT_OK
 
 
@@ -545,20 +558,84 @@ def _factorial_text(spec) -> str:
     return "\n".join(lines)
 
 
-def _history_lookup():
-    """Token history from the project's local ledger (MAEF_DB, else runs/maef.db), or None when there is no
-    ledger yet: no ledger is ever created. Opening an existing one migrates it forward, like every other
-    command that opens the ledger."""
+def _open_ledger():
+    """The project's local ledger (MAEF_DB, else runs/maef.db), or None when there is no ledger yet: no ledger
+    is ever created. Opening an existing one migrates it forward, like every other command that opens it."""
     from .ledger import Ledger
 
     target = os.environ.get("MAEF_DB") or str(project_root() / "runs" / "maef.db")
     if not target.startswith(("postgres://", "postgresql://")) and not Path(target).is_file():
         return None
     try:
-        ledger = Ledger.open(target)
-    except Exception:  # noqa: BLE001  # an unreadable ledger only costs the estimate its history
+        return Ledger.open(target)
+    except Exception:  # noqa: BLE001  # an unreadable ledger only costs the command its history
         return None
-    return ledger.token_history
+
+
+def _history_lookup():
+    """Token history from the project's ledger, or None when there is no ledger yet."""
+    ledger = _open_ledger()
+    return ledger.token_history if ledger is not None else None
+
+
+def _experiment_power(args) -> int:
+    from .experiments import power
+
+    if args.effect <= 0 or not 0 < args.alpha < 1 or not 0 < args.power < 1:
+        _err("--effect must be positive; --alpha and --power between 0 and 1")
+        return EXIT_USAGE
+    ledger = _open_ledger()
+    if ledger is None:
+        _err("no ledger: there is no runs/maef.db (or MAEF_DB) to read a pilot from")
+        return EXIT_FAILURE
+    try:
+        observations, cost = power.pilot(ledger, args.experiment, [args.metric])
+    except Exception as exc:  # noqa: BLE001  # an unknown experiment or an unreadable ledger is a plain error
+        _err(f"error: {exc}")
+        return EXIT_FAILURE
+    rows = observations[args.metric]
+    if not rows:
+        _err(f"no scored runs for metric {args.metric!r} in experiment {args.experiment}")
+        return EXIT_FAILURE
+    components = power.variance_components(rows, cost_per_run=cost)
+    if components.within is None:
+        _err("no repeats: at least two repeats per instance are needed to estimate the within-instance variance")
+        return EXIT_FAILURE
+    result = power.plan(components, args.effect, args.alpha, args.power)
+    if args.json:
+        print(json.dumps({"experiment": args.experiment, "metric": args.metric, **result}, indent=2))
+    else:
+        print(power.render(result, args.metric))
+    return EXIT_OK
+
+
+def _plan_power_lines(args, spec, runs) -> list[str]:
+    """The MDE of the spec's size, per metric, from a pilot in the ledger; or why there is no variance data."""
+    from .experiments import power
+
+    instances = len({(r.seed, r.noise) for r in runs})
+    repeats = len(runs) / instances if instances else 0
+    if args.power_from is None:
+        return ["power: no variance data (pass --power-from EXPERIMENT after a pilot)"]
+    ledger = _open_ledger()
+    if ledger is None:
+        return [f"power: no variance data: no ledger to read experiment {args.power_from} from"]
+    try:
+        observations, cost = power.pilot(ledger, args.power_from, spec.metrics)
+    except Exception as exc:  # noqa: BLE001
+        return [f"power: no variance data ({exc})"]
+    lines = []
+    for metric in spec.metrics:
+        components = power.variance_components(observations[metric], cost_per_run=cost)
+        mde = power.minimum_detectable_effect(components, instances, repeats)
+        if mde is None:
+            lines.append(f"power: {metric}: no variance data")
+        else:
+            lines.append(
+                f"power: {metric}: minimum detectable effect {mde:.3f} at {instances} instances x "
+                f"{repeats:.1f} repeats (power 0.8)"
+            )
+    return lines
 
 
 def _experiment_estimate(args, spec, arms) -> int:
@@ -1054,7 +1131,7 @@ def main(argv: list[str] | None = None, client: MaefClient | None = None) -> int
         if args.cmd == "agent":
             return _agent_render(args)
         if args.cmd == "experiment":
-            if args.experiment_cmd in ("validate", "plan", "estimate"):
+            if args.experiment_cmd in ("validate", "plan", "estimate", "power"):
                 return _experiment(args)
             return _experiment_remote(client or MaefClient(HttpTransport()), args)
         if args.cmd == "metrics":

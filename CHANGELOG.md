@@ -24,6 +24,12 @@ Phase 1 of the roadmap: runs you can trust.
 
 ### Added
 
+- Power and sample-size planner (4.7): `maef experiment power` estimates the between-instance and repeat
+  variance components from a pilot experiment in the ledger and recommends (seeds, repeats) pairs that reach a
+  target power, with each pair's run count and cost; `maef experiment plan --power-from ID` prints the minimum
+  detectable effect for the spec's size. The power is the normal approximation of the paired test
+  (`experiments/power.py`, standard library only), checked against a simulated sign-flip test and documented in
+  `docs/STATISTICS.md`.
 - Bench replay (2.8): `maef bench replay` prints a recorded run turn by turn - replies, reasoning, tool calls
   with arguments, tool results with exit codes and output, and running token and cost totals - from the
   transcript when one was recorded, from the events otherwise (with a note, still exit 0). `--json` emits a
