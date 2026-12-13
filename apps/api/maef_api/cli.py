@@ -139,6 +139,9 @@ def _parser() -> argparse.ArgumentParser:
     s = exp_sub.add_parser("plan", help="validate, then list the runs the spec expands to")
     s.add_argument("spec", metavar="SPEC.yaml")
     s.add_argument("--json", action="store_true")
+    s = exp_sub.add_parser("estimate", help="validate, then estimate what the experiment will cost")
+    s.add_argument("spec", metavar="SPEC.yaml")
+    s.add_argument("--json", action="store_true")
     s = sub.add_parser("schema", help="JSON Schemas of the definition formats")
     schema_sub = s.add_subparsers(dest="schema_cmd", required=True)
     s = schema_sub.add_parser("export", help="write schemas/*.schema.json")
@@ -396,6 +399,8 @@ def _experiment(args) -> int:
         return EXIT_USAGE
     spec = result.spec
     runs = plan_runs(spec)
+    if args.experiment_cmd == "estimate":
+        return _experiment_estimate(args, spec, result.arms)
     if args.experiment_cmd == "validate":
         print(f"ok: {spec.id} ({len(spec.arms)} arms, {len(runs)} runs)")
         return EXIT_OK
@@ -424,6 +429,36 @@ def _experiment(args) -> int:
     print("arm seed noise repeat split")
     for r in runs:
         print(f"{r.arm} {r.seed} {r.noise} {r.repeat} {r.split or '-'}")
+    return EXIT_OK
+
+
+def _history_lookup():
+    """Token history from the project's local ledger (MAEF_DB, else runs/maef.db), or None when there is no
+    ledger yet: no ledger is ever created. Opening an existing one migrates it forward, like every other
+    command that opens the ledger."""
+    from .ledger import Ledger
+
+    target = os.environ.get("MAEF_DB") or str(project_root() / "runs" / "maef.db")
+    if not target.startswith(("postgres://", "postgresql://")) and not Path(target).is_file():
+        return None
+    try:
+        ledger = Ledger.open(target)
+    except Exception:  # noqa: BLE001  # an unreadable ledger only costs the estimate its history
+        return None
+    return ledger.token_history
+
+
+def _experiment_estimate(args, spec, arms) -> int:
+    from .experiments import project_definitions
+    from .experiments.cost import estimate, render
+
+    definitions = project_definitions(project_root())
+    profiles = {a.name: definitions.resolve(a.agent_ref).profile for a in arms}
+    result = estimate(spec, arms, profiles, _history_lookup())
+    if args.json:
+        print(json.dumps(result.to_dict(), indent=2))
+    else:
+        print(render(result))
     return EXIT_OK
 
 

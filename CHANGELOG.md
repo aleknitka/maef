@@ -44,6 +44,10 @@ Phase 1 of the roadmap: runs you can trust.
 - Experiment scheduler (phase 3.3): `experiments/run.py` runs a stored experiment's slots a few at a time, in
   block-randomised order. It retries infrastructure losses, stops on a refused admission and resumes from the
   ledger. It is in-process only; the CLI and HTTP routes come in task 3.5.
+- Experiment cost guard (phase 3.4): model profiles take an optional `pricing` block.
+  `maef experiment estimate SPEC.yaml` estimates an experiment's cost from the prices and earlier runs. A
+  `ceiling_usd` stops the scheduler before it would pass the ceiling, and refuses to start when an arm has no
+  pricing. Running from the CLI comes in task 3.5.
 - Run endings: every terminal reason is an agent outcome or an infrastructure loss (`ending` on the run record);
   bench reports leave losses out of the score. Model endpoint failures end as `provider_error`.
 - `maef admin account reset` starts a new budget period (audited).

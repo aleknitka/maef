@@ -20,3 +20,13 @@ timeout_seconds: 300
 max_retries: 2
 # Reasoning tokens count as output tokens, so leave room for them.
 max_output_tokens: 16000
+# Prices in US dollars per million tokens, used by `maef experiment estimate` and the experiment ceiling.
+# Uncomment and check the numbers against the model's OpenRouter page first; `as_of` is the day you did.
+# Without a `pricing` block the cost of this profile is unknown, and an experiment with a dollar ceiling
+# refuses to start on it.
+# pricing:
+#   input_usd_per_mtok: 0.075
+#   output_usd_per_mtok: 0.30
+#   cache_read_usd_per_mtok: 0.015
+#   source: https://openrouter.ai/thinkingmachines/inkling-2-mini
+#   as_of: 2026-12-13

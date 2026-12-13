@@ -247,7 +247,20 @@ Errors go to stderr, one per line as `path: message`, and the exit code is 2. Th
 the exit codes are in [packages/contracts/CONTRACTS.md](../packages/contracts/CONTRACTS.md). Running experiments
 and their reports are not built yet.
 
-## 6. Containers: sandbox and MCP tools
+`maef experiment estimate` prices a spec before anything runs. It uses each arm's model profile and, when the project
+has a ledger, the token use of earlier runs of the same agent and profile. It submits nothing:
+
+```bash
+maef experiment estimate experiments/examples/skill-ablation.yaml
+maef experiment estimate experiments/examples/skill-ablation.yaml --json
+```
+
+A cost needs a `pricing` block on the model profile, in US dollars per million tokens. Copy the numbers from the
+provider's page and fill in `source` and `as_of`. Without the block, the arm's cost is `unknown`, and so is the total.
+A profile on `none:local` is free, and so is a remote profile with every price at 0 (labelled "priced at $0").
+An arm with inline `overrides` is not estimated and shows as unknown. `examples/model-profiles/openrouter-inkling.yaml`
+has a commented example. Once experiments can
+run (task 3.5), a spec's `ceiling_usd` stops the experiment before it would pass that many dollars.
 
 ## 6. Containers: sandbox and MCP tools
 

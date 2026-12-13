@@ -17,3 +17,17 @@ capabilities:
   streaming: false
 timeout_seconds: 300
 max_retries: 2
+# Prices in US dollars per million tokens, used by `maef experiment estimate` and the experiment ceiling.
+# A ":free" model costs nothing. For a paid model copy the numbers from its OpenRouter page and keep `source`
+# and `as_of` honest; the cache prices are optional (unset, cached tokens are charged at the input price).
+pricing:
+  input_usd_per_mtok: 0
+  output_usd_per_mtok: 0
+  source: https://openrouter.ai/nvidia/nemotron-3.5-lightning:free
+  as_of: 2026-12-13
+# pricing:
+#   input_usd_per_mtok: 0.00     # from https://openrouter.ai/<vendor>/<model>
+#   output_usd_per_mtok: 0.00
+#   cache_read_usd_per_mtok: 0.00
+#   source: https://openrouter.ai/<vendor>/<model>
+#   as_of: 2026-12-13

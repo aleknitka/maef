@@ -8,7 +8,7 @@ from collections.abc import Callable
 from .adapters.decision import DecisionRequest, DecisionRunRequest
 from .definitions import Definitions, ResolveError, VariantRefused
 from .leases import DecisionTask
-from .ledger import AdmissionError, AlreadyTerminal, Ledger, UnknownRun
+from .ledger import AdmissionError, AlreadyTerminal, Ledger, UnknownRun, worst_case_tokens
 from .mcp import ADMISSION_ALLOWANCE_BYTES
 from .models import (
     DECISION_DIALECTS,
@@ -114,6 +114,16 @@ def effective_budget(ceiling: Budget, requested: BudgetOverride | Budget | None)
     )
 
 
+def _prompt_bytes(pinned, instruction: str, specs) -> int:
+    # MCP tool specs are unknown until the servers run: a fixed allowance per server stands in.
+    return (
+        len(pinned.instructions.encode())
+        + len(instruction.encode())
+        + spec_bytes(specs)
+        + ADMISSION_ALLOWANCE_BYTES * len(pinned.mcp_servers)
+    )
+
+
 class Runs:
     def __init__(
         self,
@@ -188,12 +198,7 @@ class Runs:
                 pinned,
                 budget,
                 # MCP tool specs are unknown until the servers run: a fixed allowance per server stands in.
-                prompt_bytes=(
-                    len(pinned.instructions.encode())
-                    + len(req.instruction.encode())
-                    + spec_bytes(specs)
-                    + ADMISSION_ALLOWANCE_BYTES * len(pinned.mcp_servers)
-                ),
+                prompt_bytes=_prompt_bytes(pinned, req.instruction, specs),
                 instruction=req.instruction,
                 allow_dirty=self._allow_dirty(),
                 slot=req.experiment,
@@ -204,6 +209,18 @@ class Runs:
         if record is None:  # the run was admitted just above
             raise RunNotFound(run_id)
         return RunRecord.model_validate(record.model_dump(exclude={"events"}))
+
+    def reservation(self, agent_id: str, instruction: str, override: BudgetOverride | None) -> int:
+        """The tokens `submit` would reserve for this run (the worst-case bound capped by the budget), without
+        admitting anything. Raises ResolveError for an agent that cannot be pinned."""
+        pinned = self.definitions.resolve(agent_id)
+        budget = effective_budget(pinned.agent.budget, override)
+        bound = worst_case_tokens(
+            budget,
+            pinned.profile.max_output_tokens,
+            _prompt_bytes(pinned, instruction, builtin_specs(pinned.agent.tools)),
+        )
+        return min(budget.max_tokens, bound)
 
     def submit_decision(self, req: DecisionRunRequest) -> RunRecord:
         """Admit a decision run against the same token ledger and queue it for a worker.

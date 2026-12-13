@@ -8,6 +8,13 @@ How a slot ends decides what happens next:
 - an infrastructure ending says nothing about the agent: the slot gets a new attempt (up to `max_attempts`,
   put back at the front of the queue) and is abandoned once the attempts are used up.
 
+Cost guard (phase 3.4): with a dollar `ceiling_usd` the scheduler refuses to start when an arm's price is
+unknown (`price_unknown`), and before each submit adds up what is spent, what unsettled runs may still cost
+(their reservations at the arm's dearer price) and this run's own worst case. Over the ceiling it submits
+nothing more and stops with reason `ceiling`; a resume with the same ceiling stops again at once, a higher
+ceiling (`set_ceiling`) lets it go on. Runs already submitted finish on their own, as in any stop. Free arms
+count as 0. No ceiling, no guard.
+
 The scheduler talks to the platform through `ExperimentBackend`, so the same loop runs in-process
 (`LocalBackend`) or, later, over HTTP.
 """
@@ -23,9 +30,19 @@ from typing import Any, Protocol, TypeVar
 import yaml
 
 from ..bench.families import FAMILIES
-from ..ledger import Ledger
-from ..models import BudgetOverride, ExperimentRecord, ExperimentSlot, RunRecord, RunRequest, SlotKey
+from ..definitions import ResolveError
+from ..ledger import Ledger, Spend
+from ..models import (
+    BudgetOverride,
+    ExperimentRecord,
+    ExperimentSlot,
+    ModelEndpointProfile,
+    RunRecord,
+    RunRequest,
+    SlotKey,
+)
 from ..runs import AdmissionRejected, Runs
+from .cost import price_kind, pricer, reservation_usd
 from .spec import ExperimentSpec
 
 # No arm runs more than this many times in a row in `order_slots` (when every block has every arm).
@@ -68,12 +85,27 @@ class ExperimentBackend(Protocol):
 
     def run(self, run_id: str) -> RunRecord | None: ...
 
+    def arm_profiles(self, experiment_id: str) -> dict[str, ModelEndpointProfile]:
+        """The model profile each arm's runs are pinned to (re-read on every call)."""
+        ...
+
+    def reservation(self, agent_ref: str, instruction: str, budget: BudgetOverride | None) -> int:
+        """The tokens admission would reserve for this run."""
+        ...
+
+    def spend(self, experiment_id: str) -> Spend:
+        """What the experiment's runs cost so far, priced with the arm profiles, and what is in flight."""
+        ...
+
+    def set_ceiling(self, experiment_id: str, usd: float | None) -> None: ...
+
 
 class LocalBackend:
     """The scheduler's backend in the API process: the ledger and `Runs` directly."""
 
     def __init__(self, ledger: Ledger, runs: Runs):
         self.ledger, self.runs = ledger, runs
+        self._profiles: dict[str, dict[str, ModelEndpointProfile]] = {}
 
     def experiment(self, experiment_id: str) -> ExperimentRecord:
         record = self.ledger.get_experiment(experiment_id)
@@ -111,6 +143,29 @@ class LocalBackend:
     def run(self, run_id: str) -> RunRecord | None:
         detail = self.ledger.get(run_id)
         return RunRecord.model_validate(detail.model_dump(exclude={"events"})) if detail else None
+
+    def arm_profiles(self, experiment_id: str) -> dict[str, ModelEndpointProfile]:
+        """Pinned the way `submit` pins them: through the project's definitions."""
+        spec = self.spec(experiment_id)
+        try:
+            profiles = {name: self.runs.definitions.resolve(arm.agent).profile for name, arm in spec.arms.items()}
+        except ResolveError as exc:
+            raise SchedulerError("definition_unresolved", str(exc)) from exc
+        self._profiles[experiment_id] = profiles
+        return profiles
+
+    def reservation(self, agent_ref: str, instruction: str, budget: BudgetOverride | None) -> int:
+        try:
+            return self.runs.reservation(agent_ref, instruction, budget)
+        except ResolveError as exc:
+            raise SchedulerError("definition_unresolved", str(exc)) from exc
+
+    def spend(self, experiment_id: str) -> Spend:
+        profiles = self._profiles.get(experiment_id) or self.arm_profiles(experiment_id)
+        return self.ledger.experiment_spend(experiment_id, pricer(profiles))
+
+    def set_ceiling(self, experiment_id: str, usd: float | None) -> None:
+        self.ledger.set_ceiling(experiment_id, usd)
 
 
 class _Slotlike(Protocol):
@@ -176,6 +231,7 @@ class SchedulerResult:
     attempts_used: int = 0  # the sum over slots of the attempt number reached
     retries: int = 0  # attempts beyond the first
     abandoned: list[SlotKey] = field(default_factory=list)
+    spent_usd: float = 0.0  # reported cost where the provider gave one, else tokens x the arm's price
 
 
 _Key = tuple[str, int, int, int]  # arm, seed, noise, repeat
@@ -251,6 +307,16 @@ class Scheduler:
             )
         family = FAMILIES[spec.task.family]
         self._spec, self._family, self._tasks = spec, family, {}
+        self._ceiling = record.ceiling_usd
+        self._profiles = self.backend.arm_profiles(self.experiment_id)
+        if self._ceiling is not None:
+            unpriced = sorted(n for n, p in self._profiles.items() if price_kind(p) == "unknown")
+            if unpriced:
+                raise SchedulerError(
+                    "price_unknown",
+                    f"Experiment {self.experiment_id} has a ceiling of ${self._ceiling} but arms {unpriced} use "
+                    "model profiles without pricing; add `pricing` to them or clear the ceiling.",
+                )
         self.backend.set_status(self.experiment_id, "running", None)
         try:
             stop_reason = self._loop(record)
@@ -328,6 +394,9 @@ class Scheduler:
     def _submit(self, k: _Key) -> str | None:
         """Submit one queued slot. Returns a stop reason if the experiment cannot go on."""
         key = self._key(k)
+        if self._over_ceiling(k):
+            self._queue.appendleft(k)  # still planned: raising the ceiling and resuming submits it
+            return "ceiling"
         try:
             run_id = self.backend.submit(
                 self._spec.arms[k[0]].agent, self._instruction(k[1], k[2]), self._spec.budget_per_run, key
@@ -346,6 +415,20 @@ class Scheduler:
         self._inflight[k] = run_id
         self._progress("submitted", k, run_id)
         return None
+
+    def _over_ceiling(self, k: _Key) -> bool:
+        """Would submitting this slot's run risk passing the ceiling? Spent, plus the unsettled runs'
+        reservations at their arm's dearer price, plus this run's own reservation the same way. An unsettled
+        run's spend so far is in both terms: that is conservative on purpose."""
+        if self._ceiling is None:
+            return False
+        spend = self.backend.spend(self.experiment_id)
+        committed = spend.spent_usd + sum(
+            reservation_usd(tokens, self._profiles[arm]) for arm, tokens in spend.reserved_by_arm.items()
+        )
+        arm = self._spec.arms[k[0]]
+        reserve = self.backend.reservation(arm.agent, self._instruction(k[1], k[2]), self._spec.budget_per_run)
+        return committed + reservation_usd(reserve, self._profiles[k[0]]) > self._ceiling
 
     def _settle(self, k: _Key, run_id: str | None) -> None:
         """A run found finished at start: decide as if we had just seen it end."""
@@ -381,7 +464,13 @@ class Scheduler:
         outcomes = dict.fromkeys(
             ("succeeded", "failed", "cancelled", "abandoned", "in_flight", "awaiting_retry", "planned"), 0
         )
-        result = SchedulerResult(self.experiment_id, status, stop_reason, outcomes)
+        result = SchedulerResult(
+            self.experiment_id,
+            status,
+            stop_reason,
+            outcomes,
+            spent_usd=self.backend.spend(self.experiment_id).spent_usd,
+        )
         for k, s in _latest(self.backend.slots(self.experiment_id)).items():
             result.attempts_used += s.attempt
             result.retries += s.attempt - 1
