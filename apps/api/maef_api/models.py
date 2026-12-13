@@ -621,6 +621,9 @@ class ExperimentCreate(BaseModel):
     spec_yaml: str = Field(min_length=1, max_length=1_000_000)
     git_rev: str | None = Field(default=None, max_length=200)
     shuffle_seed: int | None = Field(default=None, ge=0, le=2**31 - 1)
+    # Acknowledges a plan that includes test-split seeds (maef#450); both are needed, or the create is refused 409.
+    use_test_split: bool = False
+    test_split_why: str | None = Field(default=None, max_length=500)
 
 
 class ExperimentStatusBody(BaseModel):
@@ -677,6 +680,9 @@ class ExperimentDetail(ExperimentRecord):
     spend: ExperimentSpend
     progress: ExperimentProgress
     eta_seconds: float | None
+    # Acknowledged test-split uses recorded for this experiment's agent(s) and task family (maef#450).
+    test_split_uses: int = 0
+    test_split_unacknowledged: int = 0
 
 
 class ResultManifest(BaseModel):

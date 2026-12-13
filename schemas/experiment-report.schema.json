@@ -666,6 +666,22 @@
       ],
       "title": "Git Rev"
     },
+    "headline_scope": {
+      "anyOf": [
+        {
+          "enum": [
+            "held_out",
+            "dev_only"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Headline Scope"
+    },
     "losses": {
       "$ref": "#/$defs/Losses"
     },

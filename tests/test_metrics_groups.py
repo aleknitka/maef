@@ -353,7 +353,7 @@ def test_metrics_a_v13_sqlite_database_gains_the_note_column_and_keeps_its_rows(
         ("turns", None),
     ]
     with sqlite3.connect(path) as check:
-        assert check.execute("PRAGMA user_version").fetchone()[0] == len(MIGRATIONS) == 16
+        assert check.execute("PRAGMA user_version").fetchone()[0] == len(MIGRATIONS) == 17
 
 
 # --- the docs table ---

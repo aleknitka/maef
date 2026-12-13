@@ -241,8 +241,16 @@ class MaefClient:
     def _exp(experiment_id: str, tail: str = "") -> str:
         return f"/api/v1/experiments/{quote(experiment_id, safe='')}{tail}"
 
-    def experiment_create(self, spec_yaml: str, git_rev: str | None = None, shuffle_seed: int | None = None) -> dict:
+    def experiment_create(
+        self,
+        spec_yaml: str,
+        git_rev: str | None = None,
+        shuffle_seed: int | None = None,
+        test_split_why: str | None = None,
+    ) -> dict:
         body: dict = {"spec_yaml": spec_yaml}
+        if test_split_why is not None:
+            body.update(use_test_split=True, test_split_why=test_split_why)
         if git_rev is not None:
             body["git_rev"] = git_rev
         if shuffle_seed is not None:

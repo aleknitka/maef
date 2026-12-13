@@ -428,6 +428,74 @@ A profile on `none:local` is free, and so is a remote profile with every price a
 An arm with inline `overrides` is priced from the profile its overlay resolves to. `examples/model-profiles/openrouter-inkling.yaml`
 has a commented example. A spec's `ceiling_usd` stops the experiment before it would pass that many dollars.
 
+### Held-out splits: dev, validation and test
+
+Every seed belongs to one split: `dev` (tune on it), `validation` (choose between candidates) or `test` (report final
+claims). The split of a seed comes from a hash of the task family and the seed, so it is the same in every
+experiment. For the bowling family, seeds 4, 11 and 16 are `validation`, and seeds 1, 2 and 3 are `test`. See
+"Held-out seed splits" in [packages/contracts/CONTRACTS.md](../packages/contracts/CONTRACTS.md), and
+[docs/STATISTICS.md](STATISTICS.md#held-out-splits-why-the-headline-never-uses-dev) for why.
+
+Set `split` to run one split. With `{start, count}` seeds, `count` seeds of that split are taken, scanning upward from
+`start`. Save this as `skill-ablation-validation.yaml`:
+
+```yaml
+schema_version: maef.dev/v1alpha1
+id: skill-ablation-validation
+question: Does the python-sandbox skill help the TDD engineer on validation seeds?
+arms:
+  with-skill:
+    agent: tdd-engineer
+  without-skill:
+    agent: tdd-engineer@no-python-skill
+fixed: [model_profile, sandbox_profile, tools, budget, instructions]
+task:
+  family: bowling
+  noise_levels: [0, 1, 2]
+  seeds: {start: 1, count: 3}
+split: validation
+repeats: 3
+metrics: [hidden_pass_rate, tokens_total, cost_usd, turns]
+budget_per_run: {max_tokens: 300000, max_turns: 30}
+```
+
+`plan` shows the split counts. Three seeds times three noise levels, three repeats and two arms is 54 runs:
+
+```text
+experiment: skill-ablation-validation
+...
+runs: 54
+splits (runs): validation 54 runs/3 seeds
+arm seed noise repeat split
+with-skill 4 0 1 validation
+without-skill 4 0 1 validation
+...
+```
+
+`validate` and `plan --json` (`split_counts`) give the same counts.
+
+**Test split.** A plan that includes a `test` seed does not run until you acknowledge it. Save the same spec with
+`split: test` (and a new `id`), then give the reason:
+
+```bash
+maef experiment run skill-ablation-test.yaml --use-test-split --reason "final claim: python skill, held-out seeds"
+```
+
+Without both flags the command prints an error and exits 2, and nothing is created. The use is recorded with its reason
+and audited. `maef experiment status <id>` shows `test split used K times (J unacknowledged)` for the same agents and
+task family. Resuming a run with `--resume` is not a new use.
+
+**Legacy specs.** A spec with neither `split` nor `splits` runs every seed, as before. If its seeds include `test`
+seeds, the plan and the run print a warning, and the use is recorded as unacknowledged. For example, the
+`skill-ablation.yaml` example (seeds 1 to 5) prints:
+
+```text
+3 of 5 seeds are in the held-out test split; this use is recorded. Set `split:` to avoid it
+```
+
+To avoid the warning, set `split:` to the split you mean to run, such as `validation`. A spec that sets `split` and
+plans test seeds then needs `--use-test-split --reason` instead.
+
 ### Factorial designs and attribution
 
 A factorial spec sets `design: factorial` and names a base agent and factors instead of arms. Each factor has two or

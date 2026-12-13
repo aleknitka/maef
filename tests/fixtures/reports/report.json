@@ -2,7 +2,7 @@
   "experiment_id": "report-demo-000000000000",
   "spec_id": "agents-ab",
   "question": "Does B beat A?",
-  "spec_digest": "ebe8fbed361be5508be045fe86f0174241a316754e495dcaa0eb2fe7c754b6c1",
+  "spec_digest": "09729b6f73a73246399d1391180aa559e4fbe5530875d17eb8d93bdb6a789b56",
   "git_rev": "abc1234def56",
   "status": "finished",
   "stop_reason": null,
@@ -48,6 +48,7 @@
   "n_boot": 2000,
   "boot_seed": 7,
   "ci": 0.95,
+  "headline_scope": "held_out",
   "arms": {
     "a": {
       "success": {
@@ -193,7 +194,7 @@
     }
   ],
   "by_split": {
-    "dev": {
+    "validation": {
       "seeds": [
         1,
         2
@@ -585,7 +586,7 @@
     }
   },
   "warnings": [
-    "split dev: fewer than 6 instances: no comparison can be significant at 95%; see docs/STATISTICS.md",
+    "split validation: fewer than 6 instances: no comparison can be significant at 95%; see docs/STATISTICS.md",
     "split test: fewer than 6 instances: no comparison can be significant at 95%; see docs/STATISTICS.md",
     "arm b: 1 run(s) were served inconsistently between turns; see served_model",
     "arm b was served by 2 different providers; see served_model"

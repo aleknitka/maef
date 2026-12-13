@@ -377,6 +377,32 @@ family:
 - `by_noise` is descriptive. It gives the mean and `n` per arm at each noise level, for outcome-group metrics only. It
   has no intervals, no tests and no verdicts.
 
+## Held-out splits: why the headline never uses dev
+
+Seeds are the task instances an agent is measured on. If you tune an agent (its prompt, its skills, its settings)
+against a set of seeds and then report the score on the same seeds, the result is optimistic. The tuning has fitted
+those seeds, so the interval is too narrow for the claim. More tuning makes this worse. This is seed overfitting,
+and the intervals in this document do not correct for it.
+
+Every seed of a task family therefore has one of three roles (see "Held-out seed splits" in
+`packages/contracts/CONTRACTS.md`):
+
+- **dev** (about 60% of seeds): tune on it. Its scores are the only ones the agent optimiser may see.
+- **validation** (about 20%): choose between candidates on it. Each choice is made on seeds the candidate was not
+  tuned on, but it is still used more than once, so it is not final.
+- **test** (about 20%): report the final claim on it, once. Each use is recorded, because every use spends some of
+  the test seeds' value as evidence.
+
+The headline comparison (the arms and comparisons at the top of the report) uses validation and test seeds only.
+Dev is kept out of it on purpose. A dev result is the agent that was tuned, so it is biased upwards and says little
+about new seeds. The dev statistics are still shown, in `by_split`. When a spec selects dev only, the report sets
+`headline_scope: dev_only` and gives no verdict, because there is nothing held out to judge.
+
+An **unacknowledged** test-split use is a use of the test seeds for a spec that did not declare its splits (a legacy
+spec with hash-rule test seeds). It ran, and it is recorded, but nobody stated why. Do not present its numbers as a final
+claim. Set `split:` in the spec to avoid the use, or acknowledge it with
+`--use-test-split --reason "..."` when the test split is the point of the run.
+
 ## Limits
 
 - The statistics cannot fix a benchmark that does not measure the right thing. If the tasks do not represent the

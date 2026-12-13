@@ -32,7 +32,7 @@ UPDATE = os.environ.get("MAEF_UPDATE_GOLDEN") == "1"
 FIXED_ID = "report-demo-000000000000"
 FIXED_TIME = "2026-12-13T00:00:00+00:00"
 GOLDEN_BOOT = 2000
-SPLITS = {"dev": [1, 2], "test": [3, 4]}
+SPLITS = {"validation": [1, 2], "test": [3, 4]}
 
 
 def success_value(arm: str, seed: int, noise: int, repeat: int) -> float:
@@ -49,6 +49,7 @@ def build_experiment(
     noises=(0, 1),
     repeats=2,
     splits=SPLITS,
+    split=None,
     metrics=("success", "turns", "style"),
     fate=None,
     finish=True,
@@ -69,6 +70,7 @@ def build_experiment(
         "metrics": list(metrics),
         "ceiling_usd": 5.0,
         "splits": splits,
+        **({"split": split} if split is not None else {}),
     }
     spec = ExperimentSpec.model_validate(data)
     exp = store.create_experiment(
@@ -263,14 +265,14 @@ def test_experiment_report_rescore_changes_versions_and_values_without_running_a
 
 def test_experiment_report_by_split_has_its_own_comparisons_per_split(store):
     report = build(store, build_experiment(store))
-    assert report.by_split is not None and set(report.by_split) == {"dev", "test"}
+    assert report.by_split is not None and set(report.by_split) == {"validation", "test"}
     for name, part in report.by_split.items():
         assert part.seeds == SPLITS[name]
         assert {c.metric for c in part.comparisons} == {"success", "turns", "style"}
         assert all(c.n_pairs == 4 for c in part.comparisons)  # two seeds x two noise levels
         assert all(c.p_adjusted is not None and c.p_adjusted >= (c.p_value or 0) for c in part.comparisons)
         assert set(part.arms) == {"a", "b"}
-    assert any(w.startswith("split dev: fewer than 6") for w in report.warnings)
+    assert any(w.startswith("split validation: fewer than 6") for w in report.warnings)
     plain = build(store, build_experiment(store, splits=None))
     assert plain.by_split is None
 
@@ -353,7 +355,7 @@ def test_experiment_report_is_stored_listed_and_downloadable_by_digest(store):
 
 
 def test_experiment_report_table_and_migrations_on_both_backends(store, tmp_path):
-    assert len(MIGRATIONS) == 16 and len(PG_MIGRATIONS) == 9
+    assert len(MIGRATIONS) == 17 and len(PG_MIGRATIONS) == 10
     exp = build_experiment(store, seeds=(1,), noises=(0,), repeats=1, splits=None)
     store.record_experiment_report(exp, "sha256:" + "a" * 64, "json", {"m": 1, "x": None})
     store.record_experiment_report(exp, "sha256:" + "a" * 64, "json", {"m": 2})  # idempotent: the first row stays
@@ -372,7 +374,7 @@ def test_experiment_report_table_exists_after_migrating_a_v14_sqlite_database(tm
     conn.close()
     Ledger(path)
     with sqlite3.connect(path) as check:
-        assert check.execute("PRAGMA user_version").fetchone()[0] == 16
+        assert check.execute("PRAGMA user_version").fetchone()[0] == 17
         assert {r[1] for r in check.execute("PRAGMA table_info(experiment_reports)")} == {
             "experiment_id",
             "digest",

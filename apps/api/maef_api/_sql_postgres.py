@@ -218,6 +218,20 @@ MIGRATIONS = [
     ALTER TABLE runs ADD COLUMN served_consistent BOOLEAN;
     ALTER TABLE runs ADD COLUMN served_values TEXT;
     """,
+    # Test-split uses (maef#450): one acknowledged use of the held-out test split per experiment.
+    """
+    CREATE TABLE experiment_test_uses (
+        experiment_id TEXT PRIMARY KEY REFERENCES experiments(id),
+        agents TEXT NOT NULL,
+        family TEXT NOT NULL,
+        seed_count INTEGER NOT NULL,
+        why TEXT NOT NULL,
+        acknowledged BOOLEAN NOT NULL DEFAULT TRUE,
+        principal TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    );
+    CREATE INDEX experiment_test_uses_target ON experiment_test_uses (family, agents);
+    """,
 ]
 
 _MIGRATION_LOCK = 727_001  # pg_advisory_xact_lock key: serialises concurrent first starts
@@ -240,6 +254,7 @@ class PostgresDialect:
     order_col = "ord"
     row_lock = " FOR UPDATE"
     skip_locked = " FOR UPDATE SKIP LOCKED"
+    true_literal, false_literal = "TRUE", "FALSE"
     jsonp = "CAST(? AS JSONB)"
 
     def __init__(self, url: str):

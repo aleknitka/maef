@@ -646,6 +646,34 @@
       "title": "Schema Version",
       "type": "string"
     },
+    "split": {
+      "anyOf": [
+        {
+          "enum": [
+            "dev",
+            "validation",
+            "test"
+          ],
+          "type": "string"
+        },
+        {
+          "items": {
+            "enum": [
+              "dev",
+              "validation",
+              "test"
+            ],
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Split"
+    },
     "splits": {
       "anyOf": [
         {
@@ -654,6 +682,13 @@
               "type": "integer"
             },
             "type": "array"
+          },
+          "propertyNames": {
+            "enum": [
+              "dev",
+              "validation",
+              "test"
+            ]
           },
           "type": "object"
         },

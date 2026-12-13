@@ -649,9 +649,9 @@ def _experiment_error(exc: experiments_service.ExperimentError) -> HTTPException
 
 
 @app.post("/api/v1/experiments", status_code=201, response_model=ExperimentRecord)
-def create_experiment(body: ExperimentCreate, principal: Principal = experiments_write):
+def create_experiment(body: ExperimentCreate, http: Request, principal: Principal = experiments_write):
     try:
-        return experiments_service.create(ledger, runs.definitions, body, principal.name)
+        return experiments_service.create(ledger, runs.definitions, body, principal.name, _client_host(http))
     except experiments_service.ExperimentError as exc:
         raise _experiment_error(exc) from exc
 

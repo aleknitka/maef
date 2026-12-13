@@ -18,6 +18,7 @@ from maef_api.experiments import (
     project_definitions,
     validate_spec,
 )
+from maef_api.experiments import splits as sp
 from maef_api.lint import lint_experiments, lint_repo
 from maef_api.schemas import check_schemas
 from test_api import PROFILE
@@ -130,8 +131,8 @@ def test_seeds_expand_from_a_range_or_a_list():
         ({"metrics": ["a", "a"]}, "metrics"),
         ({"ceiling_usd": 0}, "ceiling_usd"),
         ({"unknown_key": 1}, "unknown_key"),
-        ({"splits": {"a": [1, 2], "b": [2, 3]}}, "splits"),
-        ({"splits": {"Bad_Name": [1]}}, "splits"),
+        ({"splits": {"dev": [1, 2], "test": [2, 3]}}, "splits"),
+        ({"splits": {"holdout": [1]}}, "splits.holdout.[key]"),
     ],
 )
 def test_schema_refusals_have_a_path(defs, changes, path):
@@ -288,7 +289,9 @@ def test_plan_count_and_documented_order(defs):
 def test_plan_assigns_splits():
     s = ExperimentSpec.model_validate(spec(splits={"dev": [1, 2], "test": [5]}))
     split_by_seed = {r.seed: r.split for r in plan_runs(s)}
-    assert split_by_seed == {1: "dev", 2: "dev", 3: None, 4: None, 5: "test"}
+    # listed seeds take their list; the rest use the hash rule (maef#450), so every seed has one split
+    assert split_by_seed[1] == split_by_seed[2] == "dev" and split_by_seed[5] == "test"
+    assert split_by_seed[3] == sp.split_of("bowling", 3) and split_by_seed[4] == sp.split_of("bowling", 4)
 
 
 # --- CLI ---
@@ -305,7 +308,7 @@ def cli_project(project, monkeypatch):
 
 def test_cli_validate_ok(cli_project, capsys):
     assert cli_main(["experiment", "validate", str(cli_project)]) == EXIT_OK
-    assert capsys.readouterr().out.strip() == "ok: skill-test (2 arms, 90 runs)"
+    assert capsys.readouterr().out.strip().startswith("ok: skill-test (2 arms, 90 runs; splits: ")
 
 
 def test_cli_validate_lists_errors_on_stderr_and_exits_2(cli_project, capsys):
@@ -332,17 +335,23 @@ def test_cli_plan_text(cli_project, capsys):
     assert "with-skill: tdd-engineer" in out and "without-skill: tdd-engineer@no-python-skill" in out
     assert "factors under test: skills" in out
     assert "runs: 90" in out
-    assert "with-skill 1 0 1 -" in out
+    assert f"with-skill 1 0 1 {sp.split_of('bowling', 1)}" in out and "splits (runs):" in out
 
 
 def test_cli_plan_json(cli_project, capsys):
     assert cli_main(["experiment", "plan", str(cli_project), "--json"]) == EXIT_OK
     value = json.loads(capsys.readouterr().out)
-    assert set(value) == {"id", "question", "arms", "differing_factors", "runs", "count"}
+    assert set(value) == {"id", "question", "arms", "differing_factors", "runs", "count", "split_counts"}
     assert value["count"] == len(value["runs"]) == 90
     assert value["differing_factors"] == ["skills"]
     assert value["arms"]["without-skill"] == "tdd-engineer@no-python-skill"
-    assert value["runs"][0] == {"arm": "with-skill", "seed": 1, "noise": 0, "repeat": 1, "split": None}
+    assert value["runs"][0] == {
+        "arm": "with-skill",
+        "seed": 1,
+        "noise": 0,
+        "repeat": 1,
+        "split": sp.split_of("bowling", 1),
+    }
 
 
 def test_cli_plan_invalid_exits_2(cli_project, capsys):
@@ -411,7 +420,7 @@ def test_committed_example_validates_in_a_project_copy(tmp_path, monkeypatch, ca
     monkeypatch.setenv("MAEF_HOME", str(project))
     example = project / "experiments" / "examples" / "skill-ablation.yaml"
     assert cli_main(["experiment", "validate", str(example)]) == EXIT_OK
-    assert capsys.readouterr().out.strip() == "ok: skill-ablation (2 arms, 90 runs)"
+    assert capsys.readouterr().out.strip().startswith("ok: skill-ablation (2 arms, 90 runs; splits: ")
     result = inspect_spec(yaml.safe_load(example.read_text()), project_definitions(project))
     assert differing_factors(result.arms) == ["skills"]
     assert not [f for f in lint_experiments(project) if f.path.startswith("experiments/")]

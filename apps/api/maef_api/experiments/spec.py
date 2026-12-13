@@ -39,6 +39,7 @@ from ..models import VARIANT_NAME_PATTERN, AgentDefinition, Budget, BudgetOverri
 from ..runs import effective_budget
 from ..variants import VariantError, split_ref
 from . import factorial
+from . import splits as split_rules
 
 # What an arm is made of. `fixed:` names come from here; `arm_factors` computes the value of each.
 FACTORS: dict[str, str] = {
@@ -123,7 +124,10 @@ class ExperimentSpec(BaseModel):
     base_overrides: Variant | None = None
     factors: dict[str, dict[str, Variant]] | None = None
     fraction: str | None = None
-    splits: dict[str, list[int]] | None = None
+    # Held-out splits (maef#450). `split` selects which split(s) the experiment runs on; `splits` gives explicit seed
+    # lists that override the hash rule (`splits.split_of`) for this spec. Seeds in no list use the hash rule.
+    split: split_rules.Split | list[split_rules.Split] | None = None
+    splits: dict[split_rules.Split, list[int]] | None = None
 
     @field_validator("arms")
     @classmethod
@@ -190,14 +194,18 @@ class ExperimentSpec(BaseModel):
             raise ValueError("metrics must be unique")
         return value
 
+    @field_validator("split")
+    @classmethod
+    def _split_selection(cls, value: Any) -> Any:
+        if isinstance(value, list) and (not value or len(set(value)) != len(value)):
+            raise ValueError("split must name each split at most once, and at least one")
+        return value
+
     @field_validator("splits")
     @classmethod
     def _split_shape(cls, value: dict[str, list[int]] | None) -> dict[str, list[int]] | None:
         if value is None:
             return value
-        bad = [n for n in value if not re.fullmatch(_ARM_NAME, n)]
-        if bad:
-            raise ValueError(f"split names must match {_ARM_NAME}: {bad}")
         seen: dict[int, str] = {}
         for name, seeds in value.items():
             for seed in seeds:
@@ -207,6 +215,33 @@ class ExperimentSpec(BaseModel):
                     )
                 seen[seed] = name
         return value
+
+    def selected_splits(self) -> tuple[str, ...] | None:
+        """The splits `split:` selects (in canonical order), or None when the spec runs every seed."""
+        if self.split is None:
+            return None
+        chosen = [self.split] if isinstance(self.split, str) else self.split
+        return tuple(n for n in split_rules.SPLIT_NAMES if n in chosen)
+
+    @property
+    def uses_splits(self) -> bool:
+        """True when the spec opted in to held-out splits (`split` or `splits` is set)."""
+        return self.split is not None or bool(self.splits)
+
+    def split_of(self, seed: int) -> str:
+        return split_rules.split_of(self.task.family, seed, self.splits)
+
+    def planned_seeds(self) -> list[int]:
+        """The seeds the plan runs. Without `split:` all of `task.seeds`. With it: for a seed list, the listed seeds
+        in the selected splits; for `{start, count}`, `count` seeds OF THE SELECTED SPLITS scanning upward from
+        `start` (so `count` is the number of seeds run, not the width of the range)."""
+        selected = self.selected_splits()
+        if selected is None:
+            return self.task.seed_list()
+        if isinstance(self.task.seeds, SeedRange):
+            r = self.task.seeds
+            return split_rules.take_seeds(self.task.family, r.start, r.count, selected, self.splits)
+        return split_rules.select_seeds(self.task.family, self.task.seeds, selected, self.splits)
 
 
 def _cell_description(levels: dict[str, str]) -> str:
@@ -252,7 +287,7 @@ class PlannedRun:
     seed: int
     noise: int
     repeat: int  # 1-based
-    split: str | None
+    split: str  # dev | validation | test, from `ExperimentSpec.split_of`
 
 
 def _loc_path(loc: tuple[Any, ...]) -> str:
@@ -324,7 +359,14 @@ def _check_task(spec: ExperimentSpec, errors: list[SpecError]) -> None:
                     f"family {spec.task.family} does not support noise level {level}; supported: {list(supported)}",
                 )
             )
-    if spec.splits:
+    if spec.split is not None:
+        wanted = spec.task.seeds.count if isinstance(spec.task.seeds, SeedRange) else None
+        got = len(spec.planned_seeds())
+        if got == 0 or (wanted is not None and got < wanted):
+            errors.append(
+                SpecError("split", f"only {got} seed(s) fall in split {', '.join(spec.selected_splits() or ())}")
+            )
+    elif spec.splits:
         known = set(spec.task.seed_list())
         for name, seeds in spec.splits.items():
             for i, seed in enumerate(seeds):
@@ -498,10 +540,9 @@ def load_spec_file(path: Path | str, definitions: Definitions) -> Validation:
 def plan_runs(spec: ExperimentSpec) -> list[PlannedRun]:
     """The Cartesian product seed x noise x repeat x arm, in that order (the arm varies fastest, in spec
     order; repeat is 1-based). Not shuffled: the scheduler decides execution order."""
-    split_of = {seed: name for name, seeds in (spec.splits or {}).items() for seed in seeds}
     return [
-        PlannedRun(arm, seed, noise, repeat, split_of.get(seed))
-        for seed in spec.task.seed_list()
+        PlannedRun(arm, seed, noise, repeat, spec.split_of(seed))
+        for seed in spec.planned_seeds()
         for noise in spec.task.noise_levels
         for repeat in range(1, spec.repeats + 1)
         for arm in spec.arms

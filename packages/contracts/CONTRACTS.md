@@ -211,8 +211,13 @@ run, and no model or sandbox is started. The statistics are described in `docs/S
 - `comparisons`: each non-baseline arm against the baseline on each metric. Each has `n_pairs`, `dropped`, `diff` with
   its interval, `d_z`, `risk_difference` (binary metrics only), `p_value`, `p_adjusted`, `verdict`, `verdict_reason`
   and `wording`.
-- `by_split`: present only when the spec has `splits`. For each split, the same arms and comparisons restricted to the
-  split's seeds. Each split is its own Holm family.
+- `by_split`: present only when the spec sets `split` or `splits`. For each split that has seeds in the experiment, the
+  same arms and comparisons restricted to that split's seeds, with the `seeds` list. Each split is its own Holm family.
+- `headline_scope`: present only when the spec sets `split` or `splits`. `held_out` means `arms` and `comparisons` use
+  the validation and test slots only. `dev_only` means the experiment ran dev seeds only: `arms` and `comparisons` are
+  then dev statistics, the Markdown labels them so, there is no headline verdict, and the warning `dev-only: every seed
+  is in the dev split ...` is added. Legacy reports (no `split`, no `splits`) have no `headline_scope` key and their
+  headline covers every seed, as before.
 - `by_noise`: outcome-group metrics only. It gives the mean and `n` per arm at each noise level. It is descriptive: it
   has no intervals and no tests.
 - `losses`: per arm and in total. `infrastructure_losses` counts attempts that ended as an infrastructure or configuration loss (there is no separate configuration column).
@@ -299,7 +304,6 @@ or file error.
 ### Not implemented yet
 
 - Upload to MLflow (maef#458).
-- Using splits for held-out tuning. The report shows splits side by side only (maef#450).
 
 ## Metric registry (implemented, phase 4.1; four groups and version 2 of the outcome metrics, phase 4.2)
 
@@ -593,6 +597,81 @@ The shape is `AttributionReport`, described by `schemas/experiment-attribution.s
 - `cells[]`: `arm`, `levels`, `n_runs`, `n_instances`, `mean`. `missing_cells` lists arms with no finished scored run.
   `balanced` is true when there are none and every cell has the same count.
 
+## Held-out seed splits (implemented, maef#450)
+
+Tuning an agent on the same seeds it is then judged on overfits those seeds. Every seed of a task family belongs to
+one of three splits: `dev` (tune on it), `validation` (choose between candidates on it) and `test` (report final
+claims on it). Code: `experiments/splits.py` (the rule and the optimiser hook), `experiments/spec.py` (the fields and
+the plan), `experiments/service.py` (the test-split guard), `ledger.py` and the migrations (the stored split and the
+uses), `experiments/report.py` (`by_split`, `headline_scope`) and `cli.py`.
+
+### The default rule
+
+The split of a seed is global per family, so the same `(family, seed)` is in the same split in every experiment:
+
+```
+bucket = int(sha256(f"{family}:{seed}"), 16) % 100
+dev if bucket < 60, validation if bucket < 80, else test
+```
+
+About 60% of seeds are `dev`, 20% `validation` and 20% `test`. Nothing is stored to make this work.
+
+### Spec fields
+
+- `split`: one split, or a list of them. It selects which split(s) the experiment runs. Setting it opts the spec in.
+  - With a seed list in `task.seeds`, the planned seeds are the listed seeds that fall in the selected split(s).
+  - With `task.seeds: {start, count}`, `count` seeds of the selected split(s) are planned, scanning upward from
+    `start`. So `count` is the number of seeds run, not the width of the range. Too few seeds is a spec error.
+- `splits`: a map from `dev`, `validation` and `test` to explicit seed lists. Each listed seed takes that split, which
+  overrides the hash rule. Seeds in no list use the hash rule. The lists must be disjoint. Setting it opts the spec in.
+- A spec with neither field runs every seed, as before. Its digest and behaviour are unchanged.
+
+Every planned slot stores its split (`experiment_slots.split`). `plan` and `validate` print the per-split counts, and
+`plan --json` has `split_counts`.
+
+### The test-split guard
+
+A spec that opts in (sets `split` or `splits`) and whose plan has any `test` seed needs an acknowledgement:
+
+- CLI: `maef experiment run SPEC --use-test-split --reason "..."`. Without both, the CLI prints an error and exits 2,
+  and nothing is created. Giving only one of the two flags is also a usage error (exit 2).
+- API: `POST /experiments` with `use_test_split: true` and a non-blank `test_split_why`. Without both, the API returns
+  409 `test_split_requires_ack` and stores nothing.
+
+Each acknowledged create writes one row to `experiment_test_uses` (`agents`, `family`, `seed_count`, `why`,
+`acknowledged`, `principal`, `client`) and one audit row, `experiment.test_split_use`, whose outcome holds the reason,
+the agents and the family. A resume (`--resume`) is not a new use, because it creates nothing.
+
+A legacy spec (neither `split` nor `splits`) is not guarded, since it ran every seed before maef#450. If its plan has
+hash-rule test seeds, the use is still counted and recorded with `acknowledged` false. The audit outcome starts with
+`unacknowledged`. The CLI prints this warning before the run:
+
+```
+N of M seeds are in the held-out test split; this use is recorded. Set `split:` to avoid it
+```
+
+`maef experiment status ID` prints `test split used K times (J unacknowledged)`, counting the uses for the same
+agent(s) and task family. The API detail has the same numbers as `test_split_uses` and `test_split_unacknowledged`.
+
+### The report
+
+- `by_split`: present when the spec sets `split` or `splits`. One entry per split that has seeds, each with its seeds,
+  arms and comparisons (its own Holm family).
+- `headline_scope`: `held_out` when the headline (`arms` and `comparisons`) uses validation and test seeds only. It is
+  `dev_only` when the experiment ran dev seeds only. Then the headline statistics are labelled as dev statistics, the
+  Markdown gives no verdict, and the report carries a `dev-only` warning. Legacy reports have no `headline_scope`.
+
+The Markdown shows the headline under `## Arms (validation and test only)`, and `## By split` below it.
+
+### The optimiser hook
+
+`splits.scores_visible_to_optimiser(slots, scores)` returns only the scores of `dev` slots. The agent optimiser
+(maef#459) must read run scores through it, so that validation and test scores never shape the next candidate.
+
+### Migrations
+
+Stored splits and the `experiment_test_uses` table are SQLite migration 17 and PostgreSQL migration 10.
+
 ## Experiment API and CLI (implemented, phase 3.5)
 
 `maef experiment run` takes a spec file to a finished experiment in one command. The scheduler runs on the client,
@@ -631,7 +710,7 @@ The request and response models are `ExperimentCreate`, `ExperimentStatusBody`, 
 
 | Method and path | Scope | Purpose | Errors |
 |---|---|---|---|
-| `POST /experiments` | `experiments:write` | Create from `spec_yaml`, with optional `git_rev` and `shuffle_seed`. Plans the slots. 201 with the record. | 422 `invalid_spec` (with `errors`, a list of `path` and `message`) |
+| `POST /experiments` | `experiments:write` | Create from `spec_yaml`, with optional `git_rev` and `shuffle_seed`. Plans the slots. 201 with the record. | 422 `invalid_spec` (with `errors`, a list of `path` and `message`); 409 `test_split_requires_ack` when the plan has test-split seeds and the create does not acknowledge them (see "Held-out seed splits") |
 | `GET /experiments` | `read` | List stored experiments, newest first, without the spec text | |
 | `GET /experiments/{id}` | `read` | Detail: the record, `slots`, `spend`, `progress`, `eta_seconds` (see Detail) | 404 `experiment_unknown` |
 | `GET /experiments/{id}/spec` | `read` | The stored spec as `text/yaml` | 404 |
@@ -659,6 +738,8 @@ The request and response models are `ExperimentCreate`, `ExperimentStatusBody`, 
 - `spend`: `spent_usd`, `reserved_usd`, `ceiling_usd`, `reserved_tokens_in_flight`, `reserved_by_arm`,
   `tokens_by_arm` and `reported_runs`. `reserved_usd` prices the unsettled reservations at each arm's dearer price. It
   is None when an arm with unsettled runs has no known price.
+- `test_split_uses` and `test_split_unacknowledged`: the test-split uses (and the unacknowledged ones) recorded for the
+  same agent(s) and task family, from `experiment_test_uses`. See "Held-out seed splits".
 - `eta_seconds`: the mean duration of this experiment's runs that ended as agent outcomes (created to finished), times
   the runs still to go (in flight, queued and lost), divided by the runs in flight (at least 1). It is None until one
   run has finished. It treats the current in-flight count as the parallelism, so it is a rough figure.
@@ -680,8 +761,8 @@ sections, observations, rounding, storage, routes and CLI. The means-only report
 
 | Command | Purpose |
 |---|---|
-| `maef experiment run [SPEC.yaml] [--resume ID] [--yes] [--concurrency N] [--timeout SECONDS] [--no-grade] [--max-attempts N]` | Create the experiment from a spec, or resume one, and drive it to the end |
-| `maef experiment status ID [--json]` | Progress by arm, spend, ceiling and ETA |
+| `maef experiment run [SPEC.yaml] [--resume ID] [--yes] [--concurrency N] [--timeout SECONDS] [--no-grade] [--max-attempts N] [--use-test-split --reason TEXT]` | Create the experiment from a spec, or resume one, and drive it to the end. The two test-split flags acknowledge a plan with test-split seeds |
+| `maef experiment status ID [--json]` | Progress by arm, spend, ceiling, ETA and test-split uses |
 | `maef experiment report ID [--format md\|json]` | The statistical report (see "Experiment report"). `md` (default) prints Markdown; `json` prints the JSON. Replaces `--json` |
 | `maef experiment attribute ID --metric NAME [--format text\|json]` | Which factor, or pair of factors, moved a metric in a factorial experiment (see "Factor attribution"). The client fits the model and needs the `stats` extra |
 | `maef experiment list [--json]` | Stored experiments, newest first |
@@ -702,8 +783,9 @@ Exit codes for `run`:
   confirmation was declined, or an API or file error occurred. A closed stdin at the confirmation prompt counts as a
   decline: the CLI prints `no answer (stdin closed); pass --yes to run non-interactively`, creates nothing and exits 1.
 - **130**: Ctrl+C at the confirmation prompt. Nothing is created.
-- **2**: a usage error (neither a spec nor `--resume`, both, or `--concurrency` or `--max-attempts` below 1), or an
-  invalid spec.
+- **2**: a usage error (neither a spec nor `--resume`, both, or `--concurrency` or `--max-attempts` below 1), an
+  invalid spec, or a plan with test-split seeds that was not acknowledged (`--use-test-split` and `--reason` are
+  both needed). Nothing is created.
 - **3**: `--timeout` elapsed. The experiment is stopped with reason `timeout`. Runs already submitted keep going, and
   the experiment can be resumed.
 
@@ -993,7 +1075,6 @@ raises `SchedulerError` with code `experiment_unknown`. Store errors from `set_s
 ### Not implemented yet
 
 - Cancelling in-flight runs on stop. Stop only prevents new submissions.
-- Any use of `splits`.
 
 ## Experiment store (implemented, phase 3.2)
 
@@ -1020,7 +1101,7 @@ commands for experiments yet (task 3.5). The scheduler that fills the slots is d
 | `arms` | JSON map from arm name to `{agent, fingerprint, definition_digest, profile_digest}`, as passed in. |
 
 `experiment_slots` (one row per slot and attempt): `experiment_id`, `arm`, `seed`, `noise`, `repeat_no` (1 or more),
-`attempt` (1 or more), `split` (nullable), `state` (`planned`, `submitted` or `abandoned`), `run_id` (nullable,
+`attempt` (1 or more), `split` (`dev`, `validation` or `test`; every slot has one, see "Held-out seed splits"), `state` (`planned`, `submitted` or `abandoned`), `run_id` (nullable,
 references `runs`) and `created_at`. The primary key is `(experiment_id, arm, seed, noise, repeat_no, attempt)`.
 
 `runs` gains six nullable columns: `experiment_id`, `experiment_arm`, `experiment_seed`, `experiment_noise`,
@@ -1160,8 +1241,10 @@ ceiling_usd: 2.0
   generated and `arms` must be absent. See "Factorial design" below.
 - `base`, `base_overrides`, `factors`, `fraction` (optional): only with `design: factorial`. Any of them under `arms`
   is refused, as `<fields> only apply to design: factorial`.
-- `splits` (optional): a map of split name to a list of seeds. Split names match the arm name pattern. The plan
-  shows each seed's split. Nothing uses splits yet.
+- `split` (optional): one split name (`dev`, `validation` or `test`), or a list of them. It selects the split(s) the
+  experiment runs. Setting it opts the spec in to held-out splits. See "Held-out seed splits".
+- `splits` (optional): a map from `dev`, `validation` and `test` to explicit seed lists. The lists override the hash
+  rule for their seeds, and must be disjoint. Setting it also opts the spec in. See "Held-out seed splits".
 
 ### Factors
 
@@ -1203,7 +1286,9 @@ That line lists every factor whose value differs between arms, in the order abov
 - The same budget for every arm. Each arm's effective budget (its agent budget, tightened by `budget_per_run`) must
   be equal. If they differ, set `budget_per_run` at or below the smallest arm budget. The message lists each arm's
   budget.
-- Splits must be disjoint: a seed may appear in one split only. Each split seed must be one of the spec's seeds.
+- Splits must be disjoint: a seed may appear in one split only. Without `split`, each seed in `splits` must be one of
+  the spec's seeds. With `split`, the selected split(s) must hold at least one planned seed, and a `{start, count}`
+  range must yield `count` seeds (the error is at `split`, for example `only 0 seed(s) fall in split test`).
 
 ### Error format
 
@@ -1283,8 +1368,14 @@ folder with `maef.toml`, else the source checkout. The spec file can be anywhere
     `factors under test:`, `runs:`, then a header `arm seed noise repeat split` and one row per run. A run with no
     split shows `-`.
   - `--json` prints one object with `id`, `question`, `arms` (name to agent reference), `differing_factors`,
-    `runs` (each `{arm, seed, noise, repeat, split}`, with `split` set to `null` when there is none) and `count`.
-    A factorial spec adds `design` (see "Factorial design").
+    `runs` (each `{arm, seed, noise, repeat, split}`, with `split` set to `null` when there is none), `count` and
+    `split_counts` (`{split: {runs, seeds}}`, for the splits that have runs). A factorial spec adds `design` (see
+    "Factorial design").
+  - Text output also prints `splits (runs): dev 12 runs/3 seeds, validation ...` after the run count. A legacy spec
+    (neither `split` nor `splits`) whose plan has test seeds also prints the unacknowledged-use warning (see
+    "Held-out seed splits").
+- `maef experiment validate SPEC.yaml` prints the split counts on its `ok:` line, for example
+  `ok: <id> (<arms> arms, <runs> runs; splits: validation 40 runs/2 seeds)`.
 
 Exit codes:
 
@@ -1307,7 +1398,6 @@ warnings.
 
 - Saving a plan. `maef experiment plan` only prints. Experiments are created by `maef experiment run` (task 3.5).
 - The metric name registry check. Metric names are only checked for shape (task 4.1).
-- Use of `splits`. It is validated, but nothing reads it.
 
 ## Agent variants (implemented, phase 2.6)
 

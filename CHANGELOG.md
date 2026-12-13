@@ -27,6 +27,10 @@ Phase 1 of the roadmap: runs you can trust.
 
 ### Added
 
+- Held-out seed splits (4.8, maef#450): every seed of a task family is `dev`, `validation` or `test` by a global hash
+  rule, which an experiment spec can override with `splits:`. `split:` runs one or more splits, and the test split
+  needs `--use-test-split --reason` (or the API's acknowledgement) and is audited. The report adds `by_split` and
+  `headline_scope`, and a held-out headline never uses dev. Migrations: SQLite 17, PostgreSQL 10.
 - Strands harness adapter (H.4): `harnesses/strands/` with locked `strands-agents[openai]` dependencies, a
   `Containerfile` and a `maef-harness-run` entry point. It builds a Strands `Agent` (`OpenAIModel` through the
   model proxy, a shell tool rooted at `/workspace`, skills read on demand from `/maef` or inlined with
