@@ -24,3 +24,9 @@ variants:
   no-python-skill:
     description: Ablation - without the python-sandbox skill.
     skills: {remove: [skills/python-sandbox.md]}
+  low:
+    description: Reasoning effort low (model profile openrouter-effort-low); see experiments/examples/reasoning-effort.yaml.
+    runtime: {model_profile: openrouter-effort-low}
+  medium:
+    description: Reasoning effort medium (model profile openrouter-effort-medium).
+    runtime: {model_profile: openrouter-effort-medium}
