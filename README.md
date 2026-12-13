@@ -127,6 +127,7 @@ Not done yet: workers on a *second* machine (planned next), and the web Studio s
 | [docs/SECURITY.md](docs/SECURITY.md) | What is protected, how, and the known gaps |
 | [docs/BUDGETS_OBSERVABILITY.md](docs/BUDGETS_OBSERVABILITY.md) | Token budgets, traces and metrics in detail |
 | [docs/BENCHMARKS.md](docs/BENCHMARKS.md) | Noisy benchmarks, hidden grading and the TDD trace |
+| [docs/STATISTICS.md](docs/STATISTICS.md) | How arms are compared: paired intervals, effect sizes, p-values and verdicts |
 | [docs/DECISION_MODELS.md](docs/DECISION_MODELS.md) | Jev and Clef wire formats |
 | [packages/contracts/CONTRACTS.md](packages/contracts/CONTRACTS.md) | Exact file and API formats |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | What MAEF is for and what comes next: experiments, FAIR records, released specialists |
