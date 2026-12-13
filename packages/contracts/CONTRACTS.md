@@ -1353,8 +1353,79 @@ the provider the reply reported (`served.provider`) and compares it with `order`
 - Provider not in `order`, `allow_fallbacks: true`: the run continues, and that turn's `model.response` carries
   `provider_pin_warning {expected, served}`.
 
+## Model proxy (implemented, H.1)
+
+`apps/api/maef_api/proxy.py` serves an OpenAI-compatible front over one run's `ModelAdapter`, so a harness inside the
+sandbox can reach the model without holding the provider credential, the model choice or the budget. Every request
+goes through `ModelAccountant.call` (`model_call.py`), the same code as the built-in loop. The proxy is not yet
+started by the worker, CLI or API.
+
+**Endpoints.** `POST /v1/chat/completions` and `GET /v1/models`. `/v1/models` lists the run's one model id.
+
+**Auth.** `Authorization: Bearer <key>`. A key is `secrets.token_urlsafe(32)`, compared with `hmac.compare_digest`,
+and is never logged or put in an event. It works only between `attach` and `detach`, so the run's end revokes it.
+A missing, wrong or revoked key gets 401 `invalid_api_key` and no adapter call.
+
+**Request translation.**
+- `model` is ignored. The run's profile decides the model.
+- Honoured: `messages`, `tools`, `max_tokens` or `max_completion_tokens`, `stream`, `stream_options`.
+  - `system` and `developer` messages join into the system prompt.
+  - `user`, `assistant` (with `tool_calls`) and `tool` (with `tool_call_id`) messages are translated.
+  - Content must be a string or text parts. Other part types are 400.
+  - `tools` must be function tools.
+- The client's `max_tokens` or `max_completion_tokens` can only narrow the run's output cap. The effective cap is
+  recorded as `max_output_tokens` on `model.request`.
+- Not forwarded: sampling and other unknown fields (`temperature`, `top_p`, `seed`, `reasoning_effort`, ...) and
+  `tool_choice` unless it is `auto` or absent. Their sorted names are recorded as `client_params_ignored` on
+  `model.request`, which omits the key when nothing was ignored.
+- A tool call whose arguments are invalid JSON reaches the client as `{}`.
+
+**Responses.**
+- Non-streaming: a `chat.completion` with `choices[0].message` (content, `tool_calls`, `reasoning`) and `usage`.
+  `finish_reason` maps `end_turn` to `stop`, `tool_use` to `tool_calls` and `max_tokens` to `length`.
+- `stream: true`: the complete adapter response is sent as `chat.completion.chunk` events (role, reasoning, content,
+  tool calls, then a final chunk with `finish_reason` and `usage`), then `data: [DONE]`. The adapters do not stream
+  upstream yet.
+
+**Refusals.** These happen before any adapter call. Each writes `model.refused {turn, code, stop}`, where `stop` is
+the budget guard's reason. `budget.*` event types stay reserved for the ledger.
+
+| Case | HTTP | `code` | `type` | `stop` |
+|---|---|---|---|---|
+| run cancelled | 403 | `run_not_active` | `permission_error` | `cancelled` |
+| tokens spent, or the call does not fit the reservation | 429 | `budget_exhausted` | `insufficient_quota` | `tokens_exhausted` |
+| turns spent | 429 | `budget_exhausted` | `rate_limit_exceeded` | `turns_exhausted` |
+| duration spent | 429 | `budget_exhausted` | `rate_limit_exceeded` | `duration_exhausted` |
+
+**Errors.**
+
+| HTTP | `code` | When |
+|---|---|---|
+| 401 | `invalid_api_key` | key missing, wrong or revoked |
+| 400 | `invalid_request` | body is not JSON, or fails translation (no messages, bad role, non-text content, bad `max_tokens`) |
+| 400 | `setting_rejected` | the provider rejected a non-optional `runtime.model` setting |
+| 413 | `request_too_large` | body over `MAX_BODY_BYTES` (16 MiB); checked from `Content-Length` before the body is read, and again after it |
+| 502 | `provider_error` | the adapter failed after its own retries |
+| 502 | `provider_mismatch` | the provider served the call outside its pin, without fallbacks |
+
+Malformed requests are rejected before any accounting. Refusal and failure responses use the OpenAI error shape
+`{error: {message, type, param, code}}`, and the client sees only the class of failure. The detail is in the events.
+
+**Accounting.** The events for an accepted call are the ones `ModelAccountant.call` writes for the built-in loop:
+`model.request`, `model.response`, `usage.recorded`, the transcript record when it is on, and `model.error` on
+failure. A proxied run and a direct run give the same events, tokens, transcript and upstream request bodies. A golden
+test in `tests/test_proxy.py` checks this against a fake model.
+
+**Serving.** `serve_proxy(app, host, port)` requires an explicit `host`, with no default. Port 0 picks a free port.
+It runs uvicorn in a daemon thread. `proxy_client(profile, session, base_url)` builds the OpenAI-compatible client
+that `execute(..., via_proxy=session)` uses. In that mode the loop does no accounting of its own, and the proxy
+records every call.
+
+**Not done.** H.2 (a per-run container network and the external harness launcher). Nothing is wired into the worker,
+CLI or API, and no container can reach the proxy yet.
+
 ## Execution (implemented)
-`POST /api/v1/runs` returns 202 `{run_id}` when `MAEF_EXECUTION_ENABLED=1` (otherwise 501) after admitting and queuing the run; a separate worker process (`python -m maef_api.worker`) executes it. A turn loop (see below) over the profile's `max_output_tokens`, timeout and retries. Events: `run.started`, then `manifest.recorded` (see Run manifest below; nothing else runs before it), per turn `model.request` (`turn`, `prompt_bytes`, `tools`), `model.response` (`turn`, `stop_reason`, `tool_calls`, `latency_ms`, and `provider`, `response_id`, `model` when the provider reports them), `usage.recorded` (`turn`, `input_tokens`, `output_tokens`, `total_tokens`, `cache_read_tokens`, `cache_write_tokens`, `reasoning_tokens`, and `cost_usd` when reported; `reasoning_tokens` is the part of `output_tokens` spent on reasoning and `cost_usd` is provider-reported and information only; `input_tokens` counts all prompt tokens including cached reads and writes, and the two cache fields are the parts of it served from or written to the prompt cache; events recorded before these fields existed are read as 0), `tool.call` (`turn`, `name`, `argument_bytes`), `tool.result` (`turn`, `name`, `result_bytes`, `is_error`, `duration_ms`), then `run.output`, `run.manifest`, (with `MAEF_RECORD_TRANSCRIPT=1` on the worker, `transcript.recorded` {`records`, `bytes`, `truncated`} just before `run.manifest`, or `transcript.failed` {`code`}), then the terminal `task.*` event. 
+`POST /api/v1/runs` returns 202 `{run_id}` when `MAEF_EXECUTION_ENABLED=1` (otherwise 501) after admitting and queuing the run; a separate worker process (`python -m maef_api.worker`) executes it. A turn loop (see below) over the profile's `max_output_tokens`, timeout and retries. Events: `run.started`, then `manifest.recorded` (see Run manifest below; nothing else runs before it), per turn `model.request` (`turn`, `prompt_bytes`, `tools`, and `client_params_ignored` when a proxied call sent parameters the proxy does not forward), `model.response` (`turn`, `stop_reason`, `tool_calls`, `latency_ms`, and `provider`, `response_id`, `model` when the provider reports them), `usage.recorded` (`turn`, `input_tokens`, `output_tokens`, `total_tokens`, `cache_read_tokens`, `cache_write_tokens`, `reasoning_tokens`, and `cost_usd` when reported; `reasoning_tokens` is the part of `output_tokens` spent on reasoning and `cost_usd` is provider-reported and information only; `input_tokens` counts all prompt tokens including cached reads and writes, and the two cache fields are the parts of it served from or written to the prompt cache; events recorded before these fields existed are read as 0), `tool.call` (`turn`, `name`, `argument_bytes`), `tool.result` (`turn`, `name`, `result_bytes`, `is_error`, `duration_ms`), then `run.output`, `run.manifest`, (with `MAEF_RECORD_TRANSCRIPT=1` on the worker, `transcript.recorded` {`records`, `bytes`, `truncated`} just before `run.manifest`, or `transcript.failed` {`code`}), then the terminal `task.*` event. A call the model proxy refuses writes `model.refused` (`turn`, `code`, `stop`) and no `model.request` (see "Model proxy"). 
 
 **Run lifecycle:** `admitted` (queued, claimable) -> `leased` -> `running` -> `succeeded` | `failed` | `cancelled`. Queued runs survive an API restart.
 
