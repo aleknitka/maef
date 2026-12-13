@@ -124,6 +124,46 @@ MIGRATIONS = [
     """
     ALTER TABLE runs ADD COLUMN variant TEXT;
     """,
+    # Experiment store (phase 3.2): experiments, their planned slots, and the slot a run fills (denormalised on runs).
+    """
+    CREATE TABLE experiments (
+        id TEXT PRIMARY KEY,
+        spec_id TEXT NOT NULL,
+        question TEXT NOT NULL,
+        spec_yaml TEXT NOT NULL,
+        spec_digest TEXT NOT NULL,
+        git_rev TEXT,
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'planned' CHECK (status IN ('planned', 'running', 'stopped', 'finished')),
+        stop_reason TEXT,
+        shuffle_seed BIGINT NOT NULL,
+        ceiling_usd DOUBLE PRECISION,
+        arms JSONB NOT NULL
+    );
+    CREATE TABLE experiment_slots (
+        experiment_id TEXT NOT NULL REFERENCES experiments(id),
+        arm TEXT NOT NULL,
+        seed BIGINT NOT NULL,
+        noise BIGINT NOT NULL,
+        repeat_no INTEGER NOT NULL CHECK (repeat_no >= 1),
+        attempt INTEGER NOT NULL CHECK (attempt >= 1),
+        split TEXT,
+        state TEXT NOT NULL DEFAULT 'planned' CHECK (state IN ('planned', 'submitted', 'abandoned')),
+        run_id TEXT REFERENCES runs(id),
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (experiment_id, arm, seed, noise, repeat_no, attempt)
+    );
+    CREATE INDEX experiment_slots_run ON experiment_slots (run_id);
+    CREATE INDEX experiment_slots_experiment ON experiment_slots (experiment_id);
+    ALTER TABLE runs ADD COLUMN experiment_id TEXT;
+    ALTER TABLE runs ADD COLUMN experiment_arm TEXT;
+    ALTER TABLE runs ADD COLUMN experiment_seed BIGINT;
+    ALTER TABLE runs ADD COLUMN experiment_noise BIGINT;
+    ALTER TABLE runs ADD COLUMN experiment_repeat INTEGER;
+    ALTER TABLE runs ADD COLUMN experiment_attempt INTEGER;
+    CREATE INDEX runs_experiment ON runs (experiment_id);
+    """,
 ]
 
 _MIGRATION_LOCK = 727_001  # pg_advisory_xact_lock key: serialises concurrent first starts

@@ -36,13 +36,119 @@ An agent and its model profile pinned for a run (`Definitions.resolve`): `agent`
 ## ExecutionEvent, ResultManifest, run ledger (implemented)
 Ledger backends: `MAEF_DB` is a SQLite path (default `runs/maef.db`) or a `postgresql://user:pass@host/db` URL (needs the optional `postgres` extra, psycopg 3); the same `Ledger` interface and test suite run on both, and `Ledger.open(target)` picks the adapter. Postgres starts at the latest schema (`schema_version` table, BIGINT tokens, JSONB payloads); admission locks the budget account row (`FOR UPDATE`) and `claim` leases the oldest queued run with `FOR UPDATE SKIP LOCKED`, so many API and worker processes can share one database. `run_events` and `audit_log` reject UPDATE/DELETE on both (SQLite triggers, a Postgres trigger function). `run_events` is append-only (triggers reject UPDATE/DELETE) with gapless `seq` per run. Usage is integer tokens as reported by the provider. Admission reserves `min(max_tokens, worst-case tokens)` in one write transaction (`BEGIN IMMEDIATE` on SQLite, row locks on Postgres) and fails closed on dirty or unknown git state (dirty allowed only with an explicit flag, recorded in the `task.created` event). `settle` charges the actual tokens and returns the remainder. Read-only `GET /api/v1/runs` and `GET /api/v1/runs/{id}`.
 
+## Experiment store (implemented, phase 3.2)
+
+The ledger stores experiments, their planned slots, and the slot a run fills when it is admitted. Code:
+`ledger.py` (the methods below), `models.py` (`SlotKey`, `RunExperiment`, `ExperimentRecord`, `ExperimentSlot`,
+`EXPERIMENT_STATUSES`, `SLOT_STATES`), `runs.py` (passes `RunRequest.experiment` to admission). The tables are
+SQLite migration 11 (`_sql_sqlite.py`) and Postgres migration 4 (`_sql_postgres.py`). There are no API routes, CLI
+commands or scheduler for experiments yet (tasks 3.3 to 3.5).
+
+### Tables
+
+`experiments` (one row per experiment):
+
+| Column | Meaning |
+|---|---|
+| `id` | `<spec id>-<12 hex>`, for example `skill-ablation-3f9a1c0b2d4e`. The suffix is random, so two experiments from one spec get different ids. |
+| `spec_id`, `question` | From the spec. |
+| `spec_yaml`, `spec_digest` | The spec bytes as submitted, and their sha256. |
+| `git_rev`, `created_by`, `created_at` | The revision and the principal that stored it, and the time. |
+| `status` | `planned` (the default), `running`, `stopped` or `finished`. |
+| `stop_reason` | Free text, set with the status. |
+| `shuffle_seed` | The seed given, or 31 random bits. Stored only: nothing shuffles yet. |
+| `ceiling_usd` | From the spec. Stored, not used. |
+| `arms` | JSON map from arm name to `{agent, fingerprint, definition_digest, profile_digest}`, as passed in. |
+
+`experiment_slots` (one row per slot and attempt): `experiment_id`, `arm`, `seed`, `noise`, `repeat_no` (1 or more),
+`attempt` (1 or more), `split` (nullable), `state` (`planned`, `submitted` or `abandoned`), `run_id` (nullable,
+references `runs`) and `created_at`. The primary key is `(experiment_id, arm, seed, noise, repeat_no, attempt)`.
+
+`runs` gains six nullable columns: `experiment_id`, `experiment_arm`, `experiment_seed`, `experiment_noise`,
+`experiment_repeat`, `experiment_attempt`. They copy the slot onto the run when it is linked, and are NULL for an
+ordinary run.
+
+### Statuses, slot states and attempts
+
+- Experiment statuses: `planned`, `running`, `stopped`, `finished`. The ledger never sets `running` on its own.
+  `set_experiment_status` accepts any valid value with no transition rules. Admission refuses an experiment that is
+  `stopped` or `finished`; a `planned` or `running` experiment accepts runs.
+- Slot states: `planned` (no run), `submitted` (linked to a run), `abandoned`.
+- `create_experiment` stores one attempt-1 slot per planned run, in state `planned`.
+- A new attempt (`add_attempt`) is allowed only when the latest attempt is linked to a run that ended as an
+  infrastructure loss (`ending` is `infrastructure`). Otherwise it is refused with `attempt_not_allowed`. The new
+  attempt is the next number, in state `planned`, with the same split. Earlier attempts are kept.
+
+### Admission link
+
+`RunRequest.experiment` is a `SlotKey`: `experiment_id`, `arm`, `seed`, `noise`, `repeat` (no attempt; the ledger
+uses the latest attempt). When it is set, `Ledger.admit(..., slot=)` runs these checks inside the admission
+transaction, after the dirty check:
+
+1. The experiment exists, else `slot_unknown`.
+2. The experiment is not `stopped` or `finished`, else `experiment_closed`.
+3. The slot exists, else `slot_unknown`.
+4. The latest attempt is `planned` and has no run, else `slot_taken`.
+5. The arm's agent (`arms[arm].agent`) equals the run's agent: the base id, or `<id>@<variant>` for a variant run.
+   Otherwise `slot_arm_mismatch`.
+
+A refusal raises `AdmissionError`, which `POST /api/v1/runs` returns as 409 `{code, message}`. The whole admission
+transaction is rolled back, so the run, the reservation and the slot are all unchanged. The budget checks
+(`insufficient_budget`, `no_account`) share the transaction, so they roll the slot back too. On success the slot
+becomes `submitted` with the run id, the run row gets the six experiment columns, and the `task.created` event
+carries the slot.
+
+### Run and event fields
+
+- `RunRecord.experiment`: `{id, arm, seed, noise, repeat, attempt}` (`id` is the experiment id), or null.
+- `task.created` payload: when a slot is linked, an `experiment` key holds `{experiment_id, arm, seed, noise, repeat,
+  attempt}`. The key names differ from `RunRecord.experiment` (`experiment_id` rather than `id`).
+
+### Counts
+
+`ExperimentRecord.counts` is computed from every slot row, using only each slot's newest attempt. Two sets of
+buckets are counted separately:
+
+- State: `planned`, `submitted`, `abandoned`, by the slot's state.
+- Run, only for a slot whose latest attempt has a run. Each such slot falls into exactly one bucket: `in_flight` when
+  the run is not terminal, else `infrastructure_loss` when the run's `ending` is `infrastructure`, else `succeeded`,
+  `failed` or `cancelled` by the run's status. The state is not checked, so an abandoned slot with a finished run is
+  counted in a run bucket too.
+
+Keys: `planned`, `submitted`, `abandoned`, `succeeded`, `failed`, `cancelled`, `infrastructure_loss`, `in_flight`.
+
+### Ledger methods
+
+- `create_experiment(spec, spec_yaml, *, arms, planned, git_rev, created_by, shuffle_seed=None)`: stores the
+  experiment and its slots in one transaction and returns the id. An arm named in `planned` but missing from `arms`
+  raises `ValueError`.
+- `get_experiment(id)`: an `ExperimentRecord` with counts, or None.
+- `list_experiments()`: newest first, without spec bytes.
+- `experiment_spec(id)`: the spec bytes as submitted, or None.
+- `experiment_slots(id)`: every attempt of every slot, with its run status and ending, ordered by seed, noise, repeat,
+  arm and attempt.
+- `set_experiment_status(id, status, stop_reason=None)`: sets the status. Raises `ValueError` for an unknown status and
+  `UnknownExperiment` for an unknown id.
+- `add_attempt(key)`: adds the next attempt (see Attempts) and returns its number.
+- `abandon_slot(key)`: marks the latest attempt `abandoned`. Refused with `slot_live` while it is linked to a
+  non-terminal run. A slot whose run has finished can be abandoned, and the experiment's status is not checked.
+- `admit(..., slot=SlotKey)`: admission with the link above.
+
+### Not implemented yet
+
+- Routes, CLI commands and a scheduler for experiments (tasks 3.3 to 3.5). Nothing in `apps/api/maef_api` calls the
+  store methods above except `admit`, and `maef experiment plan` still only prints.
+- Experiment transitions to `running`, `stopped` and `finished`, and any stop on a ceiling.
+- Shuffled execution order (`shuffle_seed` is stored only) and the use of `ceiling_usd`.
+- Reports and statistics (phase 4).
+
 ## Experiment spec (implemented, phase 3.1)
 
 An experiment spec is one YAML file that says what to compare. It lists two or more arms (each an agent, or an
 agent with a variant), one task family, the seeds and noise levels, the number of repeats and the metrics.
 Code: `apps/api/maef_api/experiments/spec.py` (models, validation, plan), `cli.py` (`maef experiment`),
-`lint.py` (`lint_experiments`), and `schemas/experiment-spec.schema.json`. Nothing runs or is stored yet.
-Running, reports and statistics come in tasks 3.2 to 3.5 and phase 4.
+`lint.py` (`lint_experiments`), and `schemas/experiment-spec.schema.json`. Nothing runs yet. Storage is in the experiment store (above).
+Running, reports and statistics come in tasks 3.3 to 3.5 and phase 4.
 
 Example (`experiments/examples/skill-ablation.yaml`):
 
@@ -188,7 +294,8 @@ warnings.
 ### Not implemented yet
 
 - Running an experiment. There is no `maef experiment run`.
-- Storage. A plan is printed, not saved, and no experiment record exists.
+- Saving a plan. The store exists (see Experiment store), but no route or CLI command creates an experiment yet, so
+  `maef experiment plan` only prints.
 - The metric name registry check. Metric names are only checked for shape (task 4.1).
 - Use of `splits` and `ceiling_usd`. Both are validated, but nothing reads them.
 - Factorial design (task 4.6).

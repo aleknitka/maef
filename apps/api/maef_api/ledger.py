@@ -13,11 +13,14 @@ provider-neutral and exact. Fails closed on a dirty or unknown git state.
 """
 
 import builtins  # `list` is shadowed by Ledger.list in annotations
+import hashlib
 import re
+import secrets
 import uuid
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from ._sql_sqlite import MIGRATIONS, SqliteDialect, _split  # noqa: F401  (re-exported: SQLite history + splitter)
 from .artifacts import (
@@ -27,8 +30,21 @@ from .artifacts import (
     ArtifactRejected,
 )
 from .definitions import PinnedDefinition
+from .endings import ending_of
 from .leases import DecisionTask, FencingError, Lease, SequenceGap, TaskPayload
-from .models import Budget, ExecutionEvent, RunDetail, RunRecord
+from .models import (
+    EXPERIMENT_STATUSES,
+    Budget,
+    ExecutionEvent,
+    ExperimentRecord,
+    ExperimentSlot,
+    RunDetail,
+    RunRecord,
+    SlotKey,
+)
+
+if TYPE_CHECKING:  # experiments.spec imports runs, which imports this module
+    from .experiments.spec import ExperimentSpec, PlannedRun
 
 TERMINAL = ("succeeded", "failed", "cancelled")
 # Statuses a worker may move a run to through report(); terminal states only via finish().
@@ -43,6 +59,10 @@ class UnknownRun(Exception):
 
 class AlreadyTerminal(Exception):
     """The run has already finished; there is nothing left to cancel."""
+
+
+class UnknownExperiment(Exception):
+    pass
 
 
 class AdmissionError(Exception):
@@ -69,9 +89,112 @@ def _record(d, row) -> dict:
         "cancel_requested": bool(row["cancel_requested"]),
         "effective_budget": d.load_json(row["effective_budget"]),
     }
+    experiment_id = record.pop("experiment_id", None)
+    parts = {k: record.pop(f"experiment_{k}", None) for k in ("arm", "seed", "noise", "repeat", "attempt")}
+    record["experiment"] = {"id": experiment_id, **parts} if experiment_id is not None else None
     record.pop("task", None)  # the stored task carries the pinned definition; never listed
     record.pop("ord", None)  # Postgres insertion-order column
     return record
+
+
+CLOSED_EXPERIMENT = ("finished", "stopped")
+_EXPERIMENT_COLUMNS = (
+    "id, spec_id, question, spec_digest, git_rev, created_by, created_at, status, stop_reason, "
+    "shuffle_seed, ceiling_usd, arms"
+)
+_SLOT_COUNT_SQL = (
+    "SELECT s.experiment_id, s.arm, s.seed, s.noise, s.repeat_no, s.attempt, s.state, "
+    "r.status AS run_status, r.terminal_reason "
+    "FROM experiment_slots s LEFT JOIN runs r ON r.id = s.run_id"
+)
+
+
+def _describe(key: SlotKey) -> str:
+    return f"{key.experiment_id}/{key.arm}/seed={key.seed}/noise={key.noise}/repeat={key.repeat}"
+
+
+def _latest_slot(d, conn, key: SlotKey, *, join_run: bool = False):
+    """The newest attempt of a slot, or None. Not row-locked: admission serialises on the experiments row.
+    `join_run` adds run_status/terminal_reason."""
+    cols = "s.*, r.status AS run_status, r.terminal_reason" if join_run else "s.*"
+    join = "LEFT JOIN runs r ON r.id = s.run_id" if join_run else ""
+    return conn.execute(
+        f"SELECT {cols} FROM experiment_slots s {join} WHERE s.experiment_id=? AND s.arm=? AND s.seed=? "
+        "AND s.noise=? AND s.repeat_no=? ORDER BY s.attempt DESC LIMIT 1",
+        (key.experiment_id, key.arm, key.seed, key.noise, key.repeat),
+    ).fetchone()
+
+
+def _check_slot(d, conn, slot: SlotKey, pinned: PinnedDefinition) -> int:
+    """Validate that `pinned` may fill `slot` (inside the admission transaction); returns the attempt number."""
+    exp = conn.execute("SELECT status, arms FROM experiments WHERE id=?" + d.row_lock, (slot.experiment_id,)).fetchone()
+    if exp is None:
+        raise AdmissionError("slot_unknown", f"Unknown experiment: {slot.experiment_id}")
+    if exp["status"] in CLOSED_EXPERIMENT:
+        raise AdmissionError("experiment_closed", f"Experiment {slot.experiment_id} is {exp['status']}.")
+    latest = _latest_slot(d, conn, slot)
+    if latest is None:
+        raise AdmissionError("slot_unknown", f"Unknown slot: {_describe(slot)}")
+    if latest["state"] != "planned" or latest["run_id"] is not None:
+        raise AdmissionError("slot_taken", f"Slot {_describe(slot)} is already {latest['state']}.")
+    expected = d.load_json(exp["arms"]).get(slot.arm, {}).get("agent")
+    actual = pinned.agent.id + (f"@{pinned.variant}" if pinned.variant else "")
+    if actual != expected:
+        raise AdmissionError(
+            "slot_arm_mismatch", f"Arm {slot.arm} runs {expected}, not {actual} (slot {_describe(slot)})."
+        )
+    return latest["attempt"]
+
+
+def _link_slot(conn, slot: SlotKey, attempt: int, run_id: str) -> None:
+    """Point the slot at the run and copy the slot onto the run row. The run row exists already."""
+    where = "experiment_id=? AND arm=? AND seed=? AND noise=? AND repeat_no=? AND attempt=?"
+    key = (slot.experiment_id, slot.arm, slot.seed, slot.noise, slot.repeat, attempt)
+    changed = conn.execute(
+        f"UPDATE experiment_slots SET run_id=?, state='submitted' WHERE {where} AND state='planned' AND run_id IS NULL",
+        (run_id, *key),
+    )
+    if changed.rowcount != 1:  # unreachable while the experiment row is locked; fail closed regardless
+        raise AdmissionError("slot_taken", f"Slot {slot.arm} was taken concurrently.")
+    conn.execute(
+        "UPDATE runs SET experiment_id=?, experiment_arm=?, experiment_seed=?, experiment_noise=?, "
+        "experiment_repeat=?, experiment_attempt=? WHERE id=?",
+        (slot.experiment_id, slot.arm, slot.seed, slot.noise, slot.repeat, attempt, run_id),
+    )
+
+
+def _experiment_record(d, row, slot_rows) -> ExperimentRecord:
+    """Counts are per slot, by its newest attempt."""
+    latest: dict[tuple, Any] = {}
+    for s in slot_rows:
+        k = (s["arm"], s["seed"], s["noise"], s["repeat_no"])
+        if k not in latest or s["attempt"] > latest[k]["attempt"]:
+            latest[k] = s
+    counts = dict.fromkeys(
+        (
+            "planned",
+            "submitted",
+            "abandoned",
+            "succeeded",
+            "failed",
+            "cancelled",
+            "infrastructure_loss",
+            "in_flight",
+        ),
+        0,
+    )
+    for s in latest.values():
+        counts[s["state"]] += 1
+        status = s["run_status"]
+        if status is None:
+            continue
+        if status not in TERMINAL:
+            counts["in_flight"] += 1
+        elif ending_of(s["terminal_reason"]) == "infrastructure":
+            counts["infrastructure_loss"] += 1
+        else:
+            counts[status] += 1
+    return ExperimentRecord.model_validate({**dict(row), "arms": d.load_json(row["arms"]), "counts": counts})
 
 
 def _lock_run(d, conn, run_id: str) -> None:
@@ -253,8 +376,10 @@ class Ledger:
         instruction: str,
         account_id: str = "default",
         allow_dirty: bool = False,
+        slot: SlotKey | None = None,
     ) -> str:
-        """Reserve tokens and create the run in one transaction. Returns the run id."""
+        """Reserve tokens and create the run in one transaction. Returns the run id. With `slot`, the run
+        also fills that experiment slot in the same transaction; a refused slot keeps nothing."""
         if pinned.dirty and not allow_dirty:
             raise AdmissionError("dirty", "Agent directory has uncommitted changes or unknown git state.")
 
@@ -266,6 +391,7 @@ class Ledger:
         ).model_dump_json()
 
         with self._transaction() as conn:
+            attempt = _check_slot(self.d, conn, slot, pinned) if slot else None
             account = conn.execute(
                 "SELECT * FROM budget_accounts WHERE id=?" + self.d.row_lock,
                 (account_id,),
@@ -302,15 +428,164 @@ class Ledger:
                 "INSERT INTO reservations (run_id, account_id, reserved_tokens) VALUES (?, ?, ?)",
                 (run_id, account_id, reserve),
             )
-            _append(
-                self.d,
-                conn,
-                run_id,
-                "task.created",
-                {"agent_id": pinned.agent.id, "dirty_allowed": pinned.dirty and allow_dirty},
-            )
+            created = {"agent_id": pinned.agent.id, "dirty_allowed": pinned.dirty and allow_dirty}
+            if slot and attempt is not None:
+                _link_slot(conn, slot, attempt, run_id)
+                created["experiment"] = {**slot.model_dump(), "attempt": attempt}
+            _append(self.d, conn, run_id, "task.created", created)
             _append(self.d, conn, run_id, "task.admitted", {"reserved_tokens": reserve, "worst_case_tokens": bound})
         return run_id
+
+    # --- experiments (phase 3.2): the stored plan and the slots runs fill ---
+
+    def create_experiment(
+        self,
+        spec: "ExperimentSpec",
+        spec_yaml: bytes,
+        *,
+        arms: dict,
+        planned: "builtins.list[PlannedRun]",
+        git_rev: str | None,
+        created_by: str,
+        shuffle_seed: int | None = None,
+    ) -> str:
+        """Store an experiment and one attempt-1 slot per planned run in one transaction. `arms` maps each
+        arm to {agent, fingerprint, definition_digest, profile_digest}. Returns the experiment id."""
+        unknown = sorted({p.arm for p in planned} - set(arms))
+        if unknown:
+            raise ValueError(f"planned runs name arms missing from `arms`: {unknown}")
+        experiment_id = f"{spec.id}-{uuid.uuid4().hex[:12]}"
+        seed = secrets.randbits(31) if shuffle_seed is None else shuffle_seed
+        stamp = now()
+        with self._transaction() as conn:
+            conn.execute(
+                "INSERT INTO experiments (id, spec_id, question, spec_yaml, spec_digest, git_rev, created_by, "
+                "created_at, status, stop_reason, shuffle_seed, ceiling_usd, arms) "
+                f"VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'planned', NULL, ?, ?, {self.d.jsonp})",
+                (
+                    experiment_id,
+                    spec.id,
+                    spec.question,
+                    spec_yaml.decode("utf-8"),
+                    hashlib.sha256(spec_yaml).hexdigest(),
+                    git_rev,
+                    created_by,
+                    stamp,
+                    seed,
+                    spec.ceiling_usd,
+                    self.d.dump_json(arms),
+                ),
+            )
+            for p in planned:
+                conn.execute(
+                    "INSERT INTO experiment_slots (experiment_id, arm, seed, noise, repeat_no, attempt, split, "
+                    "state, run_id, created_at) VALUES (?, ?, ?, ?, ?, 1, ?, 'planned', NULL, ?)",
+                    (experiment_id, p.arm, p.seed, p.noise, p.repeat, p.split, stamp),
+                )
+        return experiment_id
+
+    def get_experiment(self, experiment_id: str) -> ExperimentRecord | None:
+        with self.connect() as conn:
+            row = conn.execute(f"SELECT {_EXPERIMENT_COLUMNS} FROM experiments WHERE id=?", (experiment_id,)).fetchone()
+            if row is None:
+                return None
+            slots = conn.execute(_SLOT_COUNT_SQL + " WHERE s.experiment_id=?", (experiment_id,)).fetchall()
+        return _experiment_record(self.d, row, slots)
+
+    def list_experiments(self) -> builtins.list[ExperimentRecord]:
+        """Newest first, without spec bytes."""
+        with self.connect() as conn:
+            rows = conn.execute(f"SELECT {_EXPERIMENT_COLUMNS} FROM experiments ORDER BY created_at DESC, id DESC")
+            rows = rows.fetchall()
+            slots = conn.execute(_SLOT_COUNT_SQL).fetchall()
+        by_experiment: dict[str, builtins.list] = {}
+        for s in slots:
+            by_experiment.setdefault(s["experiment_id"], []).append(s)
+        return [_experiment_record(self.d, r, by_experiment.get(r["id"], [])) for r in rows]
+
+    def experiment_spec(self, experiment_id: str) -> bytes | None:
+        """The spec exactly as it was submitted."""
+        with self.connect() as conn:
+            row = conn.execute("SELECT spec_yaml FROM experiments WHERE id=?", (experiment_id,)).fetchone()
+        return row["spec_yaml"].encode("utf-8") if row else None
+
+    def experiment_slots(self, experiment_id: str) -> builtins.list[ExperimentSlot]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                "SELECT s.arm, s.seed, s.noise, s.repeat_no, s.attempt, s.split, s.state, s.run_id, "
+                "r.status AS run_status, r.terminal_reason "
+                "FROM experiment_slots s LEFT JOIN runs r ON r.id = s.run_id WHERE s.experiment_id=? "
+                "ORDER BY s.seed, s.noise, s.repeat_no, s.arm, s.attempt",
+                (experiment_id,),
+            ).fetchall()
+        return [
+            ExperimentSlot(
+                arm=r["arm"],
+                seed=r["seed"],
+                noise=r["noise"],
+                repeat=r["repeat_no"],
+                attempt=r["attempt"],
+                split=r["split"],
+                state=r["state"],
+                run_id=r["run_id"],
+                run_status=r["run_status"],
+                ending=ending_of(r["terminal_reason"]),
+            )
+            for r in rows
+        ]
+
+    def set_experiment_status(self, experiment_id: str, status: str, stop_reason: str | None = None) -> None:
+        if status not in EXPERIMENT_STATUSES:
+            raise ValueError(f"Invalid experiment status: {status}")
+        with self._transaction() as conn:
+            changed = conn.execute(
+                "UPDATE experiments SET status=?, stop_reason=? WHERE id=?", (status, stop_reason, experiment_id)
+            )
+            if changed.rowcount == 0:
+                raise UnknownExperiment(experiment_id)
+
+    def add_attempt(self, key: SlotKey) -> int:
+        """Add the next attempt of a slot. Allowed only when the latest attempt's run ended as an
+        infrastructure loss (the result says nothing about the agent). Returns the new attempt number."""
+        with self._transaction() as conn:
+            exp = conn.execute(
+                "SELECT status FROM experiments WHERE id=?" + self.d.row_lock, (key.experiment_id,)
+            ).fetchone()
+            if exp is None:
+                raise AdmissionError("slot_unknown", f"Unknown experiment: {key.experiment_id}")
+            if exp["status"] in CLOSED_EXPERIMENT:
+                raise AdmissionError("experiment_closed", f"Experiment {key.experiment_id} is {exp['status']}.")
+            latest = _latest_slot(self.d, conn, key, join_run=True)
+            if latest is None:
+                raise AdmissionError("slot_unknown", f"Unknown slot: {_describe(key)}")
+            if latest["run_id"] is None or ending_of(latest["terminal_reason"]) != "infrastructure":
+                raise AdmissionError(
+                    "attempt_not_allowed", f"Slot {_describe(key)} did not end as an infrastructure loss."
+                )
+            attempt = latest["attempt"] + 1
+            conn.execute(
+                "INSERT INTO experiment_slots (experiment_id, arm, seed, noise, repeat_no, attempt, split, state, "
+                "run_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'planned', NULL, ?)",
+                (key.experiment_id, key.arm, key.seed, key.noise, key.repeat, attempt, latest["split"], now()),
+            )
+        return attempt
+
+    def abandon_slot(self, key: SlotKey) -> None:
+        """Mark the latest attempt abandoned. Refused while it is linked to a live run."""
+        with self._transaction() as conn:
+            exp = conn.execute(
+                "SELECT status FROM experiments WHERE id=?" + self.d.row_lock, (key.experiment_id,)
+            ).fetchone()
+            latest = _latest_slot(self.d, conn, key, join_run=True) if exp else None
+            if latest is None:
+                raise AdmissionError("slot_unknown", f"Unknown slot: {_describe(key)}")
+            if latest["run_id"] is not None and latest["run_status"] not in TERMINAL:
+                raise AdmissionError("slot_live", f"Slot {_describe(key)} is linked to a live run.")
+            conn.execute(
+                "UPDATE experiment_slots SET state='abandoned' WHERE experiment_id=? AND arm=? AND seed=? "
+                "AND noise=? AND repeat_no=? AND attempt=?",
+                (key.experiment_id, key.arm, key.seed, key.noise, key.repeat, latest["attempt"]),
+            )
 
     def admit_decision(
         self, decision: DecisionTask, *, reserve: int, max_duration_seconds: int, account_id: str = "default"

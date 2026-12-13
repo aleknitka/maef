@@ -196,6 +196,7 @@ class Runs:
                 ),
                 instruction=req.instruction,
                 allow_dirty=self._allow_dirty(),
+                slot=req.experiment,
             )
         except AdmissionError as exc:
             raise AdmissionRejected(exc.code, str(exc)) from exc
