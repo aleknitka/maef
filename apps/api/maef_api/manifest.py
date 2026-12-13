@@ -29,6 +29,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
+from . import harnesses
 from .adapters.base import ToolSpec
 from .definitions import PinnedDefinition
 from .model_settings import resolve
@@ -133,7 +134,7 @@ class McpConditions(_Strict):
 
 
 class HarnessConditions(_Strict):
-    name: Literal["maef"] = "maef"
+    name: str = "maef"
     version: str
     # The git commit of the MAEF source the worker runs; None for an installed wheel.
     source_commit: str | None
@@ -143,6 +144,14 @@ class HarnessConditions(_Strict):
     skills_mode: Literal["inline", "on_demand"] = "on_demand"
     exec_timeout_seconds: float
     max_tool_result_bytes: int
+    # An external harness (H.2). Omitted for the built-in loop, so the digest of a maef run is what it always was.
+    # `image_digest` is None for an image referenced by tag only; `options` is the agent's runtime.harness_options.
+    image: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    image_digest: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    image_pinned: bool | None = Field(default=None, exclude_if=lambda v: v is None)
+    framework: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    framework_version: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    options: dict[str, JsonValue] | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class RuntimeConditions(_Strict):
@@ -229,6 +238,23 @@ def request_settings(pinned: PinnedDefinition) -> dict[str, RequestSetting]:
 
 def _image_digest(image: str) -> str | None:
     return image.rsplit("@sha256:", 1)[1] if is_pinned_image(image) else None
+
+
+def _external_harness(name: str, options: dict) -> dict:
+    """The HarnessConditions fields for an external harness; none for the built-in loop (its manifests, and so
+    their digests, are unchanged)."""
+    entry = harnesses.get(name)
+    if entry is None or entry.image is None:
+        return {}
+    return {
+        "name": name,
+        "image": entry.image,
+        "image_digest": _image_digest(entry.image),
+        "image_pinned": is_pinned_image(entry.image),
+        "framework": entry.framework,
+        "framework_version": entry.framework_version,
+        "options": dict(options),
+    }
 
 
 def _git(source: Path, *args: str) -> str | None:
@@ -370,6 +396,7 @@ def build_conditions(
             skills_mode=agent.runtime.skills_mode,
             exec_timeout_seconds=limits[0],
             max_tool_result_bytes=limits[1],
+            **_external_harness(agent.runtime.harness, agent.runtime.harness_options),
         ),
         environment=env if env is not None else environment(used_container),
     )

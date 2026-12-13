@@ -25,6 +25,7 @@ Choices:
 
 import hmac
 import json
+import os
 import secrets
 import socket
 import threading
@@ -243,10 +244,12 @@ class ProxySession:
         self._acct = accountant
 
     def detach(self) -> None:
-        """The run ended: the key is revoked."""
-        self._acct = None
+        """The run ended: the key is revoked. No new request finds the session, and a call already in flight is
+        waited for (it holds the session lock), so nothing is accounted or appended after `detach` returns."""
         if self.registry is not None:
             self.registry.close(self.run_id)
+        with self._lock:
+            self._acct = None
 
     @property
     def active(self) -> bool:
@@ -388,8 +391,8 @@ def make_proxy_app(registry: ProxyRegistry) -> Starlette:
 class ProxyServer:
     """A running proxy on one socket. `stop()` shuts it down."""
 
-    def __init__(self, server: uvicorn.Server, thread: threading.Thread, host: str, port: int):
-        self._server, self._thread, self.host, self.port = server, thread, host, port
+    def __init__(self, server: uvicorn.Server, thread: threading.Thread, host: str, port: int, path: str | None = None):
+        self._server, self._thread, self.host, self.port, self.path = server, thread, host, port, path
 
     @property
     def base_url(self) -> str:
@@ -413,6 +416,21 @@ def serve_proxy(app: Starlette, host: str, port: int) -> ProxyServer:
     while not server.started and thread.is_alive() and time.monotonic() < deadline:
         time.sleep(0.01)
     return ProxyServer(server, thread, host, sock.getsockname()[1])
+
+
+def serve_proxy_unix(app: Starlette, path: str) -> ProxyServer:
+    """Serve `app` on a Unix socket at `path` (mode 0600, so only the worker's uid can connect). No TCP listener.
+    The caller owns the directory and removes it; an existing file at `path` is an error."""
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    sock.bind(path)
+    os.chmod(path, 0o600)
+    server = uvicorn.Server(uvicorn.Config(app, log_level="warning", lifespan="off", access_log=False))
+    thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 10
+    while not server.started and thread.is_alive() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    return ProxyServer(server, thread, "unix", 0, path)
 
 
 def proxy_client(profile: ModelEndpointProfile, session: ProxySession, base_url: str):

@@ -3,7 +3,8 @@
 `Sandbox.provision(profile, run_id)` returns a `Session`, one container for one run. The only
 production adapter is `OciCliSandbox`, which shells out to the `podman` or `docker` CLI using
 the subset both share (run/exec/rm/ps/info). It never uses a runtime API socket, and mounts
-nothing into the container. `FakeSandbox` is the in-memory adapter for tests.
+nothing into the container, except the read-only /maef directory of a harness container (H.2).
+`FakeSandbox` is the in-memory adapter for tests.
 
 Image requirements: POSIX `sh`, `cat`, `mkdir` (used by put/get), and a `sleep` that accepts
 `infinity` (GNU or busybox). Container output and file contents are never logged.
@@ -26,6 +27,7 @@ from pathlib import Path
 from typing import IO, Literal, Protocol
 
 from . import egress_proxy
+from . import model_relay as relay_source
 from .models import SandboxProfile, is_pinned_image
 
 MAX_OUTPUT_BYTES = 64 * 1024
@@ -33,6 +35,8 @@ MAX_GET_BYTES = 8 * 1024 * 1024
 MAX_LINE_BYTES = 1024 * 1024  # longest line a spawned process may emit
 WORKSPACE = "/workspace"
 ALLOW_UNPINNED_ENV = "MAEF_ALLOW_UNPINNED_IMAGES"
+RELAY_SOCKET_DIR = "/run/maef-proxy"  # where the relay container sees the worker's proxy socket directory, read-only
+HARNESS_DIR = "/maef"  # where a harness container sees run.json and the skills, read-only
 RUNTIME_ENV = "MAEF_OCI_RUNTIME"
 # Multi-arch manifest-list digest of docker.io/library/python:3.12-alpine (amd64 + arm64), pinned
 # 2026-11-23. Re-pin with `podman image ls --digests` (the list digest, not one platform's).
@@ -76,7 +80,7 @@ class Process(Protocol):
         ...
 
 
-Network = Literal["none", "allowlist", "open"]
+Network = Literal["none", "allowlist", "open", "model-proxy"]
 
 
 @dataclass(frozen=True)
@@ -90,7 +94,19 @@ class EgressSpec:
     max_bytes: int = 256 * 1024 * 1024
 
 
+@dataclass(frozen=True)
+class ModelRelaySpec:
+    """For `network="model-proxy"`: the worker's model proxy, a Unix socket. Its directory is mounted read-only into
+    the relay container (and only there); the relay forwards TCP from the run's internal network to the socket."""
+
+    socket_dir: Path
+    socket_name: str = "proxy.sock"
+
+
 class Session(Protocol):
+    # For `network="model-proxy"` sessions: the OpenAI-compatible base URL the container reaches the proxy at.
+    model_proxy_url: str | None
+
     def exec(
         self,
         argv: list[str],
@@ -99,10 +115,12 @@ class Session(Protocol):
         timeout: float,
         cancel: threading.Event | None = None,
         max_bytes: int | None = None,
+        env: Mapping[str, str] | None = None,
     ) -> ExecResult:
         """Best effort: once `cancel` is set the exec is killed like a timeout and `cancelled` is True.
         Output is read as a stream and kept to `max_bytes` per stream (default MAX_OUTPUT_BYTES); a
-        stream passing the cap stops the command and sets `truncated`."""
+        stream passing the cap stops the command and sets `truncated`. `env` is set for this command only; values
+        reach the runtime through the worker's environment, never through argv."""
         ...
 
     def spawn(self, argv: list[str], *, env: dict[str, str]) -> Process:
@@ -125,11 +143,20 @@ class Session(Protocol):
 
 class Sandbox(Protocol):
     def provision(
-        self, profile: SandboxProfile, run_id: str, *, network: Network = "none", egress: EgressSpec | None = None
+        self,
+        profile: SandboxProfile,
+        run_id: str,
+        *,
+        network: Network = "none",
+        egress: EgressSpec | None = None,
+        model_relay: ModelRelaySpec | None = None,
+        readonly_mount: Path | None = None,
     ) -> Session:
         """`network="open"` uses the runtime's default network, unfiltered; callers must have been
         granted it. `network="allowlist"` (needs `egress`) joins the container to a per-run internal
-        network whose only way out is an enforced allowlist proxy."""
+        network whose only way out is an enforced allowlist proxy. `network="model-proxy"` (needs `model_relay`)
+        joins it to a per-run internal network whose only way out is a relay to that one address. `readonly_mount`
+        is a host directory mounted read-only at /maef."""
         ...
 
     def info(self) -> dict:
@@ -162,6 +189,7 @@ def run_capped(
     cancel: threading.Event | None = None,
     max_bytes: int | None = None,
     on_stop: Callable[[], None] | None = None,
+    env: Mapping[str, str] | None = None,
 ) -> ExecResult:
     """Run `cmd`, reading stdout and stderr as streams and keeping at most `max_bytes` of each.
 
@@ -172,7 +200,11 @@ def run_capped(
     limit = MAX_OUTPUT_BYTES if max_bytes is None else max_bytes
     try:
         popen = subprocess.Popen(  # noqa: S603  argv list, no shell; fixed container-runtime binary, no host shell
-            cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+            cmd,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=None if env is None else {**os.environ, **env},
         )
     except OSError:
         raise SandboxError("exec_failed") from None
@@ -287,7 +319,14 @@ class OciCliSandbox:
 
     # -- Sandbox --
     def provision(
-        self, profile: SandboxProfile, run_id: str, *, network: Network = "none", egress: EgressSpec | None = None
+        self,
+        profile: SandboxProfile,
+        run_id: str,
+        *,
+        network: Network = "none",
+        egress: EgressSpec | None = None,
+        model_relay: ModelRelaySpec | None = None,
+        readonly_mount: Path | None = None,
     ) -> Session:
         if profile.require_rootless and not self.info()["rootless"]:
             raise SandboxUnavailable("runtime_not_rootless")  # fail closed, never downgrade
@@ -298,7 +337,14 @@ class OciCliSandbox:
         safe = re.sub(r"[^A-Za-z0-9]", "", run_id)[:12] or "run"
         suffix = secrets.token_hex(4)
         name = f"maef-{safe}-{suffix}"
-        proxy = net = None
+        if network == "model-proxy" and (
+            model_relay is None
+            or not model_relay.socket_dir.is_absolute()
+            or not re.fullmatch(r"[A-Za-z0-9._-]+", model_relay.socket_name)
+            or "," in str(model_relay.socket_dir)
+        ):
+            raise SandboxUnavailable("model_proxy_not_configured")
+        proxy = net = relay = model_url = None
         net_args: list[str] = []
         if network == "none":
             net_args = ["--network=none"]
@@ -324,6 +370,22 @@ class OciCliSandbox:
                     for x in ("--env", f"{k}={url}")
                 ),
             ]
+        elif network == "model-proxy":
+            if model_relay is None:  # unreachable: rejected above
+                raise SandboxUnavailable("model_proxy_not_configured")
+            net, relay = f"maef-model-{safe}-{suffix}", f"maef-relay-{safe}-{suffix}"
+            try:
+                relay_ip = self._start_model_relay(net, relay, run_id, model_relay)
+            except SandboxError:
+                self._remove_egress(net, relay)
+                raise
+            model_url = f"http://{relay_ip}:{relay_source.RELAY_PORT}/v1"
+            net_args = [f"--network={net}"]
+        mount_args = (
+            ["--mount", f"type=bind,source={readonly_mount},target={HARNESS_DIR},readonly"]
+            if readonly_mount is not None
+            else []
+        )
         args = [
             "run",
             "-d",
@@ -336,6 +398,7 @@ class OciCliSandbox:
             "--cap-drop=ALL",
             "--security-opt=no-new-privileges",
             *net_args,
+            *mount_args,
             "--pids-limit",
             str(profile.pids_limit),
             "--memory",
@@ -357,13 +420,13 @@ class OciCliSandbox:
             done = self._run(args, timeout=_PROVISION_TIMEOUT)
         except (OSError, subprocess.SubprocessError):
             self._rm(name)
-            self._remove_egress(net, proxy)
+            self._remove_egress(net, proxy or relay)
             raise SandboxUnavailable("provision_failed") from None
         if done.returncode != 0:
             self._rm(name)
-            self._remove_egress(net, proxy)
+            self._remove_egress(net, proxy or relay)
             raise SandboxUnavailable("provision_failed")
-        return _OciSession(self, name, proxy=proxy, network=net)
+        return _OciSession(self, name, proxy=proxy, network=net, relay=relay, model_proxy_url=model_url)
 
     def _start_egress(self, net: str, proxy: str, run_id: str, spec: EgressSpec) -> str:
         """Returns the proxy's IP on the internal network.
@@ -463,6 +526,102 @@ class OciCliSandbox:
         except (OSError, subprocess.SubprocessError):
             raise SandboxUnavailable("egress_proxy_failed") from None
 
+    def _relay_user_args(self) -> list[str]:
+        """The relay must connect to the worker's socket (mode 0600, in a 0700 directory), so it runs as the worker's
+        uid. Rootful runtimes use that uid directly; rootless podman maps it with keep-id; rootless docker maps the
+        worker's uid to the container's root."""
+        uid, gid = os.getuid(), os.getgid()
+        if not self.info()["rootless"]:
+            return ["--user", f"{uid}:{gid}"]
+        if self.runtime == "podman":
+            return ["--userns=keep-id", "--user", f"{uid}:{gid}"]
+        return ["--user", "0:0"]
+
+    def _start_model_relay(self, net: str, relay: str, run_id: str, spec: ModelRelaySpec) -> str:
+        """Returns the relay's IP on the internal network.
+
+        An internal network with no route out, and the relay on that network alone: its target is the worker's Unix
+        socket, whose directory is mounted read-only into the relay (and into no other container). It accepts clients
+        only from the internal network's subnet. The host has no TCP listener for this path."""
+        label = f"maef.run={run_id}"
+        try:
+            create = [
+                "network",
+                "create",
+                "--internal",
+                "--label",
+                label,
+                *(["--disable-dns"] if self.runtime == "podman" else []),
+                net,
+            ]
+            if self._run(create).returncode != 0:
+                raise SandboxUnavailable("model_network_failed")
+            fmt = (
+                "{{range .Subnets}}{{.Subnet}} {{end}}"
+                if self.runtime == "podman"
+                else "{{range .IPAM.Config}}{{.Subnet}} {{end}}"
+            )
+            subnets = (self._out(["network", "inspect", "--format", fmt, net]) or "").split()
+            if not subnets:
+                raise SandboxUnavailable("model_network_failed")
+            config = json.dumps(
+                {
+                    "target_unix": f"{RELAY_SOCKET_DIR}/{spec.socket_name}",
+                    "client_cidrs": subnets,
+                    "port": relay_source.RELAY_PORT,
+                }
+            )
+            source = Path(relay_source.__file__).read_text(encoding="utf-8")
+            done = self._run(
+                [
+                    "run",
+                    "-d",
+                    "--rm",
+                    "--name",
+                    relay,
+                    "--label",
+                    label,
+                    "--network",
+                    net,
+                    "--read-only",
+                    "--cap-drop=ALL",
+                    "--security-opt=no-new-privileges",
+                    "--pids-limit",
+                    "64",
+                    "--memory",
+                    "64m",
+                    "--cpus",
+                    "0.5",
+                    *self._relay_user_args(),
+                    "--mount",
+                    f"type=bind,source={spec.socket_dir},target={RELAY_SOCKET_DIR},readonly",
+                    "--env",
+                    f"MAEF_RELAY_CONFIG={config}",
+                    "--entrypoint",
+                    "python",
+                    EGRESS_PROXY_IMAGE,
+                    "-u",
+                    "-c",
+                    source,
+                ],
+                timeout=_PROVISION_TIMEOUT,
+            )
+            if done.returncode != 0:
+                raise SandboxUnavailable("model_relay_failed")
+            deadline = time.monotonic() + 30
+            while '"event": "ready"' not in (self._logs(relay) or ""):
+                if time.monotonic() > deadline or self._out(["ps", "-q", "--filter", f"name=^{relay}$"]) == "":
+                    raise SandboxUnavailable("model_relay_failed")
+                time.sleep(0.2)
+            ip = self._out(
+                ["inspect", "--format", f'{{{{(index .NetworkSettings.Networks "{net}").IPAddress}}}}', relay]
+            )
+            if not ip or not re.fullmatch(r"[0-9a-fA-F:.]+", ip):
+                raise SandboxUnavailable("model_relay_failed")
+            return ip
+        except (OSError, subprocess.SubprocessError):
+            raise SandboxUnavailable("model_relay_failed") from None
+
     def _logs(self, name: str) -> str | None:
         try:
             done = self._run(["logs", name])
@@ -497,9 +656,19 @@ class OciCliSandbox:
 
 
 class _OciSession:
-    def __init__(self, sandbox: OciCliSandbox, name: str, *, proxy: str | None = None, network: str | None = None):
+    def __init__(
+        self,
+        sandbox: OciCliSandbox,
+        name: str,
+        *,
+        proxy: str | None = None,
+        network: str | None = None,
+        relay: str | None = None,
+        model_proxy_url: str | None = None,
+    ):
         self._sb, self.name, self._down = sandbox, name, False
-        self._proxy, self._network = proxy, network
+        self._proxy, self._network, self._relay = proxy, network, relay
+        self.model_proxy_url = model_proxy_url
         self._summary: dict | None = None
 
     def egress_summary(self) -> dict | None:
@@ -520,13 +689,18 @@ class _OciSession:
         timeout: float,
         cancel: threading.Event | None = None,
         max_bytes: int | None = None,
+        env: Mapping[str, str] | None = None,
     ) -> ExecResult:
         if not argv or not all(isinstance(a, str) for a in argv):
             raise ValueError("invalid_argv")
         if cancel is not None and cancel.is_set():
             return ExecResult(-1, b"", b"", cancelled=True)
-        cmd = [self._sb._bin, "exec", "-i", "-w", WORKSPACE, self.name, *argv]
-        return run_capped(cmd, stdin=stdin, timeout=timeout, cancel=cancel, max_bytes=max_bytes, on_stop=self._kill_all)
+        # `-e NAME` (no value): the CLI reads the value from its own environment, so it is never in argv or `ps`.
+        pass_env = [x for k in (env or {}) for x in ("-e", k)]
+        cmd = [self._sb._bin, "exec", "-i", "-w", WORKSPACE, *pass_env, self.name, *argv]
+        return run_capped(
+            cmd, stdin=stdin, timeout=timeout, cancel=cancel, max_bytes=max_bytes, on_stop=self._kill_all, env=env
+        )
 
     def spawn(self, argv: list[str], *, env: dict[str, str]) -> Process:
         if not argv or not all(isinstance(a, str) for a in argv):
@@ -576,7 +750,7 @@ class _OciSession:
             self._down = True
             self.egress_summary()  # last chance: the proxy's log goes with its container
             self._sb._rm(self.name)
-            self._sb._remove_egress(self._network, self._proxy)
+            self._sb._remove_egress(self._network, self._proxy or self._relay)
 
 
 class _OciProcess:
@@ -671,6 +845,11 @@ class FakeSession:
     spawned: list[tuple[list[str], dict[str, str]]] = field(default_factory=list)
     # What egress_summary() returns (tests set it); only meaningful for network="allowlist".
     egress: dict | None = None
+    # Set by FakeSandbox for network="model-proxy"; `exec_envs` records the env of each exec, `mount` the host
+    # directory mounted at /maef (read while the fake session lives, like the files a container would see).
+    model_proxy_url: str | None = None
+    exec_envs: list[dict[str, str]] = field(default_factory=list)
+    mount: Path | None = None
 
     def egress_summary(self) -> dict | None:
         return self.egress
@@ -689,8 +868,10 @@ class FakeSession:
         timeout: float,
         cancel: threading.Event | None = None,
         max_bytes: int | None = None,
+        env: Mapping[str, str] | None = None,
     ) -> ExecResult:
         self.execs.append(list(argv))
+        self.exec_envs.append(dict(env or {}))
         self.timeouts.append(timeout)
         if cancel is not None and cancel.is_set():
             return ExecResult(-1, b"", b"", cancelled=True)
@@ -737,9 +918,17 @@ class FakeSandbox:
         # (profile, run_id, network) per provision call, in order; egress specs in `egress_specs`.
         self.provisioned: list[tuple[SandboxProfile, str, str]] = []
         self.egress_specs: list[EgressSpec | None] = []
+        self.relays: list[ModelRelaySpec | None] = []
 
     def provision(
-        self, profile: SandboxProfile, run_id: str, *, network: Network = "none", egress: EgressSpec | None = None
+        self,
+        profile: SandboxProfile,
+        run_id: str,
+        *,
+        network: Network = "none",
+        egress: EgressSpec | None = None,
+        model_relay: ModelRelaySpec | None = None,
+        readonly_mount: Path | None = None,
     ) -> FakeSession:
         if self._fail:
             raise SandboxUnavailable(self._fail)
@@ -749,7 +938,12 @@ class FakeSandbox:
             raise SandboxUnavailable("unpinned_image")
         if network == "allowlist" and (egress is None or not egress.hosts):
             raise SandboxUnavailable("egress_not_configured")
-        session = FakeSession(self._handler, spawn_factory=self._spawn_factory)
+        if network == "model-proxy" and model_relay is None:
+            raise SandboxUnavailable("model_proxy_not_configured")
+        session = FakeSession(self._handler, spawn_factory=self._spawn_factory, mount=readonly_mount)
+        if model_relay is not None:
+            session.model_proxy_url = f"http://relay.fake:{relay_source.RELAY_PORT}/v1"
+        self.relays.append(model_relay)
         self.egress_specs.append(egress)
         self.provisioned.append((profile, run_id, network))
         self.sessions.append(session)

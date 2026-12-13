@@ -6,6 +6,7 @@ from urllib.parse import urlparse
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, computed_field, field_validator, model_validator
 
+from . import harnesses
 from .artifacts import ArtifactRef
 from .endings import Ending, ending_of
 
@@ -345,6 +346,17 @@ class Runtime(BaseModel):
     tool_limits: ToolLimits | None = None
     # Unset sends nothing beyond the profile; the manifest digest of such a run is unchanged.
     model: ModelSettings | None = None
+    # The loop that runs the agent: `maef` (built in) or an entry of harnesses.REGISTRY (a container). The
+    # default keeps the digest of every existing run.
+    harness: str = "maef"
+    # Options of that harness, checked against its options model; the built-in loop accepts none.
+    harness_options: dict[str, JsonValue] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _harness_known(self):
+        if found := harnesses.problems(self.harness, self.harness_options):
+            raise ValueError("; ".join(found))
+        return self
 
 
 class AgentPermissions(BaseModel):
@@ -387,6 +399,9 @@ class RuntimeOverlay(BaseModel):
     skills_mode: SkillsMode | None = None
     # Merged field by field over the base `runtime.tool_limits`; a field set to null unsets it.
     tool_limits: ToolLimits | None = None
+    # Replace the base agent's harness and, as a whole, its options (an explicit `{}` clears them).
+    harness: str | None = None
+    harness_options: dict[str, JsonValue] | None = None
 
 
 class PermissionsOverlay(BaseModel):
@@ -438,6 +453,13 @@ class AgentDefinition(BaseModel):
             if not _VARIANT_NAME.fullmatch(name):
                 raise ValueError(f"variant name must match {VARIANT_NAME_PATTERN}: {name!r}")
         return v
+
+    @model_validator(mode="after")
+    def _harness_mcp(self):
+        entry = harnesses.get(self.runtime.harness)
+        if entry is not None and self.mcp_servers and not entry.supports_mcp:
+            raise ValueError(f"runtime.harness {self.runtime.harness} cannot use mcp_servers yet")
+        return self
 
 
 class SlotKey(BaseModel):

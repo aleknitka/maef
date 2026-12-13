@@ -10,7 +10,7 @@ tui:
 test:
 	uv run pytest -q
 test-oci:
-	MAEF_ALLOW_UNPINNED_IMAGES=1 uv run pytest -q -m oci tests/test_sandbox_oci.py
+	MAEF_ALLOW_UNPINNED_IMAGES=1 uv run pytest -q -m oci tests/test_sandbox_oci.py tests/test_harness_oci.py
 test-pg:
 	uv run pytest -q -m pg
 test-s3:
