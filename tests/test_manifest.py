@@ -450,10 +450,10 @@ def test_malformed_digest_is_not_copied(store):
     assert store.get(run_id).manifest_digest is None
 
 
-def test_an_existing_database_gains_the_column(tmp_path):
+def test_an_existing_database_gains_the_columns(tmp_path):
     path = tmp_path / "old.db"
     conn = sqlite3.connect(path, isolation_level=None)
-    for n, script in enumerate(MIGRATIONS[:-1], start=1):
+    for n, script in enumerate(MIGRATIONS[:8], start=1):  # the schema before manifest_digest and variant
         for statement in _split(script):
             conn.execute(statement)
         conn.execute(f"PRAGMA user_version={n}")
@@ -464,3 +464,4 @@ def test_an_existing_database_gains_the_column(tmp_path):
         inputs()["pinned"], Budget(max_tokens=500_000, max_turns=1), prompt_bytes=60, instruction="Q?"
     )
     assert ledger.get(run_id).manifest_digest is None
+    assert ledger.get(run_id).variant is None

@@ -137,6 +137,10 @@ MIGRATIONS = [
     """
     ALTER TABLE runs ADD COLUMN manifest_digest TEXT;
     """,
+    # Agent variants: the `agent@variant` a run targeted; NULL for the base agent and decision runs.
+    """
+    ALTER TABLE runs ADD COLUMN variant TEXT;
+    """,
 ]
 
 

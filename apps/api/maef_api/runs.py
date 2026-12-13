@@ -6,13 +6,14 @@ import time
 from collections.abc import Callable
 
 from .adapters.decision import DecisionRequest, DecisionRunRequest
-from .definitions import Definitions, ResolveError
+from .definitions import Definitions, ResolveError, VariantRefused
 from .leases import DecisionTask
 from .ledger import AdmissionError, AlreadyTerminal, Ledger, UnknownRun
 from .mcp import ADMISSION_ALLOWANCE_BYTES
 from .models import (
     DECISION_DIALECTS,
     SUPPORTED_DIALECTS,
+    AgentDefinition,
     Budget,
     BudgetOverride,
     ExecutionEvent,
@@ -22,6 +23,7 @@ from .models import (
     RunRequest,
 )
 from .tools import builtin_specs, spec_bytes
+from .variants import VariantError, apply_variant, split_ref
 
 
 class RunsError(Exception):
@@ -38,6 +40,31 @@ class AgentNotFound(RunsError):
 
 class DefinitionConflict(RunsError):
     """The definition cannot be pinned (missing file, outside the agent directory, no profile)."""
+
+
+class UnknownVariant(RunsError):
+    """`agent@variant` names a variant the agent does not declare."""
+
+    def __init__(self, code: str, message: str, known: list[str]):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.known = known
+
+
+class InvalidVariant(RunsError):
+    """The variant is malformed, invalid, or would widen the base agent."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
+def _variant_error(exc: VariantError | VariantRefused) -> RunsError:
+    if exc.code == "unknown_variant":
+        return UnknownVariant(exc.code, str(exc), exc.known)
+    return InvalidVariant(exc.code, str(exc))
 
 
 class UnsupportedDialect(RunsError):
@@ -105,16 +132,25 @@ class Runs:
         self._execution_enabled = execution_enabled
         self._allow_dirty = allow_dirty
 
-    def _agent(self, agent_id: str):
+    def _agent(self, ref: str) -> tuple[AgentDefinition, str | None]:
+        """The effective definition for `agent` or `agent@variant`, and the variant name."""
+        try:
+            agent_id, variant = split_ref(ref)
+        except VariantError as exc:
+            raise _variant_error(exc) from None
         agent = self.definitions.agents.get_agent(agent_id)
         if agent is None:
             raise AgentNotFound(agent_id)
-        return agent
+        try:
+            return apply_variant(agent, variant), variant
+        except VariantError as exc:
+            raise _variant_error(exc) from None
 
     def preview(self, req: RunRequest) -> RunPreview:
-        agent = self._agent(req.agent_id)
+        agent, variant = self._agent(req.agent_id)
         return RunPreview(
             agent_id=agent.id,
+            variant=variant,
             instruction=req.instruction,
             effective_budget=effective_budget(agent.budget, req.budget),
             model_profile=agent.runtime.model_profile,
@@ -135,6 +171,8 @@ class Runs:
                 if req.agent_revision is None
                 else self.definitions.resolve(req.agent_id, req.agent_revision)
             )
+        except VariantRefused as exc:
+            raise _variant_error(exc) from None
         except ResolveError as exc:
             raise DefinitionConflict(str(exc)) from exc
         agent = pinned.agent

@@ -33,7 +33,10 @@ TOOLS = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "agent_id": {"type": "string"},
+                "agent_id": {
+                    "type": "string",
+                    "description": "<agent> or <agent>@<variant> to run a named variant of the agent.",
+                },
                 "instruction": {"type": "string", "minLength": 1, "maxLength": 20000},
                 "max_tokens": {"type": "integer", "minimum": 1},
                 "max_turns": {"type": "integer", "minimum": 1},

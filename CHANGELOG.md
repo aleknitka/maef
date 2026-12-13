@@ -30,6 +30,10 @@ Phase 1 of the roadmap: runs you can trust.
   runtime. Its sha256 (`manifest_digest`) is on the run record, so runs with equal digests had equal inputs. The
   schema is in `schemas/run-manifest.schema.json`. A run whose manifest cannot be stored ends `artifact_error`
   without calling the model.
+- Agent variants (phase 2.6): `agent@variant` runs a named overlay declared under `variants:` in agent.yaml. A variant
+  may change instructions, skills, profiles and budget, but never widen tools, MCP servers, network or budget. Each
+  variant pins its own digest, and the run records `variant`. Unknown or widening variants are refused with
+  `unknown_variant` (404) or `variant_widens` (409), and `maef lint` checks every variant.
 - Run endings: every terminal reason is an agent outcome or an infrastructure loss (`ending` on the run record);
   bench reports leave losses out of the score. Model endpoint failures end as `provider_error`.
 - `maef admin account reset` starts a new budget period (audited).

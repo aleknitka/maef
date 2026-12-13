@@ -1,0 +1,104 @@
+"""Agent variants: `agent@variant` selects a named overlay from `variants:` in agent.yaml.
+
+A variant is how an experiment arm is defined without copying the agent folder. `apply_variant`
+returns the effective definition; it is what gets pinned, digested and run. The base agent is the
+envelope: a variant may narrow the budget, tools, MCP servers and network permission, never widen
+them. Instructions, skills and the model and sandbox profiles may change freely, since they are
+the factors under test.
+
+Merge rules:
+- an unset variant field keeps the base value;
+- scalars (`instructions`) replace;
+- maps (`runtime`, `permissions`, `budget`) merge field by field;
+- lists (`skills`, `tools`, `mcp_servers`) are replaced by a plain list, or edited with
+  `{add: [...], remove: [...]}`: `remove` drops names (each must be present), then `add` appends names
+  not already there, keeping order.
+"""
+
+from .models import _VARIANT_NAME, AgentDefinition, ListChange, ListEdit, Variant
+
+
+class VariantError(ValueError):
+    """`code` is `invalid_reference`, `unknown_variant`, `invalid_variant` or `variant_widens`."""
+
+    def __init__(self, code: str, message: str, known: list[str] | None = None):
+        super().__init__(message)
+        self.code = code
+        self.known = known or []
+
+
+def split_ref(ref: str) -> tuple[str, str | None]:
+    """'agent@variant' -> ('agent', 'variant'); 'agent' -> ('agent', None)."""
+    agent_id, sep, variant = ref.partition("@")
+    if not sep:
+        return ref, None
+    if not agent_id or not _VARIANT_NAME.fullmatch(variant):
+        raise VariantError("invalid_reference", f"agent reference must be <agent> or <agent>@<variant>: {ref!r}")
+    return agent_id, variant
+
+
+def _edit(base: list[str], edit: ListEdit | None, field: str) -> list[str]:
+    if edit is None:
+        return list(base)
+    if not isinstance(edit, ListChange):
+        return list(edit)
+    missing = [n for n in edit.remove if n not in base]
+    if missing:
+        raise VariantError("invalid_variant", f"{field}: cannot remove what the base does not have: {missing}")
+    kept = [n for n in base if n not in edit.remove]
+    return list(dict.fromkeys([*kept, *edit.add]))
+
+
+def _widening(base: AgentDefinition, v: Variant, tools: list[str], mcp: list[str], network_open: bool) -> list[str]:
+    problems = []
+    if extra := [t for t in tools if t not in base.tools]:
+        problems.append(f"tools not granted by the base agent: {extra}")
+    if extra := [m for m in mcp if m not in base.mcp_servers]:
+        problems.append(f"MCP servers not granted by the base agent: {extra}")
+    if network_open and not base.permissions.network_open:
+        problems.append("permissions.network_open is not set on the base agent")
+    if v.budget is not None:
+        for name in ("max_tokens", "max_duration_seconds", "max_turns"):
+            value = getattr(v.budget, name)
+            if value is not None and value > getattr(base.budget, name):
+                problems.append(f"budget.{name} {value} is above the base agent's {getattr(base.budget, name)}")
+    return problems
+
+
+def apply_variant(agent: AgentDefinition, variant: str | None) -> AgentDefinition:
+    """The effective definition. `None` returns `agent` unchanged; a named variant returns the merged
+    definition with `variants` emptied (it is a single, final definition)."""
+    if variant is None:
+        return agent
+    v = agent.variants.get(variant)
+    if v is None:
+        known = sorted(agent.variants)
+        raise VariantError(
+            "unknown_variant",
+            f"agent {agent.id} has no variant {variant!r}; known: {', '.join(known) or 'none'}",
+            known,
+        )
+    tools = _edit(agent.tools, v.tools, "tools")
+    mcp = _edit(agent.mcp_servers, v.mcp_servers, "mcp_servers")
+    network_open = (
+        v.permissions.network_open
+        if v.permissions is not None and v.permissions.network_open is not None
+        else agent.permissions.network_open
+    )
+    problems = _widening(agent, v, tools, mcp, network_open)
+    if problems:
+        raise VariantError("variant_widens", f"variant {variant!r} widens the base agent: " + "; ".join(problems))
+    runtime = agent.runtime.model_copy(update=(v.runtime.model_dump(exclude_none=True) if v.runtime else {}))
+    budget = agent.budget.model_copy(update=(v.budget.model_dump(exclude_none=True) if v.budget else {}))
+    return agent.model_copy(
+        update={
+            "instructions": v.instructions if v.instructions is not None else agent.instructions,
+            "skills": _edit(agent.skills, v.skills, "skills"),
+            "tools": tools,
+            "mcp_servers": mcp,
+            "permissions": agent.permissions.model_copy(update={"network_open": network_open}),
+            "runtime": runtime,
+            "budget": budget,
+            "variants": {},
+        }
+    )

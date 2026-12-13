@@ -247,6 +247,59 @@ class AgentPermissions(BaseModel):
     network_open: bool = False
 
 
+class BudgetOverride(BaseModel):
+    """A request's budget: each field may only tighten the agent's ceiling; omitted fields keep it."""
+
+    model_config = ConfigDict(extra="forbid")
+    max_tokens: int | None = Field(default=None, ge=1, le=100_000_000)
+    max_duration_seconds: int | None = Field(default=None, ge=1, le=86400)
+    max_turns: int | None = Field(default=None, ge=1, le=100000)
+
+
+VARIANT_NAME_PATTERN = r"^[a-z][a-z0-9-]{0,62}$"
+_VARIANT_NAME = re.compile(VARIANT_NAME_PATTERN)
+
+
+class ListChange(BaseModel):
+    """Edit a list in a variant: `add` appends names not already present, `remove` drops names."""
+
+    model_config = ConfigDict(extra="forbid")
+    add: list[str] = Field(default_factory=list)
+    remove: list[str] = Field(default_factory=list)
+
+
+# A list field in a variant: a plain list replaces the base list; a ListChange edits it.
+ListEdit = list[str] | ListChange
+
+
+class RuntimeOverlay(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    model_profile: str | None = None
+    sandbox_profile: str | None = None
+
+
+class PermissionsOverlay(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    network_open: bool | None = None
+
+
+class Variant(BaseModel):
+    """A named overlay on an agent definition (`agent@name`). Unset fields keep the base value; maps
+    (runtime, permissions, budget) merge field by field; list fields are replaced or edited with
+    add/remove. The base agent is the envelope: a variant may narrow the budget, tools, MCP servers and
+    network permission but never widen them; instructions, skills and profiles may change freely."""
+
+    model_config = ConfigDict(extra="forbid")
+    description: str = ""
+    instructions: str | None = None
+    skills: ListEdit | None = None
+    tools: ListEdit | None = None
+    mcp_servers: ListEdit | None = None
+    permissions: PermissionsOverlay | None = None
+    runtime: RuntimeOverlay | None = None
+    budget: BudgetOverride | None = None
+
+
 class AgentDefinition(BaseModel):
     schema_version: Literal["maef.dev/v1alpha1"]
     id: str = Field(pattern=r"^[a-z][a-z0-9-]{1,62}$")
@@ -264,15 +317,16 @@ class AgentDefinition(BaseModel):
     runtime: Runtime = Field(default_factory=Runtime)
     budget: Budget = Field(default_factory=Budget)
     outputs: list[str] = Field(default_factory=list)
+    # Named overlays selected with `<id>@<name>`; each pins to its own digest. See Variant.
+    variants: dict[str, Variant] = Field(default_factory=dict)
 
-
-class BudgetOverride(BaseModel):
-    """A request's budget: each field may only tighten the agent's ceiling; omitted fields keep it."""
-
-    model_config = ConfigDict(extra="forbid")
-    max_tokens: int | None = Field(default=None, ge=1, le=100_000_000)
-    max_duration_seconds: int | None = Field(default=None, ge=1, le=86400)
-    max_turns: int | None = Field(default=None, ge=1, le=100000)
+    @field_validator("variants")
+    @classmethod
+    def _variant_names(cls, v: dict[str, Variant]) -> dict[str, Variant]:
+        for name in v:
+            if not _VARIANT_NAME.fullmatch(name):
+                raise ValueError(f"variant name must match {VARIANT_NAME_PATTERN}: {name!r}")
+        return v
 
 
 class RunRequest(BaseModel):
@@ -286,6 +340,7 @@ class RunRequest(BaseModel):
 
 class RunPreview(BaseModel):
     agent_id: str
+    variant: str | None = None
     instruction: str
     effective_budget: Budget
     model_profile: str
@@ -322,6 +377,8 @@ class RunRecord(BaseModel):
     cancel_requested: bool = False
     # sha256 of the run's conditions (manifest.py); None until the worker records the manifest.
     manifest_digest: str | None = None
+    # The variant the run targeted (`agent@variant`); None for the base agent. agent_id stays the base id.
+    variant: str | None = None
 
     @computed_field  # type: ignore[prop-decorator]
     @property

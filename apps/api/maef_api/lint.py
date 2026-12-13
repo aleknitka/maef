@@ -21,6 +21,7 @@ from .models import (
     SandboxProfile,
 )
 from .tools import BUILTIN_TOOL_NAMES, SANDBOXED_TOOLS
+from .variants import VariantError, apply_variant
 
 
 class Finding(BaseModel):
@@ -66,6 +67,62 @@ def _lint_files(root: Path, directory: str, model: type[BaseModel], out: list[Fi
     return loaded
 
 
+def _check_files_and_tools(agent: AgentDefinition, agent_dir: Path, rel: str, prefix: str, out: list[Finding]) -> None:
+    """Instruction and skill files exist inside the agent directory; tools are built in. `prefix` is
+    empty for the base agent and `variants.<name>: ` for a variant's effective definition."""
+    rel_dir = f"agents/{agent_dir.name}"
+    base = agent_dir.resolve()
+    for name in (agent.instructions, *agent.skills):
+        try:
+            safe_relpath(name)
+            path = base / name
+            ok = not path.is_symlink() and path.resolve().is_relative_to(base) and path.is_file()
+        except (ValueError, OSError):
+            ok = False
+        if not ok:
+            out.append(Finding(path=rel, message=f"{prefix}file missing or outside the agent directory: {name}"))
+        elif name == agent.instructions:
+            try:
+                path.read_text(encoding="utf-8")
+            except UnicodeDecodeError:
+                out.append(Finding(path=f"{rel_dir}/{name}", message=f"{prefix}instructions are not valid UTF-8"))
+    if len(set(agent.skills)) != len(agent.skills):
+        out.append(Finding(path=rel, message=f"{prefix}skills lists a file twice"))
+    for tool in agent.tools:
+        if tool not in BUILTIN_TOOL_NAMES:
+            out.append(Finding(path=rel, message=f"{prefix}unknown tool: {tool}"))
+
+
+def _check_profiles(
+    agent: AgentDefinition,
+    rel: str,
+    prefix: str,
+    sandboxes: dict,
+    have_model_profiles: bool,
+    models: dict,
+    out: list[Finding],
+) -> None:
+    """The sandbox and model profiles the agent names exist (same severities for base and variants)."""
+    sandbox_id = agent.runtime.sandbox_profile
+    if sandbox_id not in sandboxes:
+        needed = any(t in SANDBOXED_TOOLS for t in agent.tools)
+        out.append(
+            Finding(
+                path=rel,
+                severity="error" if needed else "warning",
+                message=f"{prefix}sandbox profile not found: {sandbox_id}",
+            )
+        )
+    if have_model_profiles and agent.runtime.model_profile not in models:
+        out.append(
+            Finding(
+                path=rel,
+                severity="warning",
+                message=f"{prefix}model profile not found in model-profiles/: {agent.runtime.model_profile}",
+            )
+        )
+
+
 def _lint_agent(
     root: Path,
     agent_dir: Path,
@@ -86,26 +143,7 @@ def _lint_agent(
         return
     if agent.id != agent_dir.name:
         out.append(Finding(path=rel, message=f"id {agent.id!r} does not match directory {agent_dir.name!r}"))
-    base = agent_dir.resolve()
-    for name in (agent.instructions, *agent.skills):
-        try:
-            safe_relpath(name)
-            path = base / name
-            ok = not path.is_symlink() and path.resolve().is_relative_to(base) and path.is_file()
-        except (ValueError, OSError):
-            ok = False
-        if not ok:
-            out.append(Finding(path=rel, message=f"file missing or outside the agent directory: {name}"))
-        elif name == agent.instructions:
-            try:
-                path.read_text(encoding="utf-8")
-            except UnicodeDecodeError:
-                out.append(Finding(path=f"{rel_dir}/{name}", message="instructions are not valid UTF-8"))
-    if len(set(agent.skills)) != len(agent.skills):
-        out.append(Finding(path=rel, message="skills lists a file twice"))
-    for tool in agent.tools:
-        if tool not in BUILTIN_TOOL_NAMES:
-            out.append(Finding(path=rel, message=f"unknown tool: {tool}"))
+    _check_files_and_tools(agent, agent_dir, rel, "", out)
     manifests: list[McpServerManifest] = []
     seen: set[str] = set()
     for ref in agent.mcp_servers:
@@ -147,22 +185,20 @@ def _lint_agent(
                 message="permissions.network_open is set but no referenced MCP server needs open network",
             )
         )
-    sandbox_id = agent.runtime.sandbox_profile
-    if sandbox_id not in sandboxes:
-        needed = any(t in SANDBOXED_TOOLS for t in agent.tools)
-        out.append(
-            Finding(
-                path=rel, severity="error" if needed else "warning", message=f"sandbox profile not found: {sandbox_id}"
-            )
-        )
-    if have_model_profiles and agent.runtime.model_profile not in models:
-        out.append(
-            Finding(
-                path=rel,
-                severity="warning",
-                message=f"model profile not found in model-profiles/: {agent.runtime.model_profile}",
-            )
-        )
+    _check_profiles(agent, rel, "", sandboxes, have_model_profiles, models, out)
+    # Problems the variant inherits from the base agent are already reported above; only new ones count.
+    inherited = {(f.path, f.message) for f in out if f.path.startswith(rel_dir)}
+    for name in agent.variants:
+        try:
+            effective = apply_variant(agent, name)
+        except VariantError as exc:
+            out.append(Finding(path=rel, message=f"variants.{name}: {exc}"))
+            continue
+        prefix = f"variants.{name}: "
+        found: list[Finding] = []
+        _check_files_and_tools(effective, agent_dir, rel, prefix, found)
+        _check_profiles(effective, rel, prefix, sandboxes, have_model_profiles, models, found)
+        out.extend(f for f in found if (f.path, f.message.removeprefix(prefix)) not in inherited)
 
 
 def lint_repo(root: Path | str, only_agent: str | None = None) -> list[Finding]:

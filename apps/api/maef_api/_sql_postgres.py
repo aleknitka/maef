@@ -120,6 +120,10 @@ MIGRATIONS = [
     """
     ALTER TABLE runs ADD COLUMN manifest_digest TEXT;
     """,
+    # Agent variants: the `agent@variant` a run targeted; NULL for the base agent and decision runs.
+    """
+    ALTER TABLE runs ADD COLUMN variant TEXT;
+    """,
 ]
 
 _MIGRATION_LOCK = 727_001  # pg_advisory_xact_lock key: serialises concurrent first starts

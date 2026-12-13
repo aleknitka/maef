@@ -27,10 +27,20 @@ from .registry import (
     SandboxProfileRegistry,
 )
 from .tools import BUILTIN_TOOL_NAMES, SANDBOXED_TOOLS
+from .variants import VariantError, apply_variant, split_ref
 
 
 class ResolveError(Exception):
     """The definition cannot be pinned (unknown agent, profile or unreadable file)."""
+
+
+class VariantRefused(ResolveError):
+    """`agent@variant` names no variant, or the variant is invalid or widens the base agent."""
+
+    def __init__(self, error: VariantError):
+        super().__init__(str(error))
+        self.code = error.code
+        self.known = error.known
 
 
 class PinnedDefinition(BaseModel):
@@ -46,6 +56,9 @@ class PinnedDefinition(BaseModel):
     files: dict[str, bytes] = Field(default_factory=dict)
     # The exact agent.yaml bytes (the one digested file not in `files`), so a worker can re-verify the digest.
     definition_bytes: bytes = b""
+    # The variant applied to agent.yaml (`agent@variant`); None for the base agent. `agent` is the
+    # effective definition, and the name is part of definition_digest.
+    variant: str | None = None
     git_rev: str | None
     # True when the agent directory has uncommitted changes; the digest still pins the content.
     dirty: bool
@@ -78,13 +91,19 @@ def _digest(parts: list[tuple[str, bytes]]) -> str:
 
 
 def compute_definition_digest(
-    agent_yaml: bytes, files: Mapping[str, bytes], mcp_bytes: Mapping[str, bytes] | None = None
+    agent_yaml: bytes,
+    files: Mapping[str, bytes],
+    mcp_bytes: Mapping[str, bytes] | None = None,
+    variant: str | None = None,
 ) -> str:
     """The digest recorded at admission: agent.yaml first, then `files` in pinned order, then each
     MCP manifest (as `mcp-servers/<id>.yaml`, sorted by id; none adds nothing, so definitions
-    without MCP servers keep their earlier digests). Workers recompute it over the bytes they were handed."""
+    without MCP servers keep their earlier digests), then the variant name as a `variant` record
+    (the base agent adds nothing, so its digest is unchanged). Workers recompute it over the bytes
+    they were handed."""
     mcp = [(f"mcp-servers/{sid}.yaml", data) for sid, data in sorted((mcp_bytes or {}).items())]
-    return _digest([("agent.yaml", agent_yaml), *files.items(), *mcp])
+    tail = [("variant", variant.encode())] if variant is not None else []
+    return _digest([("agent.yaml", agent_yaml), *files.items(), *mcp, *tail])
 
 
 def parse_mcp_ref(ref: str) -> tuple[str, str]:
@@ -124,7 +143,9 @@ class _GitSource:
         except (GitError, ValueError) as exc:
             raise ResolveError(f"Cannot read {rel} at {self.sha[:12]}: {exc}") from None
 
-    def agent(self, agent_id: str, names_for, check_tools) -> tuple[AgentDefinition, list[tuple[str, bytes]]]:
+    def agent(
+        self, agent_id: str, names_for, check_tools, variant: str | None = None
+    ) -> tuple[AgentDefinition, list[tuple[str, bytes]]]:
         if not agent_id or not set(agent_id) <= _ID_CHARS:
             raise ResolveError(f"Unknown agent: {agent_id}")
         raw = self._read("agents", f"{agent_id}/agent.yaml")
@@ -136,6 +157,10 @@ class _GitSource:
             raise ResolveError(f"Agent definition unreadable or invalid at {self.sha[:12]}: {agent_id}") from None
         if agent.id != agent_id:
             raise ResolveError(f"Unknown agent: {agent_id} at {self.sha[:12]}")
+        try:
+            agent = apply_variant(agent, variant)
+        except VariantError as exc:
+            raise VariantRefused(exc) from None
         check_tools(agent)
         parts = [("agent.yaml", raw)]
         for name in names_for(agent)[1:]:
@@ -269,14 +294,23 @@ class Definitions:
             raise ResolveError(f"Model profile unreadable or invalid: {profile_id}") from None
         return profile, data, hashlib.sha256(data).hexdigest()
 
-    def resolve(self, agent_id: str, revision: str | None = None) -> PinnedDefinition:
-        """Pin an agent. With `revision` (40-hex sha, branch or tag), every definition file comes from
-        that commit's object store, `git_rev` is the commit and `dirty` is False; model profiles stay local."""
+    def resolve(self, agent_ref: str, revision: str | None = None) -> PinnedDefinition:
+        """Pin an agent, or a variant of one (`agent@variant`). With `revision` (40-hex sha, branch or
+        tag), every definition file comes from that commit's object store, `git_rev` is the commit and
+        `dirty` is False; model profiles stay local."""
+        try:
+            agent_id, variant = split_ref(agent_ref)
+        except VariantError as exc:
+            raise VariantRefused(exc) from None
         src = self._git_source(revision) if revision is not None else None
         if src is None:
             agent = self.agents.get_agent(agent_id)
             if agent is None:
                 raise ResolveError(f"Unknown agent: {agent_id}")
+            try:
+                agent = apply_variant(agent, variant)
+            except VariantError as exc:
+                raise VariantRefused(exc) from None
 
         def check_tools(a: AgentDefinition) -> None:
             for tool in a.tools:
@@ -288,7 +322,7 @@ class Definitions:
 
         parts: list[tuple[str, bytes]] = []
         if src is not None:
-            agent, parts = src.agent(agent_id, names_for, check_tools)
+            agent, parts = src.agent(agent_id, names_for, check_tools, variant)
         else:
             check_tools(agent)
             # Only files inside the agent directory may be pinned; symlinks could escape it.
@@ -341,9 +375,10 @@ class Definitions:
             instructions=instructions,
             files=files,
             definition_bytes=agent_yaml,
+            variant=variant,
             git_rev=git_rev,
             dirty=dirty,
-            definition_digest=compute_definition_digest(agent_yaml, files, mcp_raw),
+            definition_digest=compute_definition_digest(agent_yaml, files, mcp_raw, variant),
             profile_digest=hashlib.sha256(profile_bytes).hexdigest(),
             sandbox=sandbox,
             sandbox_digest=sandbox_digest,

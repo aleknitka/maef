@@ -36,13 +36,96 @@ An agent and its model profile pinned for a run (`Definitions.resolve`): `agent`
 ## ExecutionEvent, ResultManifest, run ledger (implemented)
 Ledger backends: `MAEF_DB` is a SQLite path (default `runs/maef.db`) or a `postgresql://user:pass@host/db` URL (needs the optional `postgres` extra, psycopg 3); the same `Ledger` interface and test suite run on both, and `Ledger.open(target)` picks the adapter. Postgres starts at the latest schema (`schema_version` table, BIGINT tokens, JSONB payloads); admission locks the budget account row (`FOR UPDATE`) and `claim` leases the oldest queued run with `FOR UPDATE SKIP LOCKED`, so many API and worker processes can share one database. `run_events` and `audit_log` reject UPDATE/DELETE on both (SQLite triggers, a Postgres trigger function). `run_events` is append-only (triggers reject UPDATE/DELETE) with gapless `seq` per run. Usage is integer tokens as reported by the provider. Admission reserves `min(max_tokens, worst-case tokens)` in one write transaction (`BEGIN IMMEDIATE` on SQLite, row locks on Postgres) and fails closed on dirty or unknown git state (dirty allowed only with an explicit flag, recorded in the `task.created` event). `settle` charges the actual tokens and returns the remainder. Read-only `GET /api/v1/runs` and `GET /api/v1/runs/{id}`.
 
+## Agent variants (implemented, phase 2.6)
+
+A variant is a named overlay on one agent. `agent@variant` runs the agent with the overlay applied. It lets an
+experiment arm be defined in `agent.yaml` without copying the agent folder. Code: `apps/api/maef_api/variants.py`
+(merge rules, error codes), `models.py` (`Variant`), `definitions.py` (digest and pinning).
+
+Declare variants under `variants:` in agent.yaml. Each key is a variant name. Every field is optional:
+
+```yaml
+budget:
+  max_tokens: 600000
+  max_duration_seconds: 1800
+  max_turns: 40
+variants:
+  no-python-skill:
+    description: Ablation - without the python-sandbox skill.
+    skills: {remove: [skills/python-sandbox.md]}
+  short-run:
+    description: A shorter prompt, another model profile and fewer turns.
+    instructions: SYSTEM-SHORT.md
+    runtime: {model_profile: ollama-qwen3-8b}
+    budget: {max_turns: 20}
+```
+
+The file named by `instructions` must exist in the agent folder, and the profile must exist. Lint checks both.
+
+- Names match `^[a-z][a-z0-9-]{0,62}$`. Anything else fails validation.
+- `instructions`, `skills`, `tools`, `mcp_servers`, `permissions`, `runtime`, `budget` and `description` are the only
+  keys. Unknown keys fail validation.
+
+Merge rules (`apply_variant`):
+
+- An unset field keeps the base value.
+- `instructions` is a scalar and replaces the base value.
+- `runtime`, `permissions` and `budget` are maps and merge field by field. `budget: {max_turns: 20}` changes only
+  `max_turns`.
+- `skills`, `tools` and `mcp_servers` are lists. A plain list replaces the base list. `{add: [...], remove: [...]}`
+  edits it. `remove` drops names first; each removed name must be in the base list. Then `add` appends names not
+  already present, so order is kept and nothing is duplicated.
+- Removing a name the base does not have is `invalid_variant`.
+
+Envelope. The base agent is the limit. A variant may not widen the run:
+
+- `tools` and `mcp_servers` may only drop names or keep the base's names.
+- `permissions.network_open: true` is refused unless the base sets it too.
+- `budget.max_tokens`, `budget.max_duration_seconds` and `budget.max_turns` may be equal to or lower than the base.
+
+Variants may change `instructions`, `skills`, `runtime.model_profile` and `runtime.sandbox_profile` freely. Those are
+the usual things under test. A widening variant fails with `variant_widens`. The effective definition has no variants.
+
+Pinning. The effective definition (base plus overlay) is what gets pinned, digested and run.
+
+- The definition digest is computed over agent.yaml, the pinned files and MCP manifests. For a variant, a `variant`
+  record with the variant name is appended. The base agent adds nothing, so base digests do not change.
+- Two variants with the same files still have different digests, because the name differs.
+- The worker recomputes the digest from the bytes it was handed and the variant name. If they differ, the run is
+  rejected with `definition_mismatch`.
+
+Recording:
+
+- `runs.variant` (SQLite migration 10, Postgres migration 3) holds the name, or NULL for the base agent.
+- `RunRecord.variant` and `RunPreview.variant` carry the same value.
+- The run manifest has `conditions.agent.variant`. Its `digest` therefore changes with the variant.
+- `agent_id` stays the base id. A variant run has `agent_id: tdd-engineer` and `variant: no-python-skill`.
+
+API errors. The reference is `<agent>` or `<agent>@<variant>`. These apply to `POST /api/v1/runs/preview` and
+`POST /api/v1/runs`:
+
+| Code                | HTTP | Body                                                       | When                                             |
+|---------------------|------|------------------------------------------------------------|--------------------------------------------------|
+| `unknown_variant`   | 404  | `{"detail": {"code", "message", "known": [names...]}}`     | The agent has no variant with that name.         |
+| `invalid_reference` | 409  | `{"detail": {"code", "message"}}`                          | Malformed reference, such as `agent@Bad_Name`.   |
+| `invalid_variant`   | 409  | `{"detail": {"code", "message"}}`                          | A `remove` names something the base lacks.       |
+| `variant_widens`    | 409  | `{"detail": {"code", "message"}}`                          | The variant widens tools, MCP servers, network or budget. |
+
+An unknown agent is still `404 Agent not found`. The check for the agent comes before the variant check. The
+`known` list is sorted. The CLI and client show the code and message.
+
+Lint (`maef lint`). Each variant is applied and checked the same way as the base. Its problems are reported with
+the prefix `variants.<name>: ` on the agent.yaml path, for example `variants.no-python-skill: ...`. These include
+a widening variant, a missing or non-UTF-8 file, a duplicate skill, an unknown tool and an unknown profile. Problems
+the base already has are not repeated for each variant. All of these are errors.
+
 ## Run manifest (implemented, phase 2.1)
 
 Every agent run records the conditions it starts under before its first model call: the `run-manifest.json` artifact (`application/json`, model `manifest.RunManifest`, JSON Schema `schemas/run-manifest.schema.json`). Not to be confused with `run.manifest`, the result event written at the end.
 
 - `manifest_version` (`"1"`), `digest`, `sections`, `conditions`, `context`.
 - `conditions` holds everything that could change the run:
-  - `agent`: id, version, git_rev, dirty, definition_digest, the sha256 of every pinned file (agent.yaml, instructions, skills, `mcp-servers/<id>.yaml`), skills, tools, mcp_servers, and the effective budget;
+  - `agent`: id, version, git_rev, dirty, definition_digest, variant (null for the base agent), the sha256 of every pinned file (agent.yaml, instructions, skills, `mcp-servers/<id>.yaml`), skills, tools, mcp_servers, and the effective budget;
   - `model`: profile id, version and digest, dialect, vendor, the endpoint as requested (kind, base URL or region, model id, routing), credential_ref (a name, never a value), timeout and retries;
   - `settings`: every known request setting (`max_output_tokens`, `reasoning_effort`, `temperature`, `top_p`, `seed`) as `{status: sent|unset, value, wire_name}`. It mirrors what the adapters send; phase 2.4 adds accepted, ignored and rejected;
   - `prompt`: the system prompt and first message, exactly as sent;

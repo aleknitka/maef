@@ -69,11 +69,13 @@ from .runs import (
     AgentNotFound,
     DefinitionConflict,
     ExecutionDisabled,
+    InvalidVariant,
     NotADecisionProfile,
     ProfileNotFound,
     RunAlreadyTerminal,
     RunNotFound,
     Runs,
+    UnknownVariant,
     UnsupportedDialect,
 )
 from .schemas import schema_for
@@ -421,12 +423,24 @@ def discard_draft(draft_id: str):
     return {"discarded": draft_id}
 
 
+def _unknown_variant(exc: UnknownVariant) -> HTTPException:
+    return HTTPException(status_code=404, detail={"code": exc.code, "message": exc.message, "known": exc.known})
+
+
+def _invalid_variant(exc: InvalidVariant) -> HTTPException:
+    return HTTPException(status_code=409, detail={"code": exc.code, "message": exc.message})
+
+
 @app.post("/api/v1/runs/preview", response_model=RunPreview, dependencies=[read_access])
 def preview_run(request: RunRequest):
     try:
         return runs.preview(request)
     except AgentNotFound as exc:
         raise HTTPException(status_code=404, detail="Agent not found") from exc
+    except UnknownVariant as exc:
+        raise _unknown_variant(exc) from exc
+    except InvalidVariant as exc:
+        raise _invalid_variant(exc) from exc
 
 
 @app.get("/api/v1/runs", response_model=list[RunRecord], dependencies=[read_access])
@@ -563,6 +577,10 @@ def start_run(request: RunRequest, http: Request, principal: Principal = runs_wr
         raise HTTPException(status_code=501, detail=str(exc)) from exc
     except AgentNotFound as exc:
         raise HTTPException(status_code=404, detail="Agent not found") from exc
+    except UnknownVariant as exc:
+        raise _unknown_variant(exc) from exc
+    except InvalidVariant as exc:
+        raise _invalid_variant(exc) from exc
     except DefinitionConflict as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except AdmissionRejected as exc:
