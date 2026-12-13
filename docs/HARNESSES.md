@@ -5,6 +5,18 @@ Draft, 2026-11-26. How MAEF runs agents built with other frameworks, starting wi
 [AWS Strands Agents](https://strandsagents.com/) (`strands-agents`, Apache-2.0, 1.65.0). This expands package 3.6
 of [PLAN_OF_ACTION.md](PLAN_OF_ACTION.md).
 
+## Status
+
+- **H.1, the model proxy: implemented** (`apps/api/maef_api/proxy.py`, with the accounting in `model_call.py`).
+  An OpenAI-compatible `/v1/chat/completions` over the run's `ModelAdapter`. The harness holds a run-scoped bearer
+  key that works only while the run is attached and is revoked at run end. Every call goes through
+  `ModelAccountant.call`, the same code as the built-in loop, so events, usage, transcript and budget match a
+  direct run. A golden test shows a proxied run gives the same events, tokens, transcript and upstream request
+  bodies as a direct run. Details are in `packages/contracts/CONTRACTS.md`, "Model proxy".
+- **H.1 is not wired in yet.** Nothing starts the proxy from the worker, CLI or API, and no container can reach it.
+- **H.2 (harness seam, per-run container network and external harness launcher): not done.**
+- **H.3 to H.6 (Deep Agents and Strands adapters, MCP for external harnesses, fair comparison): not done.**
+
 ## Why
 
 The harness, meaning the loop that calls the model and runs tools, is a factor in an agent's results, just like the

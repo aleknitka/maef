@@ -87,6 +87,9 @@ Phase 1 of the roadmap: runs you can trust.
   effective values.
 - `maef agent render AGENT[@VARIANT]` (phase 2.7) prints the first model request without calling a model: the system
   prompt, tools, settings and digests. `--format json` is the exact request body; `--diff` compares two arms.
+- Model proxy (phase H.1): an OpenAI-compatible `/v1/chat/completions` in front of a run's model adapter, reached with
+  a run-scoped key. Each call is accounted by the same code as the built-in loop, so events, tokens and transcript
+  match a direct run. Not yet wired into the worker, CLI or API.
 - Run endings: every terminal reason is an agent outcome or an infrastructure loss (`ending` on the run record);
   bench reports leave losses out of the score. Model endpoint failures end as `provider_error`.
 - `maef admin account reset` starts a new budget period (audited).

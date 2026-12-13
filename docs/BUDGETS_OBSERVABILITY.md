@@ -19,13 +19,19 @@ Not implemented: distinguishing observed, calculated and estimated charges, and 
 Every terminal run carries a reason and a class, `agent` (the agent's own outcome, such as `tokens_exhausted`) or `infrastructure` (a loss, such as `worker_lost`, `provider_error`, `provider_mismatch`, `setting_rejected`, `sandbox_error`, `artifact_error`, `mcp_manifest_mismatch`). Benchmarks list infrastructure losses apart from the score (`endings.py`). The worker retries sends to the API until the lease deadline, so a short API outage does not end a run.
 
 ## Events per run
-The ledger emits these types (`run_events`, per-run gapless `seq`): `task.created`, `task.admitted`, `run.created`, `run.manifest`, `run.settings`, `run.started`, `manifest.recorded`, `manifest.failed`, `lease.granted`, `lease.expired`, `sandbox.provisioned`, `sandbox.torn_down`, `model.request`, `model.response`, `model.error`, `model.setting_dropped`, `tool.call`, `tool.result`, `usage.recorded`, `budget.overreport`, `artifact.stored`, `run.output`, `run.rejected`, `run.internal_error`, `task.succeeded`, `task.failed`, `task.cancelled`, plus `decision.request` on decision runs and `transcript.recorded` or `transcript.failed` when the transcript is on. Each name is checked against the source by `tests/test_docs_claims.py`.
+The ledger emits these types (`run_events`, per-run gapless `seq`): `task.created`, `task.admitted`, `run.created`, `run.manifest`, `run.settings`, `run.started`, `manifest.recorded`, `manifest.failed`, `lease.granted`, `lease.expired`, `sandbox.provisioned`, `sandbox.torn_down`, `model.request`, `model.response`, `model.error`, `model.setting_dropped`, `model.refused`, `tool.call`, `tool.result`, `usage.recorded`, `budget.overreport`, `artifact.stored`, `run.output`, `run.rejected`, `run.internal_error`, `task.succeeded`, `task.failed`, `task.cancelled`, plus `decision.request` on decision runs and `transcript.recorded` or `transcript.failed` when the transcript is on. Each name is checked against the source by `tests/test_docs_claims.py`.
 
 `model.setting_dropped` carries `{turn, setting, wire_name}`: a provider rejected an optional `runtime.model`
 setting, and the turn was resent without it. `run.settings` is written once per run that sets `runtime.model`, after the last model
 call, and gives the final status of each setting the agent set (`sent`, `ignored` or `rejected`). A setting that is not
 optional and that the provider rejects ends the run with a `model.error` whose `code` is `setting_rejected`. The rules
 are in `packages/contracts/CONTRACTS.md`, "runtime.model".
+
+`model.refused` carries `{turn, code, stop}`. The model proxy writes it when it refuses a call before anything is sent:
+`code` is `run_not_active` (the run was cancelled, HTTP 403) or `budget_exhausted` (HTTP 429), and `stop` is the
+budget guard's reason. The `budget.*` event types are reserved for the ledger. `model.request` carries
+`client_params_ignored`, the sorted names of request parameters a proxied call sent that the proxy does not forward
+(sampling settings, `tool_choice` when it is not `auto`). The key is absent when nothing was ignored.
 
 Each event has `seq`, `type`, UTC `ts` and a `payload`; the event stream frame is exactly those four fields (`main.py` `_frame`). The run id is the URL, not a field. Agent id, agent revision, worker id and trace or span id are in `run.created`, `run.manifest` and `lease.granted` payloads or derived by `otel.run_to_spans`, not repeated on every event. Events carry sizes and token counts, not prompts; the full conversation is stored only when `MAEF_RECORD_TRANSCRIPT=1`, and it is not redacted.
 

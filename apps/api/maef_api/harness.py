@@ -10,9 +10,9 @@ import json
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Literal, Protocol
 
-from .adapters.base import Message, ModelAdapter, ToolCall, ToolSpec, model_error_reason, model_error_text
+from .adapters.base import Message, ModelAdapter, ToolCall, ToolSpec, model_error_reason
 from .artifacts import (
     MAX_ARTIFACT_BYTES,
     ArtifactIntake,
@@ -28,11 +28,12 @@ from .ledger import Ledger
 from .manifest import ARTIFACT_NAME as MANIFEST_ARTIFACT
 from .manifest import EVENT_TYPE as MANIFEST_EVENT
 from .manifest import build_conditions, build_manifest, manifest_bytes
-from .model_settings import rejected_settings, resolve
+from .model_call import ModelAccountant, SinkFailure, size_of
+from .model_settings import resolve
 from .models import Budget, ResultManifest
 from .outputs import Collected
 from .sandbox import SandboxError
-from .tools import BuiltinTools, ToolResult, ToolSet, spec_bytes
+from .tools import BuiltinTools, ToolResult, ToolSet
 
 
 @dataclass(frozen=True)
@@ -47,11 +48,6 @@ class PreparedRun:
     cancelled: Callable[[], bool] | None = None  # True once the user asked to cancel; polled between steps
     record_transcript: bool = False  # opt in: store the full conversation as a `transcript.jsonl` artifact
     container: dict | None = None  # the sandbox runtime's info() when the worker has one; recorded in the manifest
-
-
-class SinkFailure(Exception):
-    """The sink can no longer accept this run's events (lease lost, sequence broken, control
-    plane unreachable). The run is abandoned: execute() re-raises it without trying to finish."""
 
 
 class RunSink(Protocol):
@@ -93,30 +89,6 @@ def output_cap(pinned: PinnedDefinition) -> int:
     """max_output_tokens of every call. The agent can only narrow the profile's cap."""
     settings = pinned.agent.runtime.model
     return settings.max_output_tokens if settings and settings.max_output_tokens else pinned.profile.max_output_tokens
-
-
-def _size(value: object) -> int:
-    return len(json.dumps(value, default=str).encode())
-
-
-def _prompt_bytes(system: str, messages: list[Message], specs: list[ToolSpec]) -> int:
-    """Bytes bound tokens. Must equal the admission estimate for the first turn."""
-    total = len(system.encode()) + spec_bytes(specs)
-    for m in messages:
-        total += len(m.text.encode()) + sum(len(c.name.encode()) + _size(c.arguments) for c in m.tool_calls)
-    return total
-
-
-def _pin_miss(profile, served) -> dict | None:
-    """{expected, served} when a provider-pinned call was served by a provider not in the pin's order
-    (case-insensitive, exact name); None when unpinned, matched, or no provider was reported."""
-    pin = profile.provider_pin
-    name = served.provider if served else None
-    if pin is None or not name:
-        return None
-    if name.casefold() in {p.casefold() for p in pin.order}:
-        return None
-    return {"expected": list(pin.order), "served": name}
 
 
 def _invoke(tools: ToolSet, call: ToolCall) -> ToolResult:
@@ -241,21 +213,39 @@ def _record_manifest(sink: RunSink, run: PreparedRun, specs: list[ToolSpec], ser
     return True
 
 
-def execute(sink: RunSink, run: PreparedRun, adapter: ModelAdapter, clock=time.monotonic) -> None:
+class ProxyAttachment(Protocol):
+    """A model proxy session for one run (`proxy.ProxySession`). While attached, its key is valid."""
+
+    def attach(self, accountant: ModelAccountant) -> None: ...
+
+    def detach(self) -> None: ...
+
+
+def execute(
+    sink: RunSink,
+    run: PreparedRun,
+    adapter: ModelAdapter,
+    clock=time.monotonic,
+    *,
+    via_proxy: ProxyAttachment | None = None,
+) -> None:
     """Run one prepared run to a terminal state. Model and tool failures are recorded, not raised;
-    only SinkFailure escapes (the run was abandoned)."""
+    only SinkFailure escapes (the run was abandoned).
+
+    With `via_proxy` the loop does no model accounting of its own: `adapter` is a client of the proxy, which
+    accounts every call through the same `ModelAccountant` (so nothing is counted twice) and refuses over-budget
+    or cancelled calls. It exists to prove the proxy is equivalent to a direct call."""
     pinned, profile = run.pinned, run.pinned.profile
     tools = run.tools or BuiltinTools([], {})
     specs = tools.specs()
     server_of = getattr(tools, "server_of", None) or (lambda name: None)
     settings = pinned.agent.runtime.model
-    dropped: set[str] = set()  # settings the provider rejected; optional ones are not sent again this run
     # The agent can only narrow the profile's cap. The guard keeps the profile cap: a larger worst case is safe.
     out_cap = output_cap(pinned)
     guard = BudgetGuard(run.budget, run.reserved_tokens, profile.max_output_tokens, clock, run.cancelled)
-    in_tokens = out_tokens = 0
     artifacts: list[ArtifactRef] = []
-    status, reason = "failed", "internal_error"
+    status: Literal["succeeded", "failed", "cancelled"] = "failed"
+    reason = "internal_error"
     system, messages = first_turn(pinned, run.instruction)
     started = clock()
     records: list[dict] = []
@@ -265,150 +255,44 @@ def execute(sink: RunSink, run: PreparedRun, adapter: ModelAdapter, clock=time.m
     def elapsed():
         return round(clock() - started, 3)
 
+    acct = ModelAccountant(
+        sink, profile, settings, guard, out_cap, clock, run.record_transcript, records, elapsed=elapsed
+    )
+    if via_proxy is not None:
+        via_proxy.attach(acct)
+
     try:
         sink.append("run.started", status="running")
         recorded = _record_manifest(sink, run, specs, server_of, artifacts)
         while recorded:
-            prompt_bytes = _prompt_bytes(system, messages, specs)
-            stop = guard.check(prompt_bytes)
-            if stop:
-                status, reason = ("cancelled", "cancelled_by_user") if stop == "cancelled" else ("failed", stop)
-                break
-            turn = guard.turns + 1
-            sink.append(
-                "model.request",
-                {
-                    "turn": turn,
-                    "profile": profile.id,
-                    "prompt_bytes": prompt_bytes,
-                    "max_output_tokens": out_cap,
-                    "tools": len(specs),
-                },
-            )
-            call_start = clock()
-            response = None
-            while response is None:
-                settings_kw: dict[str, Any] = {"settings": settings, "dropped": frozenset(dropped)} if settings else {}
+            if via_proxy is not None:
+                # The proxy accounts for the call (budget, events, usage, transcript); this loop only sends it.
                 try:
                     response = adapter.converse(
                         system=system,
                         messages=list(messages),
                         tools=specs,
                         max_output_tokens=out_cap,
-                        timeout_seconds=min(float(profile.timeout_seconds), guard.remaining_seconds()),
-                        **settings_kw,
+                        timeout_seconds=min(float(profile.timeout_seconds), guard.remaining_seconds()) + 5.0,
                     )
                 except SinkFailure:
                     raise
-                except Exception as exc:  # noqa: BLE001  # the endpoint failed after the adapter's own retries
-                    hits = []
-                    if settings:
-                        status_code, text = model_error_text(exc)
-                        hits = rejected_settings(resolve(profile, settings, frozenset(dropped)), status_code, text)
-                    blocking = next((h for h in hits if h.name not in settings.optional), None) if settings else None
-                    if hits and blocking is None:
-                        # Only optional settings are named: drop them for the rest of the run, resend this turn.
-                        for h in hits:
-                            dropped.add(h.name)
-                            sink.append(
-                                "model.setting_dropped", {"turn": turn, "setting": h.name, "wire_name": h.wire_name}
-                            )
-                        continue
-                    if blocking is not None:
-                        # A configuration fault, neither the agent's skill nor a platform loss: ends unscored.
-                        sink.append(
-                            "model.error",
-                            {
-                                "turn": turn,
-                                "code": "setting_rejected",
-                                "setting": blocking.name,
-                                "wire_name": blocking.wire_name,
-                            },
-                        )
-                        status, reason = "failed", "setting_rejected"
-                        break
-                    # An infrastructure loss, not the agent's doing. The detail is the class and HTTP status only.
-                    sink.append("model.error", {"turn": turn, "code": model_error_reason(exc)})
-                    status, reason = "failed", "provider_error"
+                except Exception as exc:  # noqa: BLE001  # the proxy refused the call or the endpoint failed
+                    if acct.ended is None:  # the proxy never accounted for it (it could not be reached)
+                        sink.append("model.error", {"turn": guard.turns + 1, "code": model_error_reason(exc)})
+                        acct.ended = ("failed", "provider_error")
+                    status, reason = acct.ended
                     break
-            if response is None:
-                break
-            latency_ms = int((clock() - call_start) * 1000)
-            guard.record(response.input_tokens, response.output_tokens)
-            in_tokens += response.input_tokens
-            out_tokens += response.output_tokens
-            ids = {
-                k: v
-                for k, v in (
-                    ("provider", response.provider),
-                    ("response_id", response.response_id),
-                    ("model", response.model),
-                )
-                if v is not None
-            }
-            # All four keys when anything was reported (null = not reported); omitted when nothing was.
-            served = response.served.model_dump() if response.served and response.served.reported() else {}
-            pin_miss = _pin_miss(profile, response.served)
-            fallbacks = bool(profile.provider_pin and profile.provider_pin.allow_fallbacks)
-            sink.append(
-                "model.response",
-                {
-                    "turn": turn,
-                    "stop_reason": response.stop_reason,
-                    "tool_calls": len(response.tool_calls),
-                    "latency_ms": latency_ms,
-                    **ids,
-                    **({"served": served} if served else {}),
-                    # A fallback pin lets the router use other providers: noted, never a failure.
-                    **({"provider_pin_warning": pin_miss} if pin_miss and fallbacks else {}),
-                },
-            )
-            sink.append(
-                "usage.recorded",
-                {
-                    "turn": turn,
-                    "input_tokens": response.input_tokens,
-                    "output_tokens": response.output_tokens,
-                    "total_tokens": response.input_tokens + response.output_tokens,
-                    "cache_read_tokens": response.cache_read_tokens,
-                    "cache_write_tokens": response.cache_write_tokens,
-                    "reasoning_tokens": response.reasoning_tokens,
-                    **({"cost_usd": response.cost_usd} if response.cost_usd is not None else {}),
-                },
-            )
-            if run.record_transcript:
-                records.append(
-                    {
-                        "type": "assistant",
-                        "turn": turn,
-                        "t": elapsed(),
-                        "latency_ms": latency_ms,
-                        "stop_reason": response.stop_reason,
-                        "text": response.text,
-                        "reasoning": response.reasoning,
-                        "tool_calls": [
-                            {"id": c.id, "name": c.name, "arguments": c.arguments} for c in response.tool_calls
-                        ],
-                        "usage": {
-                            "input_tokens": response.input_tokens,
-                            "output_tokens": response.output_tokens,
-                            "cache_read_tokens": response.cache_read_tokens,
-                            "cache_write_tokens": response.cache_write_tokens,
-                            "reasoning_tokens": response.reasoning_tokens,
-                            "cost_usd": response.cost_usd,
-                        },
-                        "provider": response.provider,
-                        "response_id": response.response_id,
-                        "model": response.model,
-                        **({"served": served} if served else {}),
-                    }
-                )
+                turn = guard.turns
+            else:
+                outcome = acct.call(adapter, system, messages, specs)
+                if outcome.stop or outcome.failure:
+                    status, reason = acct.ended or ("failed", "internal_error")
+                    break
+                if outcome.response is None:
+                    raise AssertionError("a call that neither stopped nor failed has a response")
+                response, turn = outcome.response, outcome.turn
             messages.append(Message("assistant", response.text, response.tool_calls))
-            if pin_miss and not fallbacks:
-                # Served outside the pin: an infrastructure loss (not scored), with what was expected and served.
-                sink.append("model.error", {"turn": turn, "code": "provider_mismatch", **pin_miss})
-                status, reason = "failed", "provider_mismatch"
-                break
 
             if response.stop_reason == "tool_use":
                 if not response.tool_calls:
@@ -420,7 +304,7 @@ def execute(sink: RunSink, run: PreparedRun, adapter: ModelAdapter, clock=time.m
                     server = {"server": s} if (s := server_of(call.name)) else {}
                     sink.append(
                         "tool.call",
-                        {"turn": turn, "name": call.name, "argument_bytes": _size(call.arguments), **server},
+                        {"turn": turn, "name": call.name, "argument_bytes": size_of(call.arguments), **server},
                     )
                     tool_start = clock()
                     result = _invoke(tools, call)
@@ -481,6 +365,9 @@ def execute(sink: RunSink, run: PreparedRun, adapter: ModelAdapter, clock=time.m
     except Exception as exc:  # noqa: BLE001  # class name only; messages may echo prompts
         sink.append("run.internal_error", {"code": type(exc).__name__})
         status, reason = "failed", "internal_error"
+    finally:
+        if via_proxy is not None:
+            via_proxy.detach()  # the run key stops working the moment the loop ends
 
     if run.outputs is not None and _collect_outputs(sink, run.outputs, artifacts) and status == "succeeded":
         status, reason = "failed", "artifact_error"
@@ -494,7 +381,7 @@ def execute(sink: RunSink, run: PreparedRun, adapter: ModelAdapter, clock=time.m
     if settings:
         # The final status of every setting the agent set: only here is `rejected` known (the manifest is
         # written before the run).
-        final = resolve(profile, settings, frozenset(dropped))
+        final = resolve(profile, settings, frozenset(acct.dropped))
         sink.append(
             "run.settings",
             {
@@ -513,8 +400,8 @@ def execute(sink: RunSink, run: PreparedRun, adapter: ModelAdapter, clock=time.m
         dirty=pinned.dirty,
         definition_digest=pinned.definition_digest,
         model_profile_revision=pinned.profile_digest,
-        input_tokens=in_tokens,
-        output_tokens=out_tokens,
+        input_tokens=acct.in_tokens,
+        output_tokens=acct.out_tokens,
         tokens_used=guard.tokens_used,
         terminal_reason=reason,
         artifacts=artifacts,
