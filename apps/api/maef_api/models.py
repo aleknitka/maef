@@ -133,6 +133,14 @@ class Pricing(BaseModel):
     as_of: date
 
 
+class ProviderPin(BaseModel):
+    """Which upstream providers a router (OpenRouter) may use, sent as the request's `provider` object."""
+
+    model_config = ConfigDict(extra="forbid")
+    order: list[str] = Field(min_length=1)
+    allow_fallbacks: bool = False
+
+
 class ModelEndpointProfile(BaseModel):
     """Model endpoint profile (see docs/ARCHITECTURE.md). Never embeds credentials."""
 
@@ -155,6 +163,8 @@ class ModelEndpointProfile(BaseModel):
     max_output_tokens: int = Field(default=4096, ge=1, le=1_000_000)
     # Optional prices for cost estimates and an experiment's dollar ceiling; no pricing means "unknown".
     pricing: Pricing | None = None
+    # Pin the upstream provider (OpenAI-compatible routers such as OpenRouter); None sends no `provider` object.
+    provider_pin: ProviderPin | None = None
 
     @model_validator(mode="after")
     def _dialect_matches_endpoint(self):

@@ -35,6 +35,7 @@ INFRASTRUCTURE_REASONS: frozenset[str] = frozenset(
     {
         "worker_lost",  # lease expired or the worker gave up on the control plane
         "provider_error",  # model endpoint failed after the adapter's own retries
+        "provider_mismatch",  # a provider-pinned call was served by a provider outside the pin's order
         "sandbox_error",
         "artifact_error",  # artifact store failed (for example ENOSPC)
         "internal_error",

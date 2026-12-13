@@ -8,6 +8,7 @@ sandbox profile), plus `sandbox-profiles/`, `mcp-servers/` and `model-profiles/`
 
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlparse
 
 import yaml
 from pydantic import BaseModel, ValidationError
@@ -210,6 +211,17 @@ def lint_repo(root: Path | str, only_agent: str | None = None) -> list[Finding]:
         sandboxes = _lint_files(root, "sandbox-profiles", SandboxProfile, out)
         mcps = _lint_files(root, "mcp-servers", McpServerManifest, out)
         models = _lint_files(root, "model-profiles", ModelEndpointProfile, out)
+        for model_id, mp in models.items():
+            base_url = getattr(mp.endpoint, "base_url", None)
+            host = (urlparse(base_url).hostname if base_url else None) or mp.endpoint.kind
+            if mp.provider_pin and host != "openrouter.ai":
+                out.append(
+                    Finding(
+                        path=f"model-profiles/{model_id}.yaml",
+                        severity="warning",
+                        message=f"provider_pin is only honoured by OpenRouter; {mp.id} uses {host}",
+                    )
+                )
         for server_id, m in mcps.items():
             if m.network == "allowlist" and any(h.strip() == "*" for h in m.allowed_hosts):
                 out.append(

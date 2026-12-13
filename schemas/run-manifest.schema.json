@@ -405,6 +405,19 @@
           "title": "Profile Version",
           "type": "string"
         },
+        "provider_pin": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Provider Pin"
+        },
         "timeout_seconds": {
           "title": "Timeout Seconds",
           "type": "integer"

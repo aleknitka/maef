@@ -75,6 +75,9 @@ Phase 1 of the roadmap: runs you can trust.
   run records whether the turns agreed (`served_consistent`, `served_values`). The experiment report shows the served
   models per arm and warns about inconsistent or mixed serving. Bedrock records nothing, since its replies do not name
   the model served.
+- Provider pinning (phase 2.3): a model profile may set `provider_pin` (`order`, `allow_fallbacks`) to send OpenRouter's
+  `provider` object. A turn served by a provider outside `order` ends the run as an infrastructure loss
+  (`provider_mismatch`), unless `allow_fallbacks` is set, which records `provider_pin_warning` instead.
 - Run endings: every terminal reason is an agent outcome or an infrastructure loss (`ending` on the run record);
   bench reports leave losses out of the score. Model endpoint failures end as `provider_error`.
 - `maef admin account reset` starts a new budget period (audited).
