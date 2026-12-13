@@ -36,13 +36,135 @@ An agent and its model profile pinned for a run (`Definitions.resolve`): `agent`
 ## ExecutionEvent, ResultManifest, run ledger (implemented)
 Ledger backends: `MAEF_DB` is a SQLite path (default `runs/maef.db`) or a `postgresql://user:pass@host/db` URL (needs the optional `postgres` extra, psycopg 3); the same `Ledger` interface and test suite run on both, and `Ledger.open(target)` picks the adapter. Postgres starts at the latest schema (`schema_version` table, BIGINT tokens, JSONB payloads); admission locks the budget account row (`FOR UPDATE`) and `claim` leases the oldest queued run with `FOR UPDATE SKIP LOCKED`, so many API and worker processes can share one database. `run_events` and `audit_log` reject UPDATE/DELETE on both (SQLite triggers, a Postgres trigger function). `run_events` is append-only (triggers reject UPDATE/DELETE) with gapless `seq` per run. Usage is integer tokens as reported by the provider. Admission reserves `min(max_tokens, worst-case tokens)` in one write transaction (`BEGIN IMMEDIATE` on SQLite, row locks on Postgres) and fails closed on dirty or unknown git state (dirty allowed only with an explicit flag, recorded in the `task.created` event). `settle` charges the actual tokens and returns the remainder. Read-only `GET /api/v1/runs` and `GET /api/v1/runs/{id}`.
 
+## Experiment scheduler (implemented, phase 3.3)
+
+The scheduler runs an experiment's planned slots as runs, a few at a time, then marks the experiment `finished`.
+Code: `apps/api/maef_api/experiments/run.py` (`Scheduler`, `LocalBackend`, `ExperimentBackend`, `order_slots`,
+`SchedulerResult`). The ledger is the only state. Each `run()` rebuilds its work from the stored slots, so a crash,
+a stop or a new process resumes from the ledger. The scheduler is in-process only: there is no CLI command or HTTP
+route yet. Both come in task 3.5, which also adds an HTTP backend.
+
+### Run order
+
+`order_slots(slots, arms_in_spec_order, shuffle_seed)` orders the slots in blocks. A block is one `(seed, noise,
+repeat)` combination that holds every arm. The block order and each block's arm order are drawn from
+`random.Random(shuffle_seed)`, so the same inputs always give the same order, and every slot appears once.
+
+Example with two arms, `with-skill` (W) and `without-skill` (O), and two blocks (seed 1 and seed 2, noise 0,
+repeat 1). One possible order is:
+
+```
+seed 2: O, W
+seed 1: W, O
+```
+
+The arm order inside each block is shuffled, so the arms are spread over the run and time drift or rate limits
+hit them evenly. The run `W, W` spans the last slot of one block and the first of the next. When every block
+holds every arm, no arm runs more than `MAX_RUN_OF_SAME_ARM` (2) times in a row. Slots are submitted in this
+order, so a stop leaves a prefix of it: whole blocks, except possibly the last one.
+
+### Concurrency
+
+`concurrency` (default 1) is the most runs in flight at once. Runs already in flight from an earlier process count
+against it. The scheduler submits queued slots while there is capacity. It then sleeps `poll_seconds` (default 1.0)
+and checks each in-flight run.
+
+### Retries and abandonment
+
+When a run ends, its ending (`ending_of` on the terminal reason) decides what happens:
+
+- An agent ending (`succeeded`, `failed` or `cancelled`) is the result. The slot is done and `on_finished` is called.
+- An infrastructure ending is not the agent's result. Any reason that `ending_of` does not map to an agent ending
+  counts as infrastructure. If the slot's attempt number is below `max_attempts` (default 3), the scheduler adds the
+  next attempt (`add_attempt`) and puts the slot at the front of the queue. Otherwise it abandons the slot
+  (`abandon`). The ledger allows a new attempt only after an infrastructure ending; earlier attempts are kept.
+
+### Stop and resume
+
+- `stop(reason="stopped_by_user")` is thread-safe. The loop submits nothing new, and `run()` returns with the
+  experiment `stopped` and `stop_reason` set.
+- Runs already submitted are not cancelled. They keep going, and the next `run()` follows them.
+- A `KeyboardInterrupt` during the loop is treated as `stopped_by_user`.
+- `run()` clears the stop flag when it starts. So calling `run()` again on the same `Scheduler` resumes the
+  experiment. A `stop()` called while `run()` is not executing is forgotten.
+- On each `run()` the scheduler reads the slots. Planned slots are queued. Submitted slots whose runs are still going
+  are followed. Submitted slots whose runs have already ended are settled as if they had just ended.
+- No slot runs twice. Admission refuses a slot that is already filled (`slot_taken`), and only slots that are
+  `planned` with no run are queued.
+
+### Admission refusals
+
+`submit` can be refused with a code from admission (`LocalBackend` maps `AdmissionRejected` to `SubmitRefused`):
+
+- `slot_taken` means another scheduler filled the slot first. This scheduler follows the run in the slot if it is
+  `submitted`. If the slot was abandoned meanwhile, it counts as done. The experiment keeps running.
+- Any other code (for example `insufficient_budget`, `dirty`, `experiment_closed`, `slot_arm_mismatch`,
+  `slot_unknown`) stops the experiment. The slot goes back to the front of the queue, still `planned`, and nothing is
+  abandoned. `stop_reason` is the code. Fix the cause and run again to submit the slot.
+
+### Hooks
+
+- `on_finished(slot, run)` is called when an agent ending is seen, before the `finished` progress event. It is at
+  least once: a resumed scheduler calls it again for slots it finds already finished at start, and a crash can lose
+  the first call. Make it idempotent. If it raises, the exception leaves `run()` and the experiment stays `running`,
+  as it does after a crash. A later `run()` resumes it.
+- `on_progress(Progress)` is called after each step. `Progress` has `event`, `slot`, `attempt`, `run_id`, `done`,
+  `total`, `in_flight`, `queued` and `reason`. `attempt` is the slot's latest attempt, read from the store, so a
+  resumed attempt-2 slot reports 2. The events are:
+  - `submitted`, `finished`, `retried` and `abandoned`, for a slot. `reason` is None.
+  - `stopped`, once, after the experiment's status is set to `stopped`, for any stop reason. `slot`, `attempt` and
+    `run_id` are None, and `reason` carries the stop reason.
+  An exception from it behaves as above.
+
+### Start-up checks
+
+- A finished experiment is refused: `run()` raises `SchedulerError` with code `experiment_finished`.
+- If a run's slot cannot be found when the run ends (the store changed under the scheduler), `run()` raises
+  `SchedulerError` with code `slot_missing`.
+- An arm with an inline `overrides` block makes `run()` raise `NotImplementedError`, before the experiment's status
+  changes. Named variants (`agent@variant`) run normally.
+
+### SchedulerResult
+
+`run()` returns a `SchedulerResult`:
+
+- `experiment_id`, `status` (`finished` or `stopped`) and `stop_reason` (None when finished).
+- `outcomes`: a count of slots by their latest attempt, with the keys `succeeded`, `failed`, `cancelled`, `abandoned`,
+  `in_flight`, `awaiting_retry` and `planned`. `in_flight` is a slot whose run is live. `awaiting_retry` is a slot
+  whose latest run ended as an infrastructure loss and has no retry attempt recorded yet. A slot with a planned
+  retry is `planned`.
+- `attempts_used`: the sum of the latest attempt numbers. `retries`: the attempts beyond the first.
+- `abandoned`: the `SlotKey`s that were abandoned.
+
+### Backend protocol
+
+`ExperimentBackend` is a structural protocol with these methods:
+
+- `experiment(id) -> ExperimentRecord`, `slots(id) -> list[ExperimentSlot]`, `spec(id) -> ExperimentSpec`
+- `set_status(id, status, reason=None)`
+- `add_attempt(key) -> int`, `abandon(key)`
+- `submit(agent_ref, instruction, budget, slot) -> run id`, which raises `SubmitRefused(code, message)` on refusal
+- `run(run_id) -> RunRecord | None`
+
+`LocalBackend(ledger, runs)` is the in-process version. It calls the ledger and `Runs` directly. An unknown experiment
+raises `SchedulerError` with code `experiment_unknown`. Store errors from `set_status`, `add_attempt` and `abandon`
+(for example `AdmissionError`) propagate unchanged.
+
+### Not implemented yet
+
+- The `maef experiment run` CLI command and the HTTP routes (task 3.5), and the HTTP backend.
+- Cancelling in-flight runs on stop. Stop only prevents new submissions.
+- Enforcing `ceiling_usd`, and any use of `splits`.
+- Inline `overrides` (refused, see above).
+- Reports and statistics (phase 4).
+
 ## Experiment store (implemented, phase 3.2)
 
 The ledger stores experiments, their planned slots, and the slot a run fills when it is admitted. Code:
 `ledger.py` (the methods below), `models.py` (`SlotKey`, `RunExperiment`, `ExperimentRecord`, `ExperimentSlot`,
 `EXPERIMENT_STATUSES`, `SLOT_STATES`), `runs.py` (passes `RunRequest.experiment` to admission). The tables are
-SQLite migration 11 (`_sql_sqlite.py`) and Postgres migration 4 (`_sql_postgres.py`). There are no API routes, CLI
-commands or scheduler for experiments yet (tasks 3.3 to 3.5).
+SQLite migration 11 (`_sql_sqlite.py`) and Postgres migration 4 (`_sql_postgres.py`). There are no API routes or CLI
+commands for experiments yet (task 3.5). The scheduler that fills the slots is described in "Experiment scheduler".
 
 ### Tables
 
@@ -56,7 +178,7 @@ commands or scheduler for experiments yet (tasks 3.3 to 3.5).
 | `git_rev`, `created_by`, `created_at` | The revision and the principal that stored it, and the time. |
 | `status` | `planned` (the default), `running`, `stopped` or `finished`. |
 | `stop_reason` | Free text, set with the status. |
-| `shuffle_seed` | The seed given, or 31 random bits. Stored only: nothing shuffles yet. |
+| `shuffle_seed` | The seed given, or 31 random bits. `order_slots` uses it for the run order (see Experiment scheduler). |
 | `ceiling_usd` | From the spec. Stored, not used. |
 | `arms` | JSON map from arm name to `{agent, fingerprint, definition_digest, profile_digest}`, as passed in. |
 
@@ -70,9 +192,11 @@ ordinary run.
 
 ### Statuses, slot states and attempts
 
-- Experiment statuses: `planned`, `running`, `stopped`, `finished`. The ledger never sets `running` on its own.
-  `set_experiment_status` accepts any valid value with no transition rules. Admission refuses an experiment that is
-  `stopped` or `finished`; a `planned` or `running` experiment accepts runs.
+- Experiment statuses: `planned`, `running`, `stopped`, `finished`. The ledger never sets `running` on its own; the
+  scheduler does.
+- `finished` is terminal. `set_experiment_status` refuses any move out of `finished` with `experiment_finished`.
+  Other status changes have no transition rules. Admission refuses an experiment that is `stopped` or `finished`
+  (`experiment_closed`); a `planned` or `running` experiment accepts runs.
 - Slot states: `planned` (no run), `submitted` (linked to a run), `abandoned`.
 - `create_experiment` stores one attempt-1 slot per planned run, in state `planned`.
 - A new attempt (`add_attempt`) is allowed only when the latest attempt is linked to a run that ended as an
@@ -110,10 +234,10 @@ carries the slot.
 buckets are counted separately:
 
 - State: `planned`, `submitted`, `abandoned`, by the slot's state.
-- Run, only for a slot whose latest attempt has a run. Each such slot falls into exactly one bucket: `in_flight` when
-  the run is not terminal, else `infrastructure_loss` when the run's `ending` is `infrastructure`, else `succeeded`,
-  `failed` or `cancelled` by the run's status. The state is not checked, so an abandoned slot with a finished run is
-  counted in a run bucket too.
+- Run, only for a slot in state `submitted` whose latest attempt has a run. Each such slot falls into exactly one
+  bucket: `in_flight` when the run is not terminal, else `infrastructure_loss` when the run's `ending` is
+  `infrastructure`, else `succeeded`, `failed` or `cancelled` by the run's status. An abandoned slot's run is not
+  counted in any run bucket; it counts as `abandoned` only.
 
 Keys: `planned`, `submitted`, `abandoned`, `succeeded`, `failed`, `cancelled`, `infrastructure_loss`, `in_flight`.
 
@@ -127,19 +251,19 @@ Keys: `planned`, `submitted`, `abandoned`, `succeeded`, `failed`, `cancelled`, `
 - `experiment_spec(id)`: the spec bytes as submitted, or None.
 - `experiment_slots(id)`: every attempt of every slot, with its run status and ending, ordered by seed, noise, repeat,
   arm and attempt.
-- `set_experiment_status(id, status, stop_reason=None)`: sets the status. Raises `ValueError` for an unknown status and
-  `UnknownExperiment` for an unknown id.
+- `set_experiment_status(id, status, stop_reason=None)`: sets the status. Raises `ValueError` for an unknown status,
+  `UnknownExperiment` for an unknown id, and `AdmissionError` `experiment_finished` when moving out of `finished`.
 - `add_attempt(key)`: adds the next attempt (see Attempts) and returns its number.
 - `abandon_slot(key)`: marks the latest attempt `abandoned`. Refused with `slot_live` while it is linked to a
-  non-terminal run. A slot whose run has finished can be abandoned, and the experiment's status is not checked.
+  non-terminal run, and with `experiment_finished` on a finished experiment. A slot whose run has finished can be
+  abandoned, including on a stopped experiment.
 - `admit(..., slot=SlotKey)`: admission with the link above.
 
 ### Not implemented yet
 
-- Routes, CLI commands and a scheduler for experiments (tasks 3.3 to 3.5). Nothing in `apps/api/maef_api` calls the
+- Routes and CLI commands for experiments (task 3.5). Outside the scheduler, nothing in `apps/api/maef_api` calls the
   store methods above except `admit`, and `maef experiment plan` still only prints.
-- Experiment transitions to `running`, `stopped` and `finished`, and any stop on a ceiling.
-- Shuffled execution order (`shuffle_seed` is stored only) and the use of `ceiling_usd`.
+- Stopping an experiment on `ceiling_usd`. The value is stored and not read.
 - Reports and statistics (phase 4).
 
 ## Experiment spec (implemented, phase 3.1)
@@ -147,8 +271,9 @@ Keys: `planned`, `submitted`, `abandoned`, `succeeded`, `failed`, `cancelled`, `
 An experiment spec is one YAML file that says what to compare. It lists two or more arms (each an agent, or an
 agent with a variant), one task family, the seeds and noise levels, the number of repeats and the metrics.
 Code: `apps/api/maef_api/experiments/spec.py` (models, validation, plan), `cli.py` (`maef experiment`),
-`lint.py` (`lint_experiments`), and `schemas/experiment-spec.schema.json`. Nothing runs yet. Storage is in the experiment store (above).
-Running, reports and statistics come in tasks 3.3 to 3.5 and phase 4.
+`lint.py` (`lint_experiments`), and `schemas/experiment-spec.schema.json`. The CLI does not run anything. Storage is in
+the experiment store (above), and the scheduler that runs a stored experiment is in "Experiment scheduler". The CLI
+and routes come in task 3.5; reports and statistics in phase 4.
 
 Example (`experiments/examples/skill-ablation.yaml`):
 
