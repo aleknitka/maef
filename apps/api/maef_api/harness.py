@@ -286,6 +286,8 @@ def execute(sink: RunSink, run: PreparedRun, adapter: ModelAdapter, clock=time.m
                 )
                 if v is not None
             }
+            # All four keys when anything was reported (null = not reported); omitted when nothing was.
+            served = response.served.model_dump() if response.served and response.served.reported() else {}
             sink.append(
                 "model.response",
                 {
@@ -294,6 +296,7 @@ def execute(sink: RunSink, run: PreparedRun, adapter: ModelAdapter, clock=time.m
                     "tool_calls": len(response.tool_calls),
                     "latency_ms": latency_ms,
                     **ids,
+                    **({"served": served} if served else {}),
                 },
             )
             sink.append(
@@ -333,6 +336,7 @@ def execute(sink: RunSink, run: PreparedRun, adapter: ModelAdapter, clock=time.m
                         "provider": response.provider,
                         "response_id": response.response_id,
                         "model": response.model,
+                        **({"served": served} if served else {}),
                     }
                 )
             messages.append(Message("assistant", response.text, response.tool_calls))

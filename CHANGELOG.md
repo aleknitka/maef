@@ -71,6 +71,10 @@ Phase 1 of the roadmap: runs you can trust.
   per-split comparisons, descriptive noise levels, losses and cost. Each build is stored by content digest, so
   unchanged data is not stored twice. The schema is `schemas/experiment-report.schema.json`. See "Experiment report" in
   `packages/contracts/CONTRACTS.md` and [docs/STATISTICS.md](docs/STATISTICS.md).
+- Served-model capture (phase 2.2): each model call records what the provider reported about who served it, and each
+  run records whether the turns agreed (`served_consistent`, `served_values`). The experiment report shows the served
+  models per arm and warns about inconsistent or mixed serving. Bedrock records nothing, since its replies do not name
+  the model served.
 - Run endings: every terminal reason is an agent outcome or an infrastructure loss (`ending` on the run record);
   bench reports leave losses out of the score. Model endpoint failures end as `provider_error`.
 - `maef admin account reset` starts a new budget period (audited).

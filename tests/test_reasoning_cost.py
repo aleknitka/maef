@@ -25,7 +25,7 @@ from maef_api.adapters.openai_compatible import OpenAICompatibleAdapter
 from maef_api.credentials import Credentials
 from maef_api.harness import LedgerSink, PreparedRun, execute
 from maef_api.ledger import Ledger
-from maef_api.models import Budget
+from maef_api.models import Budget, ServedModel
 from maef_api.tools import ToolResult
 from test_http_adapters import Fake, make_profile
 from test_run_execution import definition
@@ -92,6 +92,7 @@ def test_openrouter_style_reply_is_fully_parsed(fake_server):
         provider="OpenAI",
         response_id="gen-1729",
         model="openai/gpt-4o-mini",
+        served=ServedModel(model_id="openai/gpt-4o-mini", provider="OpenAI"),
         reasoning="Think first.",
     )
 

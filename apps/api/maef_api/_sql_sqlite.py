@@ -229,6 +229,11 @@ MIGRATIONS = [
     );
     CREATE INDEX experiment_reports_experiment ON experiment_reports (experiment_id);
     """,
+    # Served model (maef#426): consistency of what the provider reported across a run's turns, set on settle.
+    """
+    ALTER TABLE runs ADD COLUMN served_consistent INTEGER;
+    ALTER TABLE runs ADD COLUMN served_values TEXT;
+    """,
 ]
 
 

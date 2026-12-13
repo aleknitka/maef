@@ -1,4 +1,4 @@
-from ..models import BedrockEndpoint, ModelEndpointProfile
+from ..models import BedrockEndpoint, ModelEndpointProfile, ServedModel
 from .base import (
     Message,
     ModelResponse,
@@ -119,4 +119,6 @@ class BedrockAdapter:
             output_tokens=usage["outputTokens"],
             cache_read_tokens=cache_read,
             cache_write_tokens=cache_write,
+            # Converse reports no served model id (only the requested one, which is not copied here).
+            served=ServedModel(),
         )

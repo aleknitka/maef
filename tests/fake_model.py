@@ -36,7 +36,18 @@ def _latency() -> float:
         return 0.0
 
 
-def _completion(body: dict, number: int) -> dict:
+def _served_fields(served, body: dict) -> dict:
+    """Extra reply fields (`model`, `provider`, `system_fingerprint`) for this turn. `served` is one dict for every
+    turn or a list of dicts, one per turn (the turn is the number of assistant messages already in the request;
+    the last entry repeats). A key left out is not sent, so a test can
+    report a field on some turns only. The reply still echoes the requested model; `"model": None` omits it."""
+    if isinstance(served, list):
+        turn = sum(1 for m in body.get("messages", []) if m.get("role") == "assistant")
+        served = served[min(turn, len(served) - 1)] if served else {}
+    return {k: v for k, v in (served or {}).items() if k in ("model", "provider", "system_fingerprint")}
+
+
+def _completion(body: dict, number: int, served=None) -> dict:
     if any(message.get("role") == "tool" for message in body.get("messages", [])):
         message = {"role": "assistant", "content": f"The time is now (fake) #{number}."}
         finish_reason, usage = "stop", {"prompt_tokens": 160, "completion_tokens": 30}
@@ -50,13 +61,15 @@ def _completion(body: dict, number: int) -> dict:
         }
         finish_reason, usage = "tool_calls", {"prompt_tokens": 100, "completion_tokens": 20}
     usage = {**usage, "total_tokens": usage["prompt_tokens"] + usage["completion_tokens"]}
-    return {
+    reply = {
         "id": f"fake-{number}",
         "object": "chat.completion",
         "model": body.get("model", "fake"),
         "choices": [{"index": 0, "message": message, "finish_reason": finish_reason}],
         "usage": usage,
+        **_served_fields(served, body),
     }
+    return {k: v for k, v in reply.items() if v is not None}  # "model": None leaves the model out of the reply
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -73,7 +86,7 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(400, {"error": {"message": "invalid JSON"}})
             return
         time.sleep(_latency())
-        self._send(200, _completion(body, next(_counter)))
+        self._send(200, _completion(body, next(_counter), self.server.served))
 
     def _send(self, status: int, payload: dict) -> None:
         raw = json.dumps(payload).encode()
@@ -87,11 +100,15 @@ class _Handler(BaseHTTPRequestHandler):
 class FakeModelServer(ThreadingHTTPServer):
     daemon_threads = True
     request_queue_size = 256
+    # Served-model fields to report (see _served_fields): a dict, or a list of dicts for one per turn.
+    served: dict | list[dict] | None = None
 
 
-def make_server(port: int = 0, host: str = "127.0.0.1") -> FakeModelServer:
+def make_server(port: int = 0, host: str = "127.0.0.1", served: dict | list[dict] | None = None) -> FakeModelServer:
     """A bound, not yet serving, fake model. Port 0 picks a free port (see server_address)."""
-    return FakeModelServer((host, port), _Handler)
+    server = FakeModelServer((host, port), _Handler)
+    server.served = served
+    return server
 
 
 def main() -> None:

@@ -402,6 +402,21 @@ class ExecutionEvent(BaseModel):
     payload: dict = Field(default_factory=dict)
 
 
+class ServedModel(BaseModel):
+    """What the provider reported about who served one model call. A field is None when the provider did not
+    report it; nothing is inferred (the requested model id is never copied here)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    model_id: str | None = None
+    provider: str | None = None
+    system_fingerprint: str | None = None
+    route: str | None = None
+
+    def reported(self) -> dict[str, str]:
+        return {k: v for k, v in self.model_dump().items() if v is not None}
+
+
 class RunRecord(BaseModel):
     id: str
     kind: Literal["agent", "decision"] = "agent"
@@ -424,6 +439,11 @@ class RunRecord(BaseModel):
     variant: str | None = None
     # The experiment slot the run fills; None for an ordinary run.
     experiment: RunExperiment | None = None
+    # Served-model consistency over the run's model.response events (see served.py): True when every turn that
+    # reported agrees, False when they disagree, None when no turn reported anything (or the run is not settled).
+    served_consistent: bool | None = None
+    # The distinct served (model_id, provider, system_fingerprint) tuples with the number of turns each.
+    served_values: list[dict] | None = None
 
     @computed_field  # type: ignore[prop-decorator]
     @property
