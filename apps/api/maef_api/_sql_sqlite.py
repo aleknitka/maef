@@ -213,6 +213,9 @@ MIGRATIONS = [
     );
     CREATE INDEX run_scores_metric ON run_scores (metric, version);
     """,
+    """
+    ALTER TABLE run_scores ADD COLUMN note TEXT;
+    """,
 ]
 
 

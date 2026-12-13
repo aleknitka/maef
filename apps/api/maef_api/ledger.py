@@ -740,7 +740,7 @@ class Ledger:
         return {r["grader"]: self.d.load_json(r["result"]) for r in rows}
 
     def record_run_scores(self, run_id: str, rows: "builtins.list[ScoreRow]") -> int:
-        """Upsert one row per (run, metric, version); scoring again replaces the value and error. Returns the
+        """Upsert one row per (run, metric, version); scoring again replaces the value, error and note. Returns the
         number of rows written. Older versions' rows are never touched."""
         if not rows:
             return 0
@@ -749,19 +749,19 @@ class Ledger:
                 raise UnknownRun(run_id)
             for r in rows:
                 conn.execute(
-                    "INSERT INTO run_scores (run_id, metric, version, value, error, scored_at) "
-                    "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (run_id, metric, version) DO UPDATE SET "
-                    "value=excluded.value, error=excluded.error, scored_at=excluded.scored_at",
-                    (run_id, r.metric, r.version, r.value, r.error, r.scored_at),
+                    "INSERT INTO run_scores (run_id, metric, version, value, error, note, scored_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (run_id, metric, version) DO UPDATE SET "
+                    "value=excluded.value, error=excluded.error, note=excluded.note, scored_at=excluded.scored_at",
+                    (run_id, r.metric, r.version, r.value, r.error, r.note, r.scored_at),
                 )
         return len(rows)
 
     def run_scores(self, run_id: str, latest_only: bool = False) -> builtins.list[dict]:
-        """{metric, version, value, error, scored_at} per stored row, ordered by metric then version.
+        """{metric, version, value, error, note, scored_at} per stored row, ordered by metric then version.
         `latest_only` keeps the highest stored version of each metric."""
         with self.connect() as conn:
             rows = conn.execute(
-                "SELECT metric, version, value, error, scored_at FROM run_scores WHERE run_id=? "
+                "SELECT metric, version, value, error, note, scored_at FROM run_scores WHERE run_id=? "
                 "ORDER BY metric, version",
                 (run_id,),
             ).fetchall()
@@ -771,7 +771,7 @@ class Ledger:
         return out
 
     def scores_for_runs(self, run_ids: "builtins.list[str]", metrics: "builtins.list[str]") -> dict[tuple, dict]:
-        """(run_id, metric) -> {version, value, error} at the highest stored version of the metric, for the
+        """(run_id, metric) -> {version, value, error, note} at the highest stored version of the metric, for the
         given runs and metric names. Runs or metrics with no stored row are absent."""
         if not run_ids or not metrics:
             return {}
@@ -780,7 +780,7 @@ class Ledger:
             for i in range(0, len(run_ids), 200):
                 chunk = run_ids[i : i + 200]
                 rows = conn.execute(
-                    "SELECT run_id, metric, version, value, error FROM run_scores WHERE run_id IN "
+                    "SELECT run_id, metric, version, value, error, note FROM run_scores WHERE run_id IN "
                     f"({', '.join('?' * len(chunk))}) AND metric IN ({', '.join('?' * len(metrics))}) "
                     "ORDER BY version",
                     (*chunk, *metrics),
@@ -790,6 +790,7 @@ class Ledger:
                         "version": r["version"],
                         "value": r["value"],
                         "error": r["error"],
+                        "note": r["note"],
                     }
         return out
 

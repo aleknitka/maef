@@ -71,7 +71,7 @@ def test_registry_lists_the_latest_of_each_metric_sorted_by_group_then_name():
     assert {m.name for m in listed} >= {
         "success",
         "hidden_pass_rate",
-        "tdd_verdict_ok",
+        "test_first",
         "tokens_total",
         "cost_usd",
         "turns",
@@ -84,7 +84,9 @@ def test_registry_lists_the_latest_of_each_metric_sorted_by_group_then_name():
         True,
     )
     assert (by_name["tokens_total"].group, by_name["tokens_total"].higher_is_better) == ("efficiency", False)
-    assert all(m.version == 1 and m.description for m in listed)
+    assert all(m.description for m in listed)
+    assert (by_name["success"].version, by_name["hidden_pass_rate"].version) == (2, 2)  # v1 kept, see test_metrics_*
+    assert [m.version for m in all_versions("success")] == [1, 2]
     assert latest("turns") is by_name["turns"] and [m.version for m in all_versions("turns")] == [1]
     assert latest("no_such_metric") is None
 
@@ -168,17 +170,17 @@ GREEN = {"exit_code": 0, "stdout": "", "stderr": "Ran 1 test\n\nOK", "timed_out"
 
 
 def test_registry_tdd_verdict_ok_is_one_only_for_red_to_green():
-    assert values(data())["tdd_verdict_ok"] is None  # no transcript stored
+    assert values(data())["test_first"] is None  # no transcript stored
     write_test = ["sh", "-c", "echo x > /workspace/test_a.py"]
     write_impl = ["sh", "-c", "echo x > /workspace/a.py"]
     run = ["python3", "-m", "unittest"]
     red_green = _transcript(_step(1, write_test), _step(2, run, RED), _step(3, write_impl), _step(4, run, GREEN))
-    assert values(data(transcript=red_green))["tdd_verdict_ok"] == 1.0
+    assert values(data(transcript=red_green))["test_first"] == 1.0
     never_red = _transcript(_step(1, write_test), _step(2, write_impl), _step(3, run, GREEN))
-    assert values(data(transcript=never_red))["tdd_verdict_ok"] == 0.0
+    assert values(data(transcript=never_red))["test_first"] == 0.0
     code_first = _transcript(_step(1, write_impl), _step(2, write_test))
-    assert values(data(transcript=code_first))["tdd_verdict_ok"] == 0.0
-    assert values(data(transcript="not json at all"))["tdd_verdict_ok"] is None  # rows that do not parse: none
+    assert values(data(transcript=code_first))["test_first"] == 0.0
+    assert values(data(transcript="not json at all"))["test_first"] is None  # rows that do not parse: none
 
 
 def test_registry_the_transcript_is_loaded_lazily_and_once():
@@ -186,8 +188,8 @@ def test_registry_the_transcript_is_loaded_lazily_and_once():
     d = RunData(record(), [], {}, None, lambda: calls.append(1) or "")
     values_without_transcript = {r.metric: r.value for r in score_run(d, [latest("turns"), latest("success")])}
     assert calls == [] and values_without_transcript["turns"] == 0.0
-    score_run(d, [latest("tdd_verdict_ok")])
-    score_run(d, [latest("tdd_verdict_ok")])
+    score_run(d, [latest("test_first")])
+    score_run(d, [latest("test_first")])
     assert calls == [1]
 
 
@@ -232,7 +234,7 @@ def test_registry_scores_upsert_once_per_run_metric_and_version(store):
     again = scoring_service.score_and_store(store, None, run_id)
     stored = store.run_scores(run_id)
     assert len(stored) == len(first) == len(again) == len(list_metrics())
-    assert {(r["metric"], r["version"]) for r in stored} == {(m.name, 1) for m in list_metrics()}
+    assert {(r["metric"], r["version"]) for r in stored} == {(m.name, m.version) for m in list_metrics()}
     by = {r["metric"]: r for r in stored}
     assert (by["tokens_total"]["value"], by["turns"]["value"], by["success"]["value"]) == (110.0, 1.0, 1.0)
     assert by["hidden_pass_rate"]["value"] is None and by["hidden_pass_rate"]["error"] is None
@@ -268,7 +270,7 @@ def test_registry_a_version_bump_writes_v2_rows_and_keeps_v1(store, monkeypatch)
     assert [(r["metric"], r["version"], r["value"]) for r in rows] == [("turns", 1, 1.0), ("turns", 2, 42.0)]
     assert [(r["version"], r["value"]) for r in store.run_scores(run_id, latest_only=True)] == [(2, 42.0)]
     assert store.scores_for_runs([run_id, "other"], ["turns", "success"]) == {
-        (run_id, "turns"): {"version": 2, "value": 42.0, "error": None}
+        (run_id, "turns"): {"version": 2, "value": 42.0, "error": None, "note": None}
     }
     assert store.scores_for_runs([], ["turns"]) == {}
 
@@ -277,7 +279,7 @@ def test_registry_tables_exist_on_both_backends_and_a_v12_sqlite_database_opens(
     with store.connect() as conn:
         assert conn.execute("SELECT COUNT(*) AS n FROM run_scores").fetchone()["n"] == 0
         assert conn.execute("SELECT COUNT(*) AS n FROM run_grades").fetchone()["n"] == 0
-    assert len(MIGRATIONS) == 13 and len(PG_MIGRATIONS) == 6
+    assert len(MIGRATIONS) == 14 and len(PG_MIGRATIONS) == 7
     path = tmp_path / "v12.db"
     conn = sqlite3.connect(path, isolation_level=None)
     for n, script in enumerate(MIGRATIONS[:12], start=1):
@@ -287,13 +289,14 @@ def test_registry_tables_exist_on_both_backends_and_a_v12_sqlite_database_opens(
     conn.close()
     old = Ledger(path)
     with sqlite3.connect(path) as check:
-        assert check.execute("PRAGMA user_version").fetchone()[0] == 13
+        assert check.execute("PRAGMA user_version").fetchone()[0] == 14
         assert {r[1] for r in check.execute("PRAGMA table_info(run_scores)")} == {
             "run_id",
             "metric",
             "version",
             "value",
             "error",
+            "note",
             "scored_at",
         }
     old.ensure_account("default", 1_000_000)
@@ -337,7 +340,7 @@ def test_registry_the_scores_route_scores_lazily_and_lists_versions(fake, monkey
     assert fake.api.ledger.run_scores(run_id) == []
     rows = fake.client.run_scores(run_id)
     assert {r["metric"] for r in rows} == {m.name for m in list_metrics()}
-    assert set(rows[0]) == {"metric", "version", "value", "error", "scored_at"}
+    assert set(rows[0]) == {"metric", "version", "value", "error", "note", "scored_at"}
     monkeypatch.setitem(
         REGISTRY, ("turns", 2), MetricDef("turns", 2, "efficiency", "count", False, "redefined", lambda d: 7.0)
     )
@@ -437,14 +440,14 @@ def test_registry_the_report_shows_registry_versions_and_the_numbers_it_always_h
     assert code == 0, err
     exp_id = fake.only_experiment()
     report = fake.client.experiment_report(exp_id)
-    assert report["versions"] == {"hidden_pass_rate": 1, "tokens_total": 1, "turns": 1, "success_rate": 1}
+    assert report["versions"] == {"hidden_pass_rate": 2, "tokens_total": 1, "turns": 1, "success_rate": 2}
     arm = report["arms"]["with-skill"]
     assert arm["hidden_pass_rate"]["n"] == 4 and arm["hidden_pass_rate"]["mean"] == pytest.approx(0.75)
     assert arm["turns"]["mean"] == 1.0 and arm["success_rate"]["mean"] == 1.0
     assert arm["tokens_total"]["mean"] == 110.0
     # the stored rows are what the report read: one grade per run, one row per metric
     rows = fake.api.ledger.scores_for_runs(fake.api.ledger.run_ids_of_experiment(exp_id), ["hidden_pass_rate"])
-    assert {v["version"] for v in rows.values()} == {1} and {v["value"] for v in rows.values()} == {0.75}
+    assert {v["version"] for v in rows.values()} == {2} and {v["value"] for v in rows.values()} == {0.75}
     assert GOOD_GRADE["passed"] == 3
     assert cli_main(["experiment", "report", exp_id], client=fake.client) == 0
 
@@ -456,7 +459,7 @@ def test_registry_the_report_text_labels_each_metric_with_its_version(fake, caps
     capsys.readouterr()
     assert cli_main(["experiment", "report", exp_id], client=fake.client) == 0
     text = capsys.readouterr().out
-    assert "hidden_pass_rate@1" in text and "tokens_total@1" in text and "success_rate@1" in text
+    assert "hidden_pass_rate@2" in text and "tokens_total@1" in text and "success_rate@2" in text
 
 
 def test_registry_an_external_metric_still_reads_posted_scores(fake):

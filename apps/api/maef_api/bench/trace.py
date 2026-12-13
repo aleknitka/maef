@@ -17,6 +17,9 @@ _RUN = re.compile(r"""(?:-m\s+(?:unittest|pytest)\b|\bpytest\b|\bunittest\b|\bpy
 _RAN = re.compile(r"Ran (\d+) tests?")
 _FAILED = re.compile(r"FAILED \(([^)]*)\)")
 _PYTEST = re.compile(r"(\d+) (passed|failed|error)")
+# A test run that found nothing to run: unittest's "Ran 0 tests" / "NO TESTS RAN", pytest's "no tests ran" and
+# "collected 0 items". It is neither red nor green: the exit code (5, or 0 for unittest) says nothing about the code.
+_EMPTY = re.compile(r"\bRan 0 tests?\b|\bNO TESTS RAN\b|\bno tests ran\b|\bcollected 0 items\b", re.IGNORECASE)
 
 
 def _norm(path: str) -> str:
@@ -86,6 +89,18 @@ def parse_test_result(content: str) -> dict:
     return {"passed": passed, "ran": ran, "failures": failures, "errors": errors}
 
 
+def is_empty_result(content: str) -> bool:
+    """True when a test run's output says it collected no tests ("Ran 0 tests", "NO TESTS RAN", "collected 0 items").
+    Such a run is neither red nor green, whatever its exit code (unittest exits 5, or 0 on older Pythons)."""
+    try:
+        body = json.loads(content)
+        text = f"{body.get('stdout', '')}\n{body.get('stderr', '')}"
+    except (ValueError, AttributeError):
+        text = str(content)
+    result = parse_test_result(content)
+    return not result["ran"] and not result["failures"] and not result["errors"] and bool(_EMPTY.search(text))
+
+
 def load(path_or_text: str) -> list[dict]:
     rows = []
     for line in path_or_text.splitlines():
@@ -105,7 +120,11 @@ def analyse(rows: list[dict]) -> dict:
     kinds: Counter = Counter()
     first_test: tuple[Any, int] | None = None  # (turn, order) positions
     first_impl: tuple[Any, int] | None = None
-    test_runs: list[dict] = []
+    test_runs: list[dict] = []  # runs that collected tests: red or green
+    empty_runs = 0  # runs that collected none: neither red nor green
+    edits_since_run = 0
+    gaps: list[int] = []  # file-writing commands between consecutive test runs (empty ones included)
+    seen_runs = 0
     writes: Counter = Counter()
     for order, r in enumerate(tools):
         turn = r.get("turn")
@@ -130,8 +149,16 @@ def analyse(rows: list[dict]) -> dict:
                 first_test = (turn, order)
             if role == "impl" and first_impl is None:
                 first_impl = (turn, order)
+        if info["writes"]:
+            edits_since_run += 1
         if info["test_run"]:
-            test_runs.append({"turn": turn, **parse_test_result(r.get("content", ""))})
+            if seen_runs:
+                gaps.append(edits_since_run)
+            seen_runs, edits_since_run = seen_runs + 1, 0
+            if is_empty_result(r.get("content", "")):
+                empty_runs += 1
+            else:
+                test_runs.append({"turn": turn, **parse_test_result(r.get("content", ""))})
     green = [t for t in test_runs if t["passed"]]
     cycles = sum(1 for a, b in pairwise(test_runs) if not a["passed"] and b["passed"])
     tests_first = first_test is not None and (first_impl is None or first_test[1] < first_impl[1])
@@ -147,6 +174,8 @@ def analyse(rows: list[dict]) -> dict:
         "first_test_run_turn": test_runs[0]["turn"] if test_runs else None,
         "first_test_run_failed": (not test_runs[0]["passed"]) if test_runs else None,
         "test_runs": test_runs,
+        "empty_test_runs": empty_runs,
+        "edits_between_test_runs": gaps,
         "red_to_green_cycles": cycles,
         "turns_to_first_green": green[0]["turn"] if green else None,
         "final_tests_green": test_runs[-1]["passed"] if test_runs else None,

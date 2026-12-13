@@ -196,6 +196,9 @@ MIGRATIONS = [
     );
     CREATE INDEX run_scores_metric ON run_scores (metric, version);
     """,
+    """
+    ALTER TABLE run_scores ADD COLUMN note TEXT;
+    """,
 ]
 
 _MIGRATION_LOCK = 727_001  # pg_advisory_xact_lock key: serialises concurrent first starts

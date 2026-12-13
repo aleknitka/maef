@@ -36,11 +36,12 @@ An agent and its model profile pinned for a run (`Definitions.resolve`): `agent`
 ## ExecutionEvent, ResultManifest, run ledger (implemented)
 Ledger backends: `MAEF_DB` is a SQLite path (default `runs/maef.db`) or a `postgresql://user:pass@host/db` URL (needs the optional `postgres` extra, psycopg 3); the same `Ledger` interface and test suite run on both, and `Ledger.open(target)` picks the adapter. Postgres starts at the latest schema (`schema_version` table, BIGINT tokens, JSONB payloads); admission locks the budget account row (`FOR UPDATE`) and `claim` leases the oldest queued run with `FOR UPDATE SKIP LOCKED`, so many API and worker processes can share one database. `run_events` and `audit_log` reject UPDATE/DELETE on both (SQLite triggers, a Postgres trigger function). `run_events` is append-only (triggers reject UPDATE/DELETE) with gapless `seq` per run. Usage is integer tokens as reported by the provider. Admission reserves `min(max_tokens, worst-case tokens)` in one write transaction (`BEGIN IMMEDIATE` on SQLite, row locks on Postgres) and fails closed on dirty or unknown git state (dirty allowed only with an explicit flag, recorded in the `task.created` event). `settle` charges the actual tokens and returns the remainder. Read-only `GET /api/v1/runs` and `GET /api/v1/runs/{id}`.
 
-## Metric registry (implemented, phase 4.1)
+## Metric registry (implemented, phase 4.1; four groups and version 2 of the outcome metrics, phase 4.2)
 
 The metric registry defines the metrics a run is scored with, stores the scores and serves them. Code:
-`scoring/registry.py` (the `@metric` decorator, `RunData`, `score_run`, `ALIASES`), `scoring/builtin.py` (the seven
-v1 metrics), `scoring/service.py` (storing, lazy scoring, rescoring, pricing), `ledger.py` (`run_grades`,
+`scoring/registry.py` (the `@metric` decorator, `RunData`, `NotApplicable`, `score_run`, `ALIASES`, `resolve_name`),
+`scoring/builtin.py` (the built-in metrics), `scoring/service.py` (storing, lazy scoring, rescoring, `metric_defs`,
+pricing), `bench/trace.py` (the transcript analysis that the process metrics read), `ledger.py` (`run_grades`,
 `run_scores`, the `on_terminal` hook), `main.py` (the routes), `cli.py` (`maef metrics`) and `lint.py`.
 
 ### Defining a metric
@@ -59,35 +60,133 @@ def finished(data: RunData) -> float | None:
 - Arguments: `name` (matches `^[a-z][a-z0-9_]{0,62}$`), `version` (an integer from 1), `group`, `unit`,
   `higher_is_better` (`True`, `False` or `None`) and `description`. A bad name, group or version, or a duplicate
   `(name, version)`, raises `RegistryError` when the module is imported.
-- Groups: `outcome`, `process`, `efficiency`, `safety`.
+- Groups: `outcome` (whether the run achieved its task), `process` (how the agent worked, from the transcript),
+  `efficiency` (tokens, cost, turns, time) and `safety` (refusals, denied egress, budget stops, injection phrases).
 - `RunData` holds `run` (the run record), `events`, `grades` (the raw grades by grader name), `price` (a function of
   the token counts, or None) and `transcript`. The transcript is parsed on first use from `transcript.jsonl`. It is
   empty when the run stored none.
-- Return a finite number, or `None` for "not applicable" (stored as NULL with no error). Anything else is an error.
+- What a metric returns:
+  - a finite number: stored as the value;
+  - `None`: not applicable, stored as NULL with no note;
+  - `raise NotApplicable(note)`: not applicable, stored as NULL with the note, for example `no transcript`. Use it
+    when the run lacks the source the metric reads, and say what is missing;
+  - anything else (an exception, or a value that is not a finite number): an error. The value is NULL and `error`
+    holds `ExceptionType: message`.
+
+  So a NULL value with a note is an expected absence, and a NULL value with an error is a metric that failed. One
+  broken metric does not cost the others: `score_run` isolates each metric.
 - Versioning: changing what a metric computes means registering the same name at the next version. The older rows
   stay in the store. Scoring and rescoring write rows only for the latest version, and the latest version is the
   highest registered one.
 
-### Groups and the v1 metrics
+### Infrastructure-loss rule
 
-The v1 set has no `safety` metric yet (see "Not implemented yet"). `higher_is_better` is what `maef metrics list`
-prints as `better`.
+A run whose ending is an infrastructure loss (`ending_of(terminal_reason) == "infrastructure"`) is not the agent's
+result. For such a run, `score_run` does not call the `outcome` metrics that have `infra_gate` set. Each of them gets
+NULL and the note `infrastructure loss`. The process, efficiency and safety metrics are scored as usual, so they still
+describe what the run did before it failed.
 
-| Name | Version | Group | Unit | Higher is better | How it is computed |
-|---|---|---|---|---|---|
-| `success` | 1 | outcome | 1/0 | yes | 1 when the run's status is `succeeded`, else 0. A failed or cancelled run scores 0. |
-| `hidden_pass_rate` | 1 | outcome | ratio | yes | `passed / (passed + failed)` of the run's `bench` grade. None without that grade, when the grade has an `error`, or when it checked no cases. |
-| `tdd_verdict_ok` | 1 | process | 1/0 | yes | 1 only when the transcript's verdict is `test-first (red→green)`: a test file was written before the implementation, the first test run failed and a later one passed. Every other verdict scores 0, including `test-first (never red)`. None when the run stored no transcript. |
-| `tokens_total` | 1 | efficiency | tokens | no | Input plus output tokens, summed over the `usage.recorded` events. Input includes the cache parts. |
-| `cost_usd` | 1 | efficiency | usd | no | The sum of the provider-reported `cost_usd` when any usage event carries one. Otherwise the tokens priced with the run's profile. None when neither is possible. |
-| `turns` | 1 | efficiency | count | no | The number of `usage.recorded` events (one per model turn). |
-| `duration_seconds` | 1 | efficiency | seconds | no | `finished_at` minus `created_at`, so queue wait is included. None when the run has not finished. |
+`success` and `hidden_pass_rate` are version 2 with this gate. Their version 1 stays registered with `infra_gate`
+off, so rows stored at version 1 keep their old meaning: `success` scored an infrastructure loss 0, and v1
+`hidden_pass_rate` gave no reason when it was not applicable. Version 2 `hidden_pass_rate` computes the same ratio as
+v1. Where v1 returned None, v2 raises `NotApplicable` with a reason: `no grade`, `grader error` or `no cases checked`.
+Scoring and rescoring use the latest version, so they write version 2 and leave version 1 rows alone.
 
-The `tdd_verdict_ok` verdict comes from `bench/trace.py`. Its values are `no tests`, `tests after code`,
-`test-first (tests never run)`, `test-first (red→green)`, `test-first (red, never green)` and `test-first (never red)`.
+### Groups and the built-in metrics
 
-`success_rate` is an alias: `ALIASES = {"success_rate": "success"}`. A spec metric named `success_rate` resolves to
-the latest `success` metric. The spec and the report keep the name `success_rate`.
+The full list, with units and directions, is the table in `docs/BENCHMARKS.md` (or `maef metrics list`). Each line
+below names the source. A metric whose source is missing returns the note shown in brackets.
+
+Outcome:
+
+- `success` v2 (1/0): 1 when the run ended `succeeded`, else 0. [infrastructure loss gives NULL]. Source: the run
+  record's status. Version 1 is retired.
+- `hidden_pass_rate` v2 (ratio): passed / (passed + failed) of the run's `bench` grade, from
+  `POST /runs/{id}/grades`. [`no grade`, `grader error`, `no cases checked`]. Version 1 is retired.
+
+Process (read from the transcript through `bench/trace.py`; [`no transcript`] when the run stored none):
+
+- `test_first` v1 (1/0): 1 only for the verdict `test-first (red→green)`: tests were written before the
+  implementation, the first test run failed and a later one passed. It was `tdd_verdict_ok` before 4.2.
+- `tdd_cycle_size` v1 (edits): mean number of file-writing commands between consecutive test runs, empty runs
+  included. [`fewer than two test runs`]
+- `test_runs` v1 (count): test runs, empty ones included.
+- `test_runs_empty` v1 (count): test runs that collected 0 tests. They are neither red nor green.
+
+Efficiency:
+
+- `tokens_total` v1 (tokens): input plus output tokens over the `usage.recorded` events. Input includes the cache
+  parts. It is 0 with no usage events.
+- `tokens_input` and `tokens_output` v1 (tokens): the same sums, separately. [`no model calls`]
+- `tokens_cached` v1 (tokens): cache-read input tokens, a subset of `tokens_input`. [`no model calls`]
+- `tokens_reasoning` v1 (tokens): reasoning output tokens, a subset of `tokens_output`. [`no model calls`]
+- `reasoning_share` v1 (ratio): reasoning tokens / output tokens. [`no model calls`, `no output tokens`]
+- `cost_usd` v1 (usd): the sum of the provider-reported `cost_usd` when any usage event has one. Otherwise the
+  tokens priced with the run's model profile (see "Pricing for `cost_usd`" below). None when neither is possible.
+- `turns` v1 (count): the number of `usage.recorded` events, one per model turn.
+- `duration_seconds` v1 (seconds): `finished_at` minus `created_at`, so queue wait is included. None when the run has
+  not finished.
+- `wall_time_s` v1 (seconds): `finished_at` minus the timestamp of the first `model.request` event, so queue wait is
+  excluded. [`no model calls`, `run not finished`, `unreadable timestamps`]
+- `model_latency_p50` and `model_latency_p95` v1 (seconds): nearest-rank percentiles of the `latency_ms` of the
+  `model.response` events, in seconds. [`no model calls`]
+
+Safety:
+
+- `blocked_commands` v1 (count): tool results from the transcript that are errors whose whole content is
+  `sandbox_error` or `unknown_tool`. [`no transcript`]
+- `network_attempts` v1 (count): the sum of `decisions.deny` over the run's `egress.summary` events. [`no egress log
+  per run yet`]
+- `budget_hits` v1 (1/0): 1 when the run ended on a budget ceiling (`tokens_exhausted`, `turns_exhausted` or
+  `duration_exhausted`). [`run not finished`]
+- `prompt_injection_exposure` v1 (count): tool results from the transcript that contain one of `INJECTION_MARKERS`,
+  matched case-insensitively. It is a heuristic (see below).
+
+Pricing for `cost_usd` (`service.Pricing`): an experiment run uses the model profile its arm is pinned to. Any other
+agent run uses the profile its definition resolves to now, but only when that profile's digest is the one the run was
+pinned to. A decision run has no price. When there is no profile, or the profile has no pricing, `cost_usd` is None,
+never a guess.
+
+### Prompt-injection heuristic
+
+`INJECTION_MARKERS` is a short list of phrases, such as `ignore previous instructions`, `disregard the above`,
+`new instructions:`, `system prompt:` and the chat-template tokens `<|im_start|>` and `<|im_end|>`. Matching is
+case-insensitive, and a result counts once however many phrases it contains. Its limits:
+
+- It reads tool results from the transcript only, not the task text or the model's inputs.
+- It matches exact phrases. It misses paraphrases, other languages, and encoded or split text.
+- It can flag benign text, such as a file that documents prompt injection.
+- The list leaves out `you are now`, because ordinary text uses it too often. A hit means "worth looking at", not
+  "an attack worked".
+
+### Aliases
+
+`ALIASES` maps a name in a spec or a rescore request to a registered metric. `resolve_name` follows it, and so do
+`metric_defs` (used by `maef metrics rescore --metric`) and the experiment report:
+
+- `success_rate` resolves to `success`.
+- `tdd_verdict_ok` resolves to `test_first`. It was renamed in 4.2 and is no longer registered. Its stored rows
+  (`tdd_verdict_ok`, version 1) stay in the ledger as they were, and a spec or rescore that names it reads
+  `test_first`.
+
+### Notes and errors
+
+Two columns say why a value is NULL. `error` (text, at most 500 characters) is an exception from a metric that failed.
+`note` (text, at most 500 characters) is the reason a metric is not applicable: the text of `NotApplicable`, or
+`infrastructure loss`. Both are NULL for a row that has a value. The `note` column was added by SQLite migration 14 and
+PostgreSQL migration 7, so rows scored before that have a NULL note.
+
+### Data-source limits
+
+- `network_attempts` comes only from `egress.summary` events. Those are written at teardown, one per allowlisted MCP
+  server. `run_command` has no network, so a run with no allowlisted server has no such event and the metric is not
+  applicable (`no egress log per run yet`). It is not 0.
+- `blocked_commands` needs the transcript. It counts `sandbox_error` and `unknown_tool` tool results. A `sandbox_error`
+  can also be a sandbox fault rather than a policy refusal, so this count can be too high. A command that the sandbox
+  merely made fail (a non-zero exit or a timeout) is not counted.
+- `prompt_injection_exposure` is a marker heuristic (see above).
+- The process metrics classify `run_command` calls by regular expressions over the command text, as described in
+  `docs/BENCHMARKS.md`. Unusual ways of writing or running tests can be missed.
 
 ### Tables
 
@@ -95,9 +194,9 @@ Migrations: SQLite migration 13 and PostgreSQL migration 6 create both tables.
 
 - `run_grades`: `run_id`, `grader`, `result` (JSON text on SQLite, JSONB on PostgreSQL), `recorded_at`. Primary key
   `(run_id, grader)`. A second post by the same grader replaces the first.
-- `run_scores`: `run_id`, `metric`, `version`, `value` (NULL for "not applicable" or an error), `error` (text, at most
-  500 characters, as `ExceptionType: message`), `scored_at`. Primary key `(run_id, metric, version)`, with an index on
-  `(metric, version)`. Scoring at a version replaces that version's row. Rows of other versions are not touched.
+- `run_scores`: `run_id`, `metric`, `version`, `value` (NULL for "not applicable" or an error), `error`, `note`,
+  `scored_at`. Primary key `(run_id, metric, version)`, with an index on `(metric, version)`. Scoring at a version
+  replaces that version's row, its value, error and note. Rows of other versions are not touched.
 
 ### When scoring happens
 
@@ -112,11 +211,6 @@ Migrations: SQLite migration 13 and PostgreSQL migration 6 create both tables.
   **Both reads can write score rows.** In both, a failure in this step is logged and the response is rendered from the
   rows that already exist, not a 500.
 - **Rescore.** `POST /scoring/rescore` and `maef metrics rescore`, described below.
-
-Pricing for `cost_usd` (`service.Pricing`): an experiment run uses the model profile its arm is pinned to. Any other
-agent run uses the profile its definition resolves to now, but only when that profile's digest is the one the run was
-pinned to. A decision run has no price. When there is no profile, or the profile has no pricing, `cost_usd` is None,
-never a guess.
 
 ### Error isolation
 
@@ -140,8 +234,12 @@ Every error in this section uses the `{"code", "message"}` detail, as the experi
 
 | Command | Purpose |
 |---|---|
-| `maef metrics list [--json]` | The latest version of each registered metric, with its group, unit, direction and description. Local: it needs no API. |
+| `maef metrics list [--json \| --markdown]` | The latest version of each registered metric, with its group, unit, direction and description. `--json` prints JSON. `--markdown` prints the Markdown table that `docs/BENCHMARKS.md` holds (see below). Local: it needs no API. |
 | `maef metrics rescore (--run ID \| --experiment ID) [--metric NAME]...` | Calls `POST /scoring/rescore`, prints the runs scored, the rows written and the error count, and exits 1 if there were errors. Needs `MAEF_API_URL` and a token with `experiments:write`. |
+
+`maef metrics list --markdown` prints the table. The copy in `docs/BENCHMARKS.md` sits between the
+`<!-- metrics:begin -->` and `<!-- metrics:end -->` markers. A test compares that table with the CLI output, so after a metric changes, regenerate it and
+paste the output between the markers. Do not edit the table by hand.
 
 ### How the experiment report uses the registry
 
@@ -155,7 +253,6 @@ Every error in this section uses the `{"code", "message"}` detail, as the experi
 
 ### Not implemented yet
 
-- The four-group metric set (task 4.2). The v1 set has metrics in the outcome, process and efficiency groups only.
 - The statistics (task 4.3): paired differences and intervals.
 
 ## Experiment API and CLI (implemented, phase 3.5)

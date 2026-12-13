@@ -168,9 +168,9 @@ def _parser() -> argparse.ArgumentParser:
     m = sub.add_parser("metrics", help="the metric registry: list metrics, rescore runs").add_subparsers(
         dest="metrics_cmd", required=True
     )
-    m.add_parser("list", help="the latest version of each registered metric").add_argument(
-        "--json", action="store_true"
-    )
+    s = m.add_parser("list", help="the latest version of each registered metric")
+    s.add_argument("--json", action="store_true")
+    s.add_argument("--markdown", action="store_true", help="a Markdown table (the one in docs/BENCHMARKS.md)")
     s = m.add_parser("rescore", help="score a run or an experiment's runs again with the current metric versions")
     target = s.add_mutually_exclusive_group(required=True)
     target.add_argument("--run", metavar="ID")
@@ -509,9 +509,25 @@ def _number(value: float | None) -> str:
     return "-" if value is None else f"{value:.4g}"
 
 
+def metrics_markdown() -> str:
+    """The metric reference table of docs/BENCHMARKS.md: the latest version of each metric."""
+    from .scoring import list_metrics
+
+    direction = {True: "higher", False: "lower", None: "-"}
+    lines = ["| name | version | group | unit | better | description |", "| --- | --- | --- | --- | --- | --- |"]
+    for m in (d.describe() for d in list_metrics()):
+        text = m["description"].replace("|", "\\|")
+        better = direction[m["higher_is_better"]]
+        lines.append(f"| `{m['name']}` | {m['version']} | {m['group']} | {m['unit']} | {better} | {text} |")
+    return "\n".join(lines)
+
+
 def _metrics_list(args) -> int:
     from .scoring import list_metrics
 
+    if args.markdown:
+        print(metrics_markdown())
+        return EXIT_OK
     defs = [m.describe() for m in list_metrics()]
     direction = {True: "higher", False: "lower", None: "-"}
     rows = [["name", "version", "group", "unit", "better", "description"]]

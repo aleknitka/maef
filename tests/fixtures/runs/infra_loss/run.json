@@ -1,0 +1,24 @@
+{
+  "agent_id": "research-analyst",
+  "cancel_requested": false,
+  "created_at": "2026-03-01T12:00:00+00:00",
+  "definition_digest": "d",
+  "dirty": false,
+  "effective_budget": {
+    "max_duration_seconds": 300,
+    "max_tokens": 500000,
+    "max_turns": 10
+  },
+  "experiment": null,
+  "finished_at": "2026-03-01T12:00:03.900000+00:00",
+  "git_rev": null,
+  "id": "infra_loss",
+  "kind": "agent",
+  "manifest_digest": "4622f918df33cac658fc591cce95df5e633400b33e64ef0e103e8efacb7866ec",
+  "profile_digest": "p",
+  "reserved_tokens": 225560,
+  "status": "failed",
+  "terminal_reason": "provider_error",
+  "tokens_used": 120,
+  "variant": null
+}

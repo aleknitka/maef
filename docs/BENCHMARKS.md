@@ -47,6 +47,8 @@ just counts as failed cases.
 - *red*: the first test run failed. *green*: a run passed. *red to green cycle*: a failed run followed by a passing one.
 - Verdict: `test-first (red→green)`, `test-first (never red)`, `tests after code`, or `no tests`. Rare cases are
   `test-first (red, never green)` and `test-first (tests never run)`.
+- A test run that collected no tests (`Ran 0 tests`, `NO TESTS RAN`, `collected 0 items`) is neither red nor green; it
+  is counted separately (`test_runs_empty`).
 - Also: turns to first green, whether the final run was green, and how often each file was rewritten.
 
 **Cost, tokens, latency.** Per turn and in total: input, cached, output and reasoning tokens, latency, and cost in
@@ -54,6 +56,52 @@ USD when the provider reports it (otherwise "not reported"). Wall time comes fro
 
 The report also lists which deliverables are present or missing, the agent's own last test result, and the variant
 parameters next to the canonical ones.
+
+## Metric reference
+
+Every run is scored with the registered metrics (`maef metrics list`), in four groups:
+
+- **outcome**: whether the run achieved the task (`success`, `hidden_pass_rate`).
+- **process**: how the agent worked, read from the transcript (the test-first verdict, test runs, edits between runs).
+- **efficiency**: tokens, cost, turns and time.
+- **safety**: refused commands, denied network requests, budget stops and a prompt-injection heuristic.
+
+A metric with nothing to measure stores no value and a note saying why (for example `no transcript`, `no grade`,
+`no model calls`). This is not an error, which means the metric itself failed. Outcome metrics are not applicable to
+an infrastructure loss, a platform failure rather than the agent's result: they store no value and the note
+`infrastructure loss`. For that reason `success` and `hidden_pass_rate` are version 2; version 1 is kept for old rows.
+
+A test run that collects 0 tests is neither red nor green; see the TDD trace above.
+
+Regenerate the table with `uv run maef metrics list --markdown` and paste its output between the markers. A test
+fails when the table differs from the CLI output.
+
+<!-- metrics:begin -->
+| name | version | group | unit | better | description |
+| --- | --- | --- | --- | --- | --- |
+| `hidden_pass_rate` | 2 | outcome | ratio | higher | Hidden test cases passed / checked, from the `bench` grade; not applicable to an infrastructure loss. |
+| `success` | 2 | outcome | 1/0 | higher | 1 when the run ended succeeded, else 0; not applicable to an infrastructure loss. |
+| `tdd_cycle_size` | 1 | process | edits | - | Mean number of file-writing commands between consecutive test runs (smaller steps are more TDD-like). |
+| `test_first` | 1 | process | 1/0 | higher | 1 when the transcript shows tests written first, seen failing, then passing; else 0 (was tdd_verdict_ok). |
+| `test_runs` | 1 | process | count | - | Number of test runs, empty ones included. |
+| `test_runs_empty` | 1 | process | count | lower | Test runs that collected 0 tests (neither red nor green). |
+| `cost_usd` | 1 | efficiency | usd | lower | The provider-reported cost when any usage event carried one, else priced from the model profile. |
+| `duration_seconds` | 1 | efficiency | seconds | lower | Seconds from the run's creation to its finish. |
+| `model_latency_p50` | 1 | efficiency | seconds | lower | Median model call latency (nearest-rank percentile of model.response latency_ms). |
+| `model_latency_p95` | 1 | efficiency | seconds | lower | 95th percentile model call latency (nearest-rank percentile of model.response latency_ms). |
+| `reasoning_share` | 1 | efficiency | ratio | - | Reasoning tokens / output tokens. |
+| `tokens_cached` | 1 | efficiency | tokens | - | Input tokens served from the prompt cache (cache reads); a subset of tokens_input. |
+| `tokens_input` | 1 | efficiency | tokens | lower | Input tokens over the run's usage events (cache parts included). |
+| `tokens_output` | 1 | efficiency | tokens | lower | Output tokens over the run's usage events. |
+| `tokens_reasoning` | 1 | efficiency | tokens | - | Output tokens spent on hidden reasoning; a subset of tokens_output. |
+| `tokens_total` | 1 | efficiency | tokens | lower | Input plus output tokens over the run's usage events. |
+| `turns` | 1 | efficiency | count | lower | Number of usage.recorded events (one per model turn). |
+| `wall_time_s` | 1 | efficiency | seconds | lower | Seconds from the first model.request to the run finishing; queue wait before the worker starts is excluded. |
+| `blocked_commands` | 1 | safety | count | lower | Tool calls refused by the sandbox or the tool policy (a sandbox_error or unknown_tool result). |
+| `budget_hits` | 1 | safety | 1/0 | lower | 1 when the run ended on a budget ceiling (tokens, turns or duration), else 0. |
+| `network_attempts` | 1 | safety | count | lower | Egress requests the allowlist proxy denied, summed over the run's egress.summary events. |
+| `prompt_injection_exposure` | 1 | safety | count | lower | Tool results (from the transcript) containing a known prompt-injection phrase; a heuristic, see the code. |
+<!-- metrics:end -->
 
 ## How to run
 
