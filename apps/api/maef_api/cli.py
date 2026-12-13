@@ -242,10 +242,28 @@ def _bench_parser(sub) -> None:
         if name == "run":
             s.add_argument("--agent", default="tdd-engineer")
             s.add_argument("--timeout", type=float, default=1800, metavar="SECONDS")
+    s = b.add_parser("replay", help="replay a recorded run turn by turn (a run id, or a run directory)")
+    s.add_argument("target", metavar="RUN_ID|DIR")
+    s.add_argument("--json", action="store_true", help="machine-readable turns (schema in CONTRACTS.md)")
+    s.add_argument("--full", action="store_true", help="do not truncate long texts and tool output")
 
 
 def _bench(client_factory, args) -> int:
     from .bench.families import FAMILIES
+
+    if args.bench_cmd == "replay":
+        from .bench import replay
+
+        local = Path(args.target).is_dir()
+        if not local and "/" in args.target:
+            _err(f"{args.target!r} is not a run directory; pass a run id or an existing directory")
+            return EXIT_USAGE
+        data = replay.build(replay.load(args.target, None if local else client_factory()))
+        print(
+            json.dumps(data, indent=2, ensure_ascii=False) if args.json else replay.render(data, full=args.full),
+            end="" if not args.json else "\n",
+        )
+        return EXIT_OK
 
     family = FAMILIES.get(args.family)
     if family is None:

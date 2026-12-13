@@ -117,6 +117,13 @@ maef bench run --family bowling --seed 7 --noise 2 --agent tdd-engineer --out be
 
 # Re-grade a run that already exists
 maef bench report <run_id> --family bowling --seed 7 --noise 2 --out bench-results
+
+# Replay a finished run turn by turn: replies, reasoning, tool calls and results, running tokens and cost.
+# Without a transcript it shows the events only and says so (still exit 0). --json is machine-readable;
+# --full stops truncating long texts. The target is a run id, or a run directory on disk.
+maef bench replay <run_id>
+maef bench replay bench-results/<run_id> --json
+maef bench replay docs/bench-runs/2026-11-24-inkling-2-mini/aws/<run_id> --full
 ```
 
 The API address and token come from `MAEF_API_URL` and `MAEF_API_TOKEN`, like the other commands. Grading needs

@@ -1824,3 +1824,28 @@ absent when the provider reported nothing for that turn.
 exited with any code but 0 or 1, was killed, or passed its output cap), `model_proxy_unavailable`, plus the eval-runner reasons `api_error:<code>` and `eval_timeout`. A model endpoint that still fails after the adapter's retries ends `failed`/`provider_error` (the old `model_error:<Class>[:http_<n>]` text is now the `code` of a `model.error` event, `{turn, code}`); an unexpected harness exception ends `internal_error` (event `run.internal_error {code}`). An artifact store write failure (disk full) is `507 {code: "store_failed"}` on the worker artifact route and ends the run `artifact_error`. Bench reports carry `ending`; infrastructure losses are listed separately (`report.losses`) and excluded from the hidden-score summary (`report.hidden_summary`).
 
 **Worker retries (plan 1.2):** a worker retries a failed channel call with capped exponential backoff (1 s doubling to 8 s, jittered 0.5 to 1.0) until the lease deadline less 3 s; only a successful heartbeat extends the lease (a failed one is retried after 2 s, not a full interval). It gives up at once on a fencing or sequence-gap 409 or any 4xx other than 408 and 429; otherwise only when the lease is spent, and the sweep then settles the run `worker_lost` charging recorded usage.
+
+## Bench replay (`maef bench replay`, implemented task 2.8)
+
+`maef bench replay TARGET [--json] [--full]` prints a recorded run turn by turn. `TARGET` is a run id (read through the API: the run, its events and its `transcript.jsonl` artifact) or a run directory holding `events.jsonl` and, when the transcript was on, `transcript.jsonl` or `artifacts/transcript.jsonl` (`run.json` supplies the header). Texts and tool output are cut at 400 characters unless `--full`. Without a transcript the event-only view is printed with a one-line note, and the exit code is still 0.
+
+`--json` prints one object (keys with no value are omitted, not null):
+
+```json
+{"run_id": str, "agent_id": str|null, "status": str|null, "terminal_reason": str|null,
+ "transcript": bool,
+ "turns": [{"turn": int,
+            "request": {"prompt_bytes": int, "tools": int, "max_output_tokens": int},
+            "response": {"stop_reason": str, "tool_calls": int, "latency_ms": int,
+                         "provider": str, "model": str, "response_id": str},
+            "reply": {"text": str, "reasoning": str},
+            "tool_calls": [{"name": str, "arguments": obj}],
+            "tool_results": [{"name": str, "is_error": bool, "duration_ms": int, "exit_code": int,
+                              "stdout": str, "stderr": str, "timed_out": bool, "result_bytes": int}],
+            "usage": {"input_tokens": int, "output_tokens": int, "cache_read_tokens": int,
+                      "cache_write_tokens": int, "reasoning_tokens": int, "cost_usd": float},
+            "running": {"input_tokens": int, "output_tokens": int, "cost_usd": float}}],
+ "totals": {"input_tokens": int, "output_tokens": int, "cost_usd": float, "turns": int}}
+```
+
+`tool_calls` and `tool_results` come from the transcript when it exists (`arguments`, `exit_code`, `stdout`, `stderr`), and from the events otherwise (`argument_bytes`, `result_bytes`). `running` is the cumulative total through that turn; `totals` is the last one.

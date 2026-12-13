@@ -24,6 +24,11 @@ Phase 1 of the roadmap: runs you can trust.
 
 ### Added
 
+- Bench replay (2.8): `maef bench replay` prints a recorded run turn by turn - replies, reasoning, tool calls
+  with arguments, tool results with exit codes and output, and running token and cost totals - from the
+  transcript when one was recorded, from the events otherwise (with a note, still exit 0). `--json` emits a
+  stable schema (CONTRACTS.md) and `--full` stops truncating. It reads a run id through the API or a run
+  directory on disk, and reuses `bench/trace.py` for parsing.
 - Run manifest (phase 2.1): every agent run stores `run-manifest.json` before its first model call. It records the
   agent files, prompt and first message, the exact tool definitions, request settings (sent or unset), the model
   endpoint, sandbox and image digest, MCP manifests, the harness version and commit, and the host and container
