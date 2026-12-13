@@ -5,7 +5,6 @@ The ledger holds the state; this module reads it, prices it with the arms' model
 server's own definitions) and shapes it.
 """
 
-import logging
 from datetime import datetime
 from statistics import fmean
 from typing import Any
@@ -26,13 +25,11 @@ from ..models import (
     SlotKey,
 )
 from ..scoring import resolve_name
-from ..scoring import service as scoring_service
 from .cost import price_kind, pricer, reservation_usd
 from .run import LocalBackend, SchedulerError
-from .spec import ExperimentSpec, inspect_spec, plan_runs
+from .spec import inspect_spec, plan_runs
 
 TERMINAL = ("succeeded", "failed", "cancelled")
-REPORT_NOTE = "This summary is replaced by the statistical report (maef#464)."
 
 
 class ExperimentError(Exception):
@@ -265,75 +262,3 @@ def record_scores(ledger: Ledger, experiment_id: str, run_id: str, scores: dict[
     except AdmissionError as exc:
         raise _admission(exc) from exc
     return {"run_id": run_id, "recorded": sorted(scores)}
-
-
-# --- the report ---
-
-
-def _summary(values: list[float]) -> dict:
-    if not values:
-        return {"n": 0, "mean": None, "min": None, "max": None}
-    return {"n": len(values), "mean": fmean(values), "min": min(values), "max": max(values)}
-
-
-def report(ledger: Ledger, runs, experiment_id: str, artifacts=None) -> dict:
-    """Per arm and metric {n, mean, min, max} over runs that ended as the agent's own outcome, plus the losses.
-    A spec metric that is in the metric registry (see `scoring`) reads the stored scores at its latest version,
-    scoring the runs that lack one first; `versions` says which. Any other metric reads the external scores
-    posted to the experiment. A stand-in for maef#464."""
-    record = get(ledger, experiment_id)
-    spec = ExperimentSpec.model_validate(yaml.safe_load(spec_text(ledger, experiment_id)))
-    profiles = _profiles_or_none(ledger, runs, experiment_id)
-    facts = ledger.experiment_run_facts(experiment_id)
-    defs = {m: d for m in spec.metrics if (d := resolve_name(m)) is not None}
-    pricing = scoring_service.Pricing(runs, {experiment_id: profiles} if profiles is not None else {})
-    counted = [
-        row["run_id"]
-        for row in facts
-        if row["status"] in TERMINAL and ending_of(row["terminal_reason"]) != "infrastructure"
-    ]
-    try:
-        scoring_service.ensure_scored(ledger, artifacts, pricing, counted, [d.name for d in defs.values()])
-    except Exception as exc:  # noqa: BLE001  # render from whatever rows exist
-        logging.getLogger("maef.scoring").warning("scoring for the report failed: %s", type(exc).__name__)
-    registry_scores = ledger.scores_for_runs(counted, [d.name for d in defs.values()])
-    external: dict[tuple[str, str], float] = {
-        (s["run_id"], s["metric"]): s["value"] for s in ledger.experiment_scores(experiment_id)
-    }
-    abandoned = {a: 0 for a in spec.arms}
-    for s in ledger.experiment_slots(experiment_id):
-        if s.state == "abandoned":
-            abandoned[s.arm] = abandoned.get(s.arm, 0) + 1
-    arms = list(spec.arms)
-    values: dict[str, dict[str, list[float]]] = {a: {m: [] for m in spec.metrics} for a in arms}
-    losses = {a: {"infrastructure_losses": 0, "abandoned": abandoned.get(a, 0), "failed": 0} for a in arms}
-    for row in facts:
-        arm = row["arm"]
-        if arm not in values or row["status"] not in TERMINAL:
-            continue
-        ending = ending_of(row["terminal_reason"])
-        if ending == "infrastructure":
-            losses[arm]["infrastructure_losses"] += 1
-            continue
-        if row["slot_state"] == "abandoned":
-            continue
-        if row["status"] == "failed":
-            losses[arm]["failed"] += 1
-        for metric in spec.metrics:
-            if metric in defs:
-                stored = registry_scores.get((row["run_id"], defs[metric].name))
-                value = stored["value"] if stored else None
-            else:
-                value = external.get((row["run_id"], metric))
-            if value is not None:
-                values[arm][metric].append(float(value))
-    return {
-        "experiment_id": experiment_id,
-        "status": record.status,
-        "stop_reason": record.stop_reason,
-        "metrics": list(spec.metrics),
-        "versions": {m: (defs[m].version if m in defs else None) for m in spec.metrics},
-        "arms": {a: {m: _summary(v) for m, v in per.items()} for a, per in values.items()},
-        "losses": losses,
-        "notes": [REPORT_NOTE],
-    }

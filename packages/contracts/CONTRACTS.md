@@ -36,6 +36,129 @@ An agent and its model profile pinned for a run (`Definitions.resolve`): `agent`
 ## ExecutionEvent, ResultManifest, run ledger (implemented)
 Ledger backends: `MAEF_DB` is a SQLite path (default `runs/maef.db`) or a `postgresql://user:pass@host/db` URL (needs the optional `postgres` extra, psycopg 3); the same `Ledger` interface and test suite run on both, and `Ledger.open(target)` picks the adapter. Postgres starts at the latest schema (`schema_version` table, BIGINT tokens, JSONB payloads); admission locks the budget account row (`FOR UPDATE`) and `claim` leases the oldest queued run with `FOR UPDATE SKIP LOCKED`, so many API and worker processes can share one database. `run_events` and `audit_log` reject UPDATE/DELETE on both (SQLite triggers, a Postgres trigger function). `run_events` is append-only (triggers reject UPDATE/DELETE) with gapless `seq` per run. Usage is integer tokens as reported by the provider. Admission reserves `min(max_tokens, worst-case tokens)` in one write transaction (`BEGIN IMMEDIATE` on SQLite, row locks on Postgres) and fails closed on dirty or unknown git state (dirty allowed only with an explicit flag, recorded in the `task.created` event). `settle` charges the actual tokens and returns the remainder. Read-only `GET /api/v1/runs` and `GET /api/v1/runs/{id}`.
 
+## Experiment report (implemented, phase 4.4)
+
+The statistical report of an experiment: paired comparisons of each arm with the baseline, bootstrap intervals,
+effect sizes, corrected verdicts, and the losses and cost of the runs. It is built from stored data only. Nothing is
+run, and no model or sandbox is started. The statistics are described in `docs/STATISTICS.md`. Code:
+`experiments/report.py` (`build_report`, `render_markdown`, `to_json`, `content_digest`, `store_report`),
+`experiments/stats.py` (the pure statistics), `ledger.py` (`experiment_reports`, `latest_experiment_report`,
+`experiment_report_by_digest`), `main.py` (the routes), `cli.py` (`maef experiment report`) and
+`schemas/experiment-report.schema.json`.
+
+### What counts as an observation
+
+- The unit is a slot: one (arm, seed, noise, repeat). Only the latest attempt of a slot is read.
+- A slot counts when it is not abandoned, its run is linked, the run ended in a terminal status (succeeded, failed or
+  cancelled), and the run's ending is the agent's own (`ending == "agent"`). A run that ended as an infrastructure loss
+  is not an observation. It is counted in `losses`.
+- A registry metric takes the stored score at the metric's latest version. A row at an older version counts as
+  missing. An external metric takes the score posted to the experiment (`POST /experiments/{id}/scores`).
+- A missing value stays `None`. The statistics skip it and count it in `dropped.none_values`.
+
+### Sections
+
+- Header: `experiment_id`, `spec_id`, `question`, `spec_digest`, `git_rev`, `status`, `stop_reason`, `generated_at`,
+  `baseline_arm`, `arms_order`, `metrics`, `metric_versions`, `n_boot`, `boot_seed`, `ci`.
+- `arms_order` is the spec's order. The baseline is the first arm.
+- `metric_info`: per metric, `version`, `group`, `unit`, `higher_is_better` and `binary`. The version is null for an
+  external metric.
+- `arms`: per arm and metric, the mean over instances with its interval, `repeat_sd` (the SD between repeats),
+  `n_instances` and `n_obs`. The per-arm figures use the common instances: those where every arm in the metric's
+  family has a value. Repeats are averaged first. So every arm's figures cover the same instances, whatever the arm
+  order. `n_common_instances` is that count, and `n_instances` equals it. `dropped_from_common` counts the instances
+  that some arm has and others lack; they are left out of the per-arm figures. The interval comes from one seeded
+  bootstrap over the common instances, shared by all arms. Its seed is derived from the report seed, the metric and
+  the sorted non-baseline arms. With fewer than 2 common instances, the arm has a mean but no interval. Each
+  comparison still uses its own pair of arms, so `diff` and the verdicts do not change.
+- `comparisons`: each non-baseline arm against the baseline on each metric. Each has `n_pairs`, `dropped`, `diff` with
+  its interval, `d_z`, `risk_difference` (binary metrics only), `p_value`, `p_adjusted`, `verdict`, `verdict_reason`
+  and `wording`.
+- `by_split`: present only when the spec has `splits`. For each split, the same arms and comparisons restricted to the
+  split's seeds. Each split is its own Holm family.
+- `by_noise`: outcome-group metrics only. It gives the mean and `n` per arm at each noise level. It is descriptive: it
+  has no intervals and no tests.
+- `losses`: per arm and in total. `infrastructure_losses` counts attempts that ended as an infrastructure loss.
+  `abandoned` counts slots. `agent_failures` counts slots whose latest run failed with the agent's ending.
+- `cost`: `spent_usd`, `by_arm_usd`, `ceiling_usd`, `stopped_on_ceiling` and `unpriced_runs`. A run's cost is its
+  reported cost when there is one, else its priced tokens. A run with tokens but neither a reported cost nor a known
+  price counts as $0, and `unpriced_runs` counts it.
+- `served_model`: a placeholder, `{"status": "not_recorded", "see": "maef#426"}`. The check is not implemented.
+
+### Versions
+
+`build_report` first scores the finished runs that lack a stored score at the latest metric version, as the run
+routes do. That scoring is guarded: a failure is logged and the values stay missing. The report reads only the latest
+version, so an older row never fills a value. `metric_versions` gives the version each registry metric was read at. The
+Markdown labels it `metric@version`.
+
+### Warnings
+
+`warnings` is a list of strings:
+
+- `report on an unfinished experiment`, when the status is not `finished`.
+- `fewer than 6 instances: ...`, when any comparison has `n_pairs` below 6 (`MIN_INSTANCES`). A split's warning starts
+  with `split NAME:`.
+- `N instance(s) dropped from the per-arm stats because some arm lacked them`, prefixed by the metric name
+  (`M: ...`), and by `split NAME: ` in a split. It appears when `dropped_from_common` is above 0.
+- `no data for metric M`, when a metric has no value at all.
+- `N runs have no reported cost and no known price: counted as $0`, when `unpriced_runs` is above 0.
+
+### Rounding
+
+The Markdown rounds for display only. Numbers in tables show 3 significant digits, without an exponent. Negatives use
+the Unicode minus (U+2212), and signed differences show a `+`. Cost shows 4 decimals. The wording sentences come from
+`stats` and round to 2 decimals. The Markdown's interval level (the table headers, the cell text and the bootstrap
+line) comes from the report's `ci`, which is 0.95 today. The wording sentences take their level from `stats`, and
+`build_report` always uses 0.95, so they say 95%. The JSON keeps full precision. Values that are not finite are `null`, so the JSON is
+valid.
+
+### Storage and dedupe
+
+`store_report` writes the JSON and the Markdown as content-addressed artifacts, named `<experiment>-report.json` and
+`<experiment>-report.md`. It also records one row per format in `experiment_reports`: `experiment_id`, `digest`,
+`format`, `content_digest`, `metric_versions` and `created_at`.
+
+`content_digest` is the sha256 of the canonical JSON without `generated_at`. For each format, the newest stored row is
+compared with it. When they match, nothing is written and the stored copy is returned, with its digest and its
+`generated_at`. So polling does not fill the store. When the stored bytes are gone, the report is stored again. A new
+result or a new metric version changes the content, so it is stored as a new row. Migrations: SQLite 15 and PostgreSQL 8.
+
+### Routes and scopes
+
+All three routes need `read`. The report route writes under a GET on purpose. The only writes are the derived score
+rows and the stored report.
+
+| Method and path | Purpose |
+|---|---|
+| `GET /api/v1/experiments/{id}/report?format=json\|md` | The report, `json` by default. It builds the report, stores it if the content changed, and returns the stored copy: `application/json` or `text/markdown`. 404 for an unknown experiment. |
+| `GET /api/v1/experiments/{id}/reports` | The stored reports, oldest first: `digest`, `format`, `metric_versions` and `created_at`. 404. |
+| `GET /api/v1/artifacts/{digest}` | Downloads a stored report by its digest, named `<experiment>-report.json` or `.md`. Run artifacts are checked first. |
+
+### CLI
+
+`maef experiment report ID [--format md|json]` prints the Markdown by default, or the JSON with `--format json`. It
+replaces the old `--json` flag for this command. It needs `MAEF_API_URL` and a token with `read`. It exits 1 on an API
+or file error.
+
+### Schema and golden files
+
+- `schemas/experiment-report.schema.json` is generated from `ExperimentReport` by `maef schema export`.
+  `maef schema export --check` reports drift. The tests check that the JSON matches the schema and has no NaN.
+- `tests/fixtures/reports/report.json` and `report.md` are the golden files for a fixed fixture.
+- `docs/experiments/example-report.json` and `example-report.md` are the same fixture, rendered as the example. The
+  example's Markdown starts with a note that the data is fake. The example is
+  [`docs/experiments/example-report.md`](../../docs/experiments/example-report.md).
+- The tests compare the golden files byte for byte. After an intended change, run
+  `MAEF_UPDATE_GOLDEN=1 uv run pytest tests/test_experiment_report.py`, then review the diff. Do not edit the files by
+  hand.
+
+### Not implemented yet
+
+- The served-model check. The report says `not_recorded` (maef#426).
+- Upload to MLflow (maef#458).
+- Using splits for held-out tuning. The report shows splits side by side only (maef#450).
+
 ## Metric registry (implemented, phase 4.1; four groups and version 2 of the outcome metrics, phase 4.2)
 
 The metric registry defines the metrics a run is scored with, stores the scores and serves them. Code:
@@ -251,10 +374,6 @@ paste the output between the markers. Do not edit the table by hand.
   spec metric that is not in the registry. The score route refuses a registry name or alias (422 `registry_metric`),
   and then nothing in that batch is stored. Registry metrics come from grades, not from posted scores.
 
-### Not implemented yet
-
-- The statistics (task 4.3): paired differences and intervals.
-
 ## Experiment API and CLI (implemented, phase 3.5)
 
 `maef experiment run` takes a spec file to a finished experiment in one command. The scheduler runs on the client,
@@ -305,7 +424,8 @@ The request and response models are `ExperimentCreate`, `ExperimentStatusBody`, 
 | `GET /experiments/{id}/arms` | `read` | The model profile each arm is pinned to, resolved by the server's definitions | 404; 409 `definition_unresolved` |
 | `GET /experiments/{id}/spend` | `read` | Spend, reservations and tokens, in total and per arm | 404 |
 | `POST /experiments/{id}/scores` | `experiments:write` | Store metric values for one run of the experiment (see Scores). Body: `run_id`, `scores`, `source`. | 409 `run_not_in_experiment`; 404; 422 `registry_metric` for a registry metric name or alias (the whole batch is refused); 422 for a metric name outside `^[a-z][a-z0-9_]{0,62}$` |
-| `GET /experiments/{id}/report` | `read` | Per-arm summary and losses (see Report) | 404 |
+| `GET /experiments/{id}/report?format=json\|md` | `read` | The statistical report, `json` by default (see "Experiment report") | 404 |
+| `GET /experiments/{id}/reports` | `read` | The stored reports, oldest first | 404 |
 
 ### Detail
 
@@ -333,25 +453,8 @@ Migrations: SQLite migration 12 (`PRAGMA user_version`) and PostgreSQL migration
 
 ### Report
 
-`GET /experiments/{id}/report` and `maef experiment report ID` return:
-
-- `metrics`: the metric names from the spec.
-- `versions`: for each spec metric, the registry version it read, or null for an external metric.
-- `arms`: for each arm and metric, `{n, mean, min, max}`. `n` counts the runs that gave a value. With no values, `n` is
-  0 and the rest are null.
-- `losses`: for each arm, `infrastructure_losses` (runs that ended as an infrastructure loss; they are not in the
-  values), `abandoned` (slots abandoned) and `failed` (runs that ended as an agent failure; they are in the values).
-- `status` and `stop_reason` of the experiment, and `notes`: `This summary is replaced by the statistical report
-  (maef#464).`
-
-The values come from the runs of the experiment's slots that ended as agent outcomes (succeeded, failed or cancelled)
-and whose slot was not abandoned. A cancelled run is in the values with success 0, and it is not in `losses`.
-
-A spec metric that is in the metric registry (directly or through `success_rate` -> `success`) takes its value from
-the run's stored score at the registry's latest version. The built-in metrics and their computation are in the metric
-registry section. Any other spec metric takes its value from the external scores posted to the experiment. A run with
-no value for a metric is skipped for that metric, so `n` can be lower than the number of runs. The report is a
-stand-in: means, min and max only. It has no intervals and no paired differences. Those are task 4.3 (maef#464).
+The report is the statistical report of phase 4.4. See "Experiment report (implemented, phase 4.4)" above for its
+sections, observations, rounding, storage, routes and CLI. The means-only report of phase 3.5 is replaced.
 
 ### CLI
 
@@ -359,7 +462,7 @@ stand-in: means, min and max only. It has no intervals and no paired differences
 |---|---|
 | `maef experiment run [SPEC.yaml] [--resume ID] [--yes] [--concurrency N] [--timeout SECONDS] [--no-grade] [--max-attempts N]` | Create the experiment from a spec, or resume one, and drive it to the end |
 | `maef experiment status ID [--json]` | Progress by arm, spend, ceiling and ETA |
-| `maef experiment report ID [--json]` | The report above |
+| `maef experiment report ID [--format md\|json]` | The statistical report (see "Experiment report"). `md` (default) prints Markdown; `json` prints the JSON. Replaces `--json` |
 | `maef experiment list [--json]` | Stored experiments, newest first |
 | `maef experiment stop ID [--reason TEXT]` | Set the status to `stopped` (`POST .../stop`). The default reason is `stopped_by_user`. Prints `<id>: stopped (<reason>)` and exits 0. A running driver submits nothing more and can be resumed |
 
@@ -395,8 +498,6 @@ reserve. The HTTP backend's `reservation()` reads this field.
 
 ### Not implemented yet
 
-- The statistical report: paired differences and intervals (task 4.3). Re-scoring without a re-run is done (see
-  the metric registry section).
 - Cancelling in-flight runs on stop. A stop only prevents new submissions.
 - Inline `overrides` in arms (refused with `overrides_unsupported`). Named variants (`agent@variant`) work.
 
@@ -669,7 +770,6 @@ raises `SchedulerError` with code `experiment_unknown`. Store errors from `set_s
 - Cancelling in-flight runs on stop. Stop only prevents new submissions.
 - Any use of `splits`.
 - Inline `overrides` (refused, see above).
-- Statistics in the report (phase 4). The report route is a stand-in (see Experiment API and CLI).
 
 ## Experiment store (implemented, phase 3.2)
 
@@ -775,7 +875,6 @@ Keys: `planned`, `submitted`, `abandoned`, `succeeded`, `failed`, `cancelled`, `
 ### Not implemented yet
 
 - `maef experiment plan` only prints. It stores nothing; `maef experiment run` is what creates an experiment (task 3.5).
-- Statistics in the report (phase 4). The report route is a stand-in (see Experiment API and CLI).
 
 ## Experiment spec (implemented, phase 3.1)
 
@@ -784,7 +883,7 @@ agent with a variant), one task family, the seeds and noise levels, the number o
 Code: `apps/api/maef_api/experiments/spec.py` (models, validation, plan), `cli.py` (`maef experiment`),
 `lint.py` (`lint_experiments`), and `schemas/experiment-spec.schema.json`. The CLI does not run anything. Storage is in
 the experiment store (above), and the scheduler that runs a stored experiment is in "Experiment scheduler". The CLI
-and routes come in task 3.5; reports and statistics in phase 4.
+and routes came in task 3.5; the reports and statistics came in phase 4 (see "Experiment report").
 
 Example (`experiments/examples/skill-ablation.yaml`):
 

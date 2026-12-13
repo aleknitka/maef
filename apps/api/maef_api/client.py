@@ -301,6 +301,15 @@ class MaefClient:
     def experiment_report(self, experiment_id: str) -> dict:
         return self._call("GET", self._exp(experiment_id, "/report"))
 
+    def experiment_report_markdown(self, experiment_id: str) -> str:
+        status, _, data = self._t.request("GET", self._exp(experiment_id, "/report?format=md"))
+        if status >= 300:
+            raise error_from_response(status, data)
+        return data.decode("utf-8")
+
+    def experiment_reports(self, experiment_id: str) -> list[dict]:
+        return self._call("GET", self._exp(experiment_id, "/reports"))
+
     # -- drafts (server needs MAEF_AUTHORING_ENABLED=1) --
     def draft_create(self, agent_id: str | None = None, new_agent_id: str | None = None) -> dict:
         body = {k: v for k, v in (("agent_id", agent_id), ("new_agent_id", new_agent_id)) if v}

@@ -1,0 +1,558 @@
+{
+  "experiment_id": "report-demo-000000000000",
+  "spec_id": "agents-ab",
+  "question": "Does B beat A?",
+  "spec_digest": "ebe8fbed361be5508be045fe86f0174241a316754e495dcaa0eb2fe7c754b6c1",
+  "git_rev": "abc1234def56",
+  "status": "finished",
+  "stop_reason": null,
+  "generated_at": "2026-12-13T00:00:00+00:00",
+  "baseline_arm": "a",
+  "arms_order": [
+    "a",
+    "b"
+  ],
+  "metrics": [
+    "success",
+    "turns",
+    "style"
+  ],
+  "metric_versions": {
+    "success": 2,
+    "turns": 1,
+    "style": null
+  },
+  "metric_info": {
+    "success": {
+      "version": 2,
+      "group": "outcome",
+      "unit": "1/0",
+      "higher_is_better": true,
+      "binary": true
+    },
+    "turns": {
+      "version": 1,
+      "group": "efficiency",
+      "unit": "count",
+      "higher_is_better": false,
+      "binary": false
+    },
+    "style": {
+      "version": null,
+      "group": null,
+      "unit": null,
+      "higher_is_better": null,
+      "binary": false
+    }
+  },
+  "n_boot": 2000,
+  "boot_seed": 7,
+  "ci": 0.95,
+  "arms": {
+    "a": {
+      "success": {
+        "mean": 0.25,
+        "ci_low": 0.0625,
+        "ci_high": 0.4375,
+        "repeat_sd": 0.5,
+        "n_instances": 8,
+        "n_obs": 16,
+        "n_common_instances": 8,
+        "dropped_from_common": 0
+      },
+      "turns": {
+        "mean": 2.0,
+        "ci_low": 2.0,
+        "ci_high": 2.0,
+        "repeat_sd": 0.0,
+        "n_instances": 8,
+        "n_obs": 16,
+        "n_common_instances": 8,
+        "dropped_from_common": 0
+      },
+      "style": {
+        "mean": 3.0,
+        "ci_low": 3.0,
+        "ci_high": 3.0,
+        "repeat_sd": 0.0,
+        "n_instances": 8,
+        "n_obs": 16,
+        "n_common_instances": 8,
+        "dropped_from_common": 0
+      }
+    },
+    "b": {
+      "success": {
+        "mean": 0.9375,
+        "ci_low": 0.8125,
+        "ci_high": 1.0,
+        "repeat_sd": 0.25,
+        "n_instances": 8,
+        "n_obs": 16,
+        "n_common_instances": 8,
+        "dropped_from_common": 0
+      },
+      "turns": {
+        "mean": 2.0,
+        "ci_low": 2.0,
+        "ci_high": 2.0,
+        "repeat_sd": 0.0,
+        "n_instances": 8,
+        "n_obs": 16,
+        "n_common_instances": 8,
+        "dropped_from_common": 0
+      },
+      "style": {
+        "mean": 3.75,
+        "ci_low": 3.675,
+        "ci_high": 3.825,
+        "repeat_sd": 0.0,
+        "n_instances": 8,
+        "n_obs": 16,
+        "n_common_instances": 8,
+        "dropped_from_common": 0
+      }
+    }
+  },
+  "comparisons": [
+    {
+      "metric": "success",
+      "arm": "b",
+      "baseline": "a",
+      "n_pairs": 8,
+      "dropped": {
+        "baseline_only": 0,
+        "other_only": 0,
+        "none_values": 0
+      },
+      "diff": {
+        "mean": 0.6875,
+        "ci_low": 0.5625,
+        "ci_high": 0.875
+      },
+      "d_z": 2.656752403468064,
+      "zero_variance": false,
+      "risk_difference": {
+        "mean": 0.6875,
+        "ci_low": 0.5625,
+        "ci_high": 0.875
+      },
+      "p_value": 0.0078125,
+      "p_adjusted": 0.0234375,
+      "verdict": "better",
+      "verdict_reason": null,
+      "wording": "b vs a on success: +0.69 (95% CI +0.56 to +0.88), better (n=8 instances)"
+    },
+    {
+      "metric": "turns",
+      "arm": "b",
+      "baseline": "a",
+      "n_pairs": 8,
+      "dropped": {
+        "baseline_only": 0,
+        "other_only": 0,
+        "none_values": 0
+      },
+      "diff": {
+        "mean": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0
+      },
+      "d_z": 0.0,
+      "zero_variance": true,
+      "risk_difference": null,
+      "p_value": 1.0,
+      "p_adjusted": 1.0,
+      "verdict": "within_noise",
+      "verdict_reason": "interval_covers_zero",
+      "wording": "b vs a on turns: 0.00 (95% CI 0.00 to 0.00), within noise (n=8 instances)"
+    },
+    {
+      "metric": "style",
+      "arm": "b",
+      "baseline": "a",
+      "n_pairs": 8,
+      "dropped": {
+        "baseline_only": 0,
+        "other_only": 0,
+        "none_values": 0
+      },
+      "diff": {
+        "mean": 0.75,
+        "ci_low": 0.675,
+        "ci_high": 0.825
+      },
+      "d_z": 6.2749501990055725,
+      "zero_variance": false,
+      "risk_difference": null,
+      "p_value": 0.0078125,
+      "p_adjusted": 0.0234375,
+      "verdict": "higher",
+      "verdict_reason": null,
+      "wording": "b vs a on style: +0.75 (95% CI +0.68 to +0.82), higher (n=8 instances)"
+    }
+  ],
+  "by_split": {
+    "dev": {
+      "seeds": [
+        1,
+        2
+      ],
+      "arms": {
+        "a": {
+          "success": {
+            "mean": 0.25,
+            "ci_low": 0.0,
+            "ci_high": 0.5,
+            "repeat_sd": 0.5,
+            "n_instances": 4,
+            "n_obs": 8,
+            "n_common_instances": 4,
+            "dropped_from_common": 0
+          },
+          "turns": {
+            "mean": 2.0,
+            "ci_low": 2.0,
+            "ci_high": 2.0,
+            "repeat_sd": 0.0,
+            "n_instances": 4,
+            "n_obs": 8,
+            "n_common_instances": 4,
+            "dropped_from_common": 0
+          },
+          "style": {
+            "mean": 3.0,
+            "ci_low": 3.0,
+            "ci_high": 3.0,
+            "repeat_sd": 0.0,
+            "n_instances": 4,
+            "n_obs": 8,
+            "n_common_instances": 4,
+            "dropped_from_common": 0
+          }
+        },
+        "b": {
+          "success": {
+            "mean": 1.0,
+            "ci_low": 1.0,
+            "ci_high": 1.0,
+            "repeat_sd": 0.0,
+            "n_instances": 4,
+            "n_obs": 8,
+            "n_common_instances": 4,
+            "dropped_from_common": 0
+          },
+          "turns": {
+            "mean": 2.0,
+            "ci_low": 2.0,
+            "ci_high": 2.0,
+            "repeat_sd": 0.0,
+            "n_instances": 4,
+            "n_obs": 8,
+            "n_common_instances": 4,
+            "dropped_from_common": 0
+          },
+          "style": {
+            "mean": 3.6500000000000004,
+            "ci_low": 3.6,
+            "ci_high": 3.7,
+            "repeat_sd": 0.0,
+            "n_instances": 4,
+            "n_obs": 8,
+            "n_common_instances": 4,
+            "dropped_from_common": 0
+          }
+        }
+      },
+      "comparisons": [
+        {
+          "metric": "success",
+          "arm": "b",
+          "baseline": "a",
+          "n_pairs": 4,
+          "dropped": {
+            "baseline_only": 0,
+            "other_only": 0,
+            "none_values": 0
+          },
+          "diff": {
+            "mean": 0.75,
+            "ci_low": 0.5,
+            "ci_high": 1.0
+          },
+          "d_z": 2.598076211353316,
+          "zero_variance": false,
+          "risk_difference": {
+            "mean": 0.75,
+            "ci_low": 0.5,
+            "ci_high": 1.0
+          },
+          "p_value": 0.125,
+          "p_adjusted": 0.375,
+          "verdict": "within_noise",
+          "verdict_reason": "not_significant_after_correction",
+          "wording": "b vs a on success: +0.75 (95% CI +0.50 to +1.00), within noise after correction for 3 comparisons (n=4 instances)"
+        },
+        {
+          "metric": "turns",
+          "arm": "b",
+          "baseline": "a",
+          "n_pairs": 4,
+          "dropped": {
+            "baseline_only": 0,
+            "other_only": 0,
+            "none_values": 0
+          },
+          "diff": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0
+          },
+          "d_z": 0.0,
+          "zero_variance": true,
+          "risk_difference": null,
+          "p_value": 1.0,
+          "p_adjusted": 1.0,
+          "verdict": "within_noise",
+          "verdict_reason": "interval_covers_zero",
+          "wording": "b vs a on turns: 0.00 (95% CI 0.00 to 0.00), within noise (n=4 instances)"
+        },
+        {
+          "metric": "style",
+          "arm": "b",
+          "baseline": "a",
+          "n_pairs": 4,
+          "dropped": {
+            "baseline_only": 0,
+            "other_only": 0,
+            "none_values": 0
+          },
+          "diff": {
+            "mean": 0.6500000000000001,
+            "ci_low": 0.6000000000000001,
+            "ci_high": 0.7000000000000002
+          },
+          "d_z": 11.258330249197694,
+          "zero_variance": false,
+          "risk_difference": null,
+          "p_value": 0.125,
+          "p_adjusted": 0.375,
+          "verdict": "within_noise",
+          "verdict_reason": "not_significant_after_correction",
+          "wording": "b vs a on style: +0.65 (95% CI +0.60 to +0.70), within noise after correction for 3 comparisons (n=4 instances)"
+        }
+      ]
+    },
+    "test": {
+      "seeds": [
+        3,
+        4
+      ],
+      "arms": {
+        "a": {
+          "success": {
+            "mean": 0.25,
+            "ci_low": 0.0,
+            "ci_high": 0.5,
+            "repeat_sd": 0.5,
+            "n_instances": 4,
+            "n_obs": 8,
+            "n_common_instances": 4,
+            "dropped_from_common": 0
+          },
+          "turns": {
+            "mean": 2.0,
+            "ci_low": 2.0,
+            "ci_high": 2.0,
+            "repeat_sd": 0.0,
+            "n_instances": 4,
+            "n_obs": 8,
+            "n_common_instances": 4,
+            "dropped_from_common": 0
+          },
+          "style": {
+            "mean": 3.0,
+            "ci_low": 3.0,
+            "ci_high": 3.0,
+            "repeat_sd": 0.0,
+            "n_instances": 4,
+            "n_obs": 8,
+            "n_common_instances": 4,
+            "dropped_from_common": 0
+          }
+        },
+        "b": {
+          "success": {
+            "mean": 0.875,
+            "ci_low": 0.625,
+            "ci_high": 1.0,
+            "repeat_sd": 0.3535533905932738,
+            "n_instances": 4,
+            "n_obs": 8,
+            "n_common_instances": 4,
+            "dropped_from_common": 0
+          },
+          "turns": {
+            "mean": 2.0,
+            "ci_low": 2.0,
+            "ci_high": 2.0,
+            "repeat_sd": 0.0,
+            "n_instances": 4,
+            "n_obs": 8,
+            "n_common_instances": 4,
+            "dropped_from_common": 0
+          },
+          "style": {
+            "mean": 3.8499999999999996,
+            "ci_low": 3.8,
+            "ci_high": 3.9,
+            "repeat_sd": 0.0,
+            "n_instances": 4,
+            "n_obs": 8,
+            "n_common_instances": 4,
+            "dropped_from_common": 0
+          }
+        }
+      },
+      "comparisons": [
+        {
+          "metric": "success",
+          "arm": "b",
+          "baseline": "a",
+          "n_pairs": 4,
+          "dropped": {
+            "baseline_only": 0,
+            "other_only": 0,
+            "none_values": 0
+          },
+          "diff": {
+            "mean": 0.625,
+            "ci_low": 0.5,
+            "ci_high": 0.875
+          },
+          "d_z": 2.5,
+          "zero_variance": false,
+          "risk_difference": {
+            "mean": 0.625,
+            "ci_low": 0.5,
+            "ci_high": 0.875
+          },
+          "p_value": 0.125,
+          "p_adjusted": 0.375,
+          "verdict": "within_noise",
+          "verdict_reason": "not_significant_after_correction",
+          "wording": "b vs a on success: +0.62 (95% CI +0.50 to +0.88), within noise after correction for 3 comparisons (n=4 instances)"
+        },
+        {
+          "metric": "turns",
+          "arm": "b",
+          "baseline": "a",
+          "n_pairs": 4,
+          "dropped": {
+            "baseline_only": 0,
+            "other_only": 0,
+            "none_values": 0
+          },
+          "diff": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0
+          },
+          "d_z": 0.0,
+          "zero_variance": true,
+          "risk_difference": null,
+          "p_value": 1.0,
+          "p_adjusted": 1.0,
+          "verdict": "within_noise",
+          "verdict_reason": "interval_covers_zero",
+          "wording": "b vs a on turns: 0.00 (95% CI 0.00 to 0.00), within noise (n=4 instances)"
+        },
+        {
+          "metric": "style",
+          "arm": "b",
+          "baseline": "a",
+          "n_pairs": 4,
+          "dropped": {
+            "baseline_only": 0,
+            "other_only": 0,
+            "none_values": 0
+          },
+          "diff": {
+            "mean": 0.8499999999999999,
+            "ci_low": 0.7999999999999998,
+            "ci_high": 0.8999999999999999
+          },
+          "d_z": 14.72243186433544,
+          "zero_variance": false,
+          "risk_difference": null,
+          "p_value": 0.125,
+          "p_adjusted": 0.375,
+          "verdict": "within_noise",
+          "verdict_reason": "not_significant_after_correction",
+          "wording": "b vs a on style: +0.85 (95% CI +0.80 to +0.90), within noise after correction for 3 comparisons (n=4 instances)"
+        }
+      ]
+    }
+  },
+  "by_noise": {
+    "success": {
+      "0": {
+        "a": {
+          "mean": 0.25,
+          "n": 8
+        },
+        "b": {
+          "mean": 1.0,
+          "n": 8
+        }
+      },
+      "1": {
+        "a": {
+          "mean": 0.25,
+          "n": 8
+        },
+        "b": {
+          "mean": 0.875,
+          "n": 8
+        }
+      }
+    }
+  },
+  "losses": {
+    "by_arm": {
+      "a": {
+        "infrastructure_losses": 0,
+        "abandoned": 0,
+        "agent_failures": 0
+      },
+      "b": {
+        "infrastructure_losses": 0,
+        "abandoned": 0,
+        "agent_failures": 0
+      }
+    },
+    "total": {
+      "infrastructure_losses": 0,
+      "abandoned": 0,
+      "agent_failures": 0
+    }
+  },
+  "cost": {
+    "spent_usd": 0.48,
+    "by_arm_usd": {
+      "a": 0.16,
+      "b": 0.32
+    },
+    "ceiling_usd": 5.0,
+    "stopped_on_ceiling": false,
+    "unpriced_runs": 0
+  },
+  "served_model": {
+    "status": "not_recorded",
+    "see": "maef#426"
+  },
+  "warnings": [
+    "split dev: fewer than 6 instances: no comparison can be significant at 95%; see docs/STATISTICS.md",
+    "split test: fewer than 6 instances: no comparison can be significant at 95%; see docs/STATISTICS.md"
+  ]
+}

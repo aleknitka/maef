@@ -3,6 +3,7 @@
 import copy
 import functools
 import io
+import json
 import sqlite3
 
 import pytest
@@ -115,12 +116,13 @@ def test_experiment_cli_runs_a_two_arm_experiment_end_to_end(fake):
     assert detail["status"] == "finished" and detail["progress"]["done"] == detail["progress"]["total"] == 8
     assert detail["eta_seconds"] == 0
     report = fake.client.experiment_report(exp_id)
-    assert set(report["arms"]) == {"with-skill", "without-skill"}
+    assert set(report["arms"]) == {"with-skill", "without-skill"} and report["baseline_arm"] == "with-skill"
     for arm in report["arms"].values():
-        assert arm["tokens_total"] == {"n": 4, "mean": 110.0, "min": 110.0, "max": 110.0}
-        assert arm["hidden_pass_rate"]["n"] == 4 and arm["hidden_pass_rate"]["mean"] == pytest.approx(0.75)
+        assert arm["tokens_total"]["mean"] == 110.0 and arm["tokens_total"]["n_obs"] == 4
+        assert arm["hidden_pass_rate"]["n_obs"] == 4 and arm["hidden_pass_rate"]["mean"] == pytest.approx(0.75)
         assert arm["turns"]["mean"] == 1.0 and arm["success_rate"]["mean"] == 1.0
-    assert report["losses"]["with-skill"] == {"infrastructure_losses": 0, "abandoned": 0, "failed": 0}
+    assert len(report["comparisons"]) == 4  # one other arm x four metrics
+    assert report["losses"]["by_arm"]["with-skill"] == {"infrastructure_losses": 0, "abandoned": 0, "agent_failures": 0}
     assert len(fake.graded) == 8
 
 
@@ -128,7 +130,8 @@ def test_experiment_cli_no_grade_posts_no_scores(fake):
     code, _, _ = fake.run(do_grade=False)
     assert code == 0 and fake.graded == []
     report = fake.client.experiment_report(fake.only_experiment())
-    assert report["arms"]["with-skill"]["hidden_pass_rate"] == {"n": 0, "mean": None, "min": None, "max": None}
+    assert report["arms"]["with-skill"]["hidden_pass_rate"]["mean"] is None
+    assert "no data for metric hidden_pass_rate" in report["warnings"]
 
 
 def test_experiment_cli_a_grading_failure_is_reported_and_does_not_stop_the_run(fake):
@@ -164,9 +167,11 @@ def test_experiment_cli_command_runs_status_report_and_list(fake, capsys, monkey
 
     assert cli_main(["experiment", "report", exp_id], client=fake.client) == 0
     text = capsys.readouterr().out
-    assert "hidden_pass_rate" in text and "tokens_total" in text and "losses:" in text and "maef#464" in text
-    assert cli_main(["experiment", "report", exp_id, "--json"], client=fake.client) == 0
-    assert yaml.safe_load(capsys.readouterr().out)["arms"]["with-skill"]["tokens_total"]["n"] == 4
+    assert text.startswith("# ") and "## Comparisons against the baseline" in text and "## Losses" in text
+    assert "hidden_pass_rate@2" in text and "tokens_total@1" in text and "with-skill (baseline)" in text
+    assert cli_main(["experiment", "report", exp_id, "--format", "json"], client=fake.client) == 0
+    assert json.loads(capsys.readouterr().out)["arms"]["with-skill"]["tokens_total"]["n_obs"] == 4
+    assert {r["format"] for r in fake.client.experiment_reports(exp_id)} == {"md", "json"}
 
     assert cli_main(["experiment", "list"], client=fake.client) == 0
     assert capsys.readouterr().out.startswith(exp_id)
@@ -478,19 +483,19 @@ def test_experiment_cli_scores_upsert_and_must_belong_to_the_experiment(fake):
     body = {"run_id": run_id, "scores": {"Bad Name": 1}, "source": "t"}
     assert api.post(f"/api/v1/experiments/{exp_id}/scores", json=body).status_code == 422
     report = fake.client.experiment_report(exp_id)
-    assert report["arms"]["with-skill"]["style"]["mean"] == 0.75
-    assert report["arms"]["with-skill"]["style"]["n"] == 1
-    assert report["arms"]["without-skill"]["style"]["n"] == 0
+    # one run in one arm: nothing is paired, so the comparison has no pairs and the arms show no mean
+    (style,) = [c for c in report["comparisons"] if c["metric"] == "style"]
+    assert style["n_pairs"] == 0 and style["dropped"]["baseline_only"] == 1
+    assert report["metric_versions"]["style"] is None
 
 
 def test_experiment_cli_a_report_with_no_data_has_empty_metrics(fake):
     exp_id = fake.client.experiment_create(fake.spec_path.read_text())["id"]
     report = fake.client.experiment_report(exp_id)
-    empty = {"n": 0, "mean": None, "min": None, "max": None}
     assert report["metrics"] == SPEC["metrics"]
-    assert report["arms"] == {arm: dict.fromkeys(SPEC["metrics"], empty) for arm in SPEC["arms"]}
-    assert report["losses"] == {arm: {"infrastructure_losses": 0, "abandoned": 0, "failed": 0} for arm in SPEC["arms"]}
-    assert "maef#464" in report["notes"][0]
+    assert all(m["mean"] is None for arm in report["arms"].values() for m in arm.values())
+    assert report["losses"]["total"] == {"infrastructure_losses": 0, "abandoned": 0, "agent_failures": 0}
+    assert "report on an unfinished experiment" in report["warnings"]
 
 
 def test_experiment_cli_the_report_counts_losses_and_prices_cost(fake):
@@ -512,11 +517,15 @@ def test_experiment_cli_the_report_counts_losses_and_prices_cost(fake):
     fake.drain()
     fake.client.experiment_abandon({**slot, "seed": 2})
     report = fake.client.experiment_report(exp_id)
-    assert report["losses"]["with-skill"] == {"infrastructure_losses": 1, "abandoned": 1, "failed": 0}
+    assert report["losses"]["by_arm"]["with-skill"] == {
+        "infrastructure_losses": 1,
+        "abandoned": 1,
+        "agent_failures": 0,
+    }
     arm = report["arms"]["with-skill"]
-    assert arm["tokens_total"]["n"] == 1 and arm["tokens_total"]["mean"] == 110
+    assert arm["tokens_total"]["n_obs"] == 1 and arm["tokens_total"]["mean"] == 110
     assert arm["cost_usd"]["mean"] == pytest.approx((100 * 3 + 10 * 15) / 1_000_000)
-    assert arm["success_rate"]["n"] == 1 and arm["duration_seconds"]["n"] == 1
+    assert arm["success_rate"]["n_obs"] == 1 and arm["duration_seconds"]["n_obs"] == 1
     assert fake.client.experiment_spend(exp_id)["spent_usd"] == pytest.approx(2 * (100 * 3 + 10 * 15) / 1_000_000)
 
 
@@ -528,9 +537,11 @@ def test_experiment_cli_a_failed_agent_run_counts_in_the_losses_and_the_success_
     fake.api.adapter.text = "x"
     run = fake.api.ledger.list()[0]
     fake.api.ledger.settle(run.id, tokens_used=1, status="failed", terminal_reason="turns_exhausted")
+    fake.client.submit("tdd-engineer@no-python-skill", "task", experiment={**slot, "arm": "without-skill"})
+    fake.drain()
     report = fake.client.experiment_report(exp_id)
     assert report["arms"]["with-skill"]["success_rate"]["mean"] == 0.0
-    assert report["losses"]["with-skill"]["failed"] == 1
+    assert report["losses"]["by_arm"]["with-skill"]["agent_failures"] == 1
 
 
 # --- the preview and the store ---
@@ -581,7 +592,7 @@ def test_experiment_cli_scores_table_exists_after_migrating_an_old_sqlite_databa
     conn.close()
     Ledger(path)
     with sqlite3.connect(path) as check:
-        assert check.execute("PRAGMA user_version").fetchone()[0] == len(MIGRATIONS) == 14
+        assert check.execute("PRAGMA user_version").fetchone()[0] == len(MIGRATIONS) == 15
         assert {r[1] for r in check.execute("PRAGMA table_info(experiment_scores)")} == {
             "experiment_id",
             "run_id",

@@ -272,11 +272,32 @@ export MAEF_API_TOKEN=$(maef admin token create --name exp --scopes read,runs:wr
 maef experiment estimate experiments/examples/skill-ablation.yaml          # what it is likely to cost
 maef experiment run experiments/examples/skill-ablation.yaml               # asks to proceed; --yes skips that
 maef experiment status <id>      # progress by arm, spend, ceiling and ETA
-maef experiment report <id>      # per arm: n, mean, min and max of each metric, and the losses
-maef experiment list             # stored experiments, newest first
+maef experiment report <id>      # the statistical report as Markdown (the default)
+maef experiment report <id> --format json   # the same report as JSON
+maef experiment list            # stored experiments, newest first
 ```
 
 `run` prints `experiment: <id>` first. Keep that id for `status`, `report` and `--resume`.
+
+`report` compares each arm with the first arm of the spec, on the instances the arms share. It prints paired
+differences with 95% intervals, effect sizes, corrected verdicts, the losses and the cost. The first lines of a report
+look like this (from the fake-data fixture in [example-report.md](experiments/example-report.md), so the numbers mean
+nothing):
+
+```markdown
+## Comparisons against the baseline
+
+| metric | comparison | diff [95% CI] | d_z | p_adj | verdict |
+| --- | --- | --- | --- | --- | --- |
+| success@2 | b vs a | +0.688 [+0.562, +0.875] | 2.66 | 0.0234 | better |
+| turns@1 | b vs a | 0 [0, 0] | 0 | 1 | within_noise |
+| style | b vs a | +0.75 [+0.675, +0.825] | 6.27 | 0.0234 | higher |
+
+- b vs a on success: +0.69 (95% CI +0.56 to +0.88), better (n=8 instances)
+```
+
+The statistics behind the verdicts are in [STATISTICS.md](STATISTICS.md). The report sections are described in
+"Experiment report" in [CONTRACTS.md](../packages/contracts/CONTRACTS.md).
 
 Stopping and resuming:
 
