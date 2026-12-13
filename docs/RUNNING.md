@@ -307,6 +307,26 @@ Grading: after each finished run, the CLI grades it on this machine, the way `ma
 `podman` or `docker` locally. Without one, the run is still recorded, but it gets no `hidden_pass_rate` score, and the
 CLI prints a `grading failed` line for it. `--no-grade` skips grading altogether.
 
+### Metrics
+
+Each run is scored with the metrics in the registry when it finishes, and the scores are stored per metric and version.
+`maef metrics list` shows them, with the version, group, unit, direction and description. It runs locally and needs no
+token.
+
+```bash
+maef metrics list                                          # the registry: name, version, group, unit, better
+maef metrics rescore --run <run-id>                        # score one finished run again
+maef metrics rescore --experiment <id> --metric success    # one metric, every finished run of the experiment
+```
+
+`rescore` needs `MAEF_API_URL` and a token with `experiments:write`. It calls no model and starts no sandbox. Older
+rows are kept. It exits 1 and prints each failed metric if any metric could not be scored.
+
+In `maef experiment report`, each metric is labelled with the registry version it was read at, for example
+`tokens_total@1`. After a metric's version is bumped, the next report or rescore writes the new version. The old rows
+stay in the store. `GET /api/v1/runs/<id>/scores` returns the latest version of each metric, and
+`?all_versions=true` returns every stored version.
+
 ## 6. Containers: sandbox and MCP tools
 
 MAEF drives containers through the `podman` or `docker` command line only (no Docker socket). It prefers Podman; set

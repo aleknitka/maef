@@ -53,6 +53,11 @@ Phase 1 of the roadmap: runs you can trust.
   are supported. `status`, `report` and `list` read the experiment, and `report` gives per-arm means, min and max
   with losses. The API gains 13 `/api/v1/experiments` routes under the new `experiments:write` scope. Statistics
   are still to come.
+- Metric registry (phase 4.1): metrics are defined in code with `@metric` and versioned; seven built-ins (success,
+  hidden_pass_rate, tdd_verdict_ok, tokens_total, cost_usd, turns, duration_seconds) are scored when a run settles and
+  on read. Raw grades are stored per run (`POST /runs/{id}/grades`), scores per version, and `maef metrics list|rescore`
+  and `GET /runs/{id}/scores` read them. Experiment reports show `metric@version`. Statistics and the four-group set
+  are still to come.
 - Run endings: every terminal reason is an agent outcome or an infrastructure loss (`ending` on the run record);
   bench reports leave losses out of the score. Model endpoint failures end as `provider_error`.
 - `maef admin account reset` starts a new budget period (audited).

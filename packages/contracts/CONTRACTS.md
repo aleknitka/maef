@@ -36,6 +36,128 @@ An agent and its model profile pinned for a run (`Definitions.resolve`): `agent`
 ## ExecutionEvent, ResultManifest, run ledger (implemented)
 Ledger backends: `MAEF_DB` is a SQLite path (default `runs/maef.db`) or a `postgresql://user:pass@host/db` URL (needs the optional `postgres` extra, psycopg 3); the same `Ledger` interface and test suite run on both, and `Ledger.open(target)` picks the adapter. Postgres starts at the latest schema (`schema_version` table, BIGINT tokens, JSONB payloads); admission locks the budget account row (`FOR UPDATE`) and `claim` leases the oldest queued run with `FOR UPDATE SKIP LOCKED`, so many API and worker processes can share one database. `run_events` and `audit_log` reject UPDATE/DELETE on both (SQLite triggers, a Postgres trigger function). `run_events` is append-only (triggers reject UPDATE/DELETE) with gapless `seq` per run. Usage is integer tokens as reported by the provider. Admission reserves `min(max_tokens, worst-case tokens)` in one write transaction (`BEGIN IMMEDIATE` on SQLite, row locks on Postgres) and fails closed on dirty or unknown git state (dirty allowed only with an explicit flag, recorded in the `task.created` event). `settle` charges the actual tokens and returns the remainder. Read-only `GET /api/v1/runs` and `GET /api/v1/runs/{id}`.
 
+## Metric registry (implemented, phase 4.1)
+
+The metric registry defines the metrics a run is scored with, stores the scores and serves them. Code:
+`scoring/registry.py` (the `@metric` decorator, `RunData`, `score_run`, `ALIASES`), `scoring/builtin.py` (the seven
+v1 metrics), `scoring/service.py` (storing, lazy scoring, rescoring, pricing), `ledger.py` (`run_grades`,
+`run_scores`, the `on_terminal` hook), `main.py` (the routes), `cli.py` (`maef metrics`) and `lint.py`.
+
+### Defining a metric
+
+A metric is a pure function of `RunData`, registered with `@metric`:
+
+```python
+from maef_api.scoring.registry import RunData, metric
+
+
+@metric("finished", 1, "outcome", "1/0", True, "1 when the run has a finish time, else 0.")
+def finished(data: RunData) -> float | None:
+    return 0.0 if data.run.finished_at is None else 1.0
+```
+
+- Arguments: `name` (matches `^[a-z][a-z0-9_]{0,62}$`), `version` (an integer from 1), `group`, `unit`,
+  `higher_is_better` (`True`, `False` or `None`) and `description`. A bad name, group or version, or a duplicate
+  `(name, version)`, raises `RegistryError` when the module is imported.
+- Groups: `outcome`, `process`, `efficiency`, `safety`.
+- `RunData` holds `run` (the run record), `events`, `grades` (the raw grades by grader name), `price` (a function of
+  the token counts, or None) and `transcript`. The transcript is parsed on first use from `transcript.jsonl`. It is
+  empty when the run stored none.
+- Return a finite number, or `None` for "not applicable" (stored as NULL with no error). Anything else is an error.
+- Versioning: changing what a metric computes means registering the same name at the next version. The older rows
+  stay in the store. Scoring and rescoring write rows only for the latest version, and the latest version is the
+  highest registered one.
+
+### Groups and the v1 metrics
+
+The v1 set has no `safety` metric yet (see "Not implemented yet"). `higher_is_better` is what `maef metrics list`
+prints as `better`.
+
+| Name | Version | Group | Unit | Higher is better | How it is computed |
+|---|---|---|---|---|---|
+| `success` | 1 | outcome | 1/0 | yes | 1 when the run's status is `succeeded`, else 0. A failed or cancelled run scores 0. |
+| `hidden_pass_rate` | 1 | outcome | ratio | yes | `passed / (passed + failed)` of the run's `bench` grade. None without that grade, when the grade has an `error`, or when it checked no cases. |
+| `tdd_verdict_ok` | 1 | process | 1/0 | yes | 1 only when the transcript's verdict is `test-first (red→green)`: a test file was written before the implementation, the first test run failed and a later one passed. Every other verdict scores 0, including `test-first (never red)`. None when the run stored no transcript. |
+| `tokens_total` | 1 | efficiency | tokens | no | Input plus output tokens, summed over the `usage.recorded` events. Input includes the cache parts. |
+| `cost_usd` | 1 | efficiency | usd | no | The sum of the provider-reported `cost_usd` when any usage event carries one. Otherwise the tokens priced with the run's profile. None when neither is possible. |
+| `turns` | 1 | efficiency | count | no | The number of `usage.recorded` events (one per model turn). |
+| `duration_seconds` | 1 | efficiency | seconds | no | `finished_at` minus `created_at`, so queue wait is included. None when the run has not finished. |
+
+The `tdd_verdict_ok` verdict comes from `bench/trace.py`. Its values are `no tests`, `tests after code`,
+`test-first (tests never run)`, `test-first (red→green)`, `test-first (red, never green)` and `test-first (never red)`.
+
+`success_rate` is an alias: `ALIASES = {"success_rate": "success"}`. A spec metric named `success_rate` resolves to
+the latest `success` metric. The spec and the report keep the name `success_rate`.
+
+### Tables
+
+Migrations: SQLite migration 13 and PostgreSQL migration 6 create both tables.
+
+- `run_grades`: `run_id`, `grader`, `result` (JSON text on SQLite, JSONB on PostgreSQL), `recorded_at`. Primary key
+  `(run_id, grader)`. A second post by the same grader replaces the first.
+- `run_scores`: `run_id`, `metric`, `version`, `value` (NULL for "not applicable" or an error), `error` (text, at most
+  500 characters, as `ExceptionType: message`), `scored_at`. Primary key `(run_id, metric, version)`, with an index on
+  `(metric, version)`. Scoring at a version replaces that version's row. Rows of other versions are not touched.
+
+### When scoring happens
+
+- **Terminal hook.** `main.py` sets `ledger.on_terminal`. The hook hands the run id to one background thread
+  (`maef-scoring`), which runs `score_terminal` with every latest metric. The ledger calls the hook after the settling
+  transaction commits: on settle, on a worker's finish, on cancel of a queued run and when the lease sweep fails a run
+  as lost. The settle does not wait for scoring. A scoring failure is logged and does not change the run.
+- **Grade post.** `POST /runs/{id}/grades` scores the run with every latest metric when the run is terminal. Before
+  that, the grade is only stored.
+- **Lazy, on read.** `GET /runs/{id}/scores` and `GET /experiments/{id}/report` first score the terminal runs that have
+  no row at the latest version of a metric they need. Only the missing metrics are scored, in the request thread.
+  **Both reads can write score rows.** In both, a failure in this step is logged and the response is rendered from the
+  rows that already exist, not a 500.
+- **Rescore.** `POST /scoring/rescore` and `maef metrics rescore`, described below.
+
+Pricing for `cost_usd` (`service.Pricing`): an experiment run uses the model profile its arm is pinned to. Any other
+agent run uses the profile its definition resolves to now, but only when that profile's digest is the one the run was
+pinned to. A decision run has no price. When there is no profile, or the profile has no pricing, `cost_usd` is None,
+never a guess.
+
+### Error isolation
+
+`score_run` scores each metric on its own. A metric that raises, or returns something that is not a finite number,
+gets NULL and an `error`. The other metrics of the run keep their values. Scoring never starts a sandbox or calls a
+model, so a rescore after a metric changes is cheap and safe. `rescore` returns the errors, and `maef metrics rescore`
+exits 1 when there are any.
+
+### Routes
+
+| Method and path | Scope | Purpose | Errors |
+|---|---|---|---|
+| `POST /api/v1/runs/{id}/grades` | `runs:write` (audited) | Body `grader` (matches `^[a-z][a-z0-9_-]{0,62}$`) and `result` (a JSON object of at most 64 KiB). Stores the raw result and replaces that grader's earlier one. Scores the run when it is terminal. Returns the latest-version rows of the run. | 404 `run_not_found`; 422 for a bad `grader`, or a `result` over 64 KiB |
+| `GET /api/v1/runs/{id}/scores` | `read` | The run's stored scores: the latest version of each metric. `?all_versions=true` returns every stored version. Lazy scoring runs first (see above). | 404 `run_not_found` |
+| `POST /api/v1/scoring/rescore` | `experiments:write` (audited) | Body: exactly one of `run_id` or `experiment_id`, and an optional `metrics` list. Scores the run, or the finished runs of the experiment, with the latest versions. Older rows are kept. Returns `{runs, rows_written, errors: [{run_id, metric, version, error}]}`. | 422 `invalid_target` (not exactly one target); 422 `unknown_metric`; 404 `run_unknown`; 409 `not_terminal` (single run not finished); 404 `experiment_unknown` |
+
+Every error in this section uses the `{"code", "message"}` detail, as the experiment routes do. An unknown run is
+`run_not_found` (404) on both the grade and the score routes.
+
+### CLI
+
+| Command | Purpose |
+|---|---|
+| `maef metrics list [--json]` | The latest version of each registered metric, with its group, unit, direction and description. Local: it needs no API. |
+| `maef metrics rescore (--run ID \| --experiment ID) [--metric NAME]...` | Calls `POST /scoring/rescore`, prints the runs scored, the rows written and the error count, and exits 1 if there were errors. Needs `MAEF_API_URL` and a token with `experiments:write`. |
+
+### How the experiment report uses the registry
+
+- A spec metric that names a registry metric (directly or through `ALIASES`) reads the stored score at that metric's
+  latest version. Runs without it are scored first.
+- The report's `versions` map gives, for each spec metric, the version it read, or null for a metric outside the
+  registry. `maef experiment report` prints the table label as `metric@version`, for example `tokens_total@1`.
+- Any other spec metric is an external score, posted with `POST /experiments/{id}/scores`. `maef lint` warns about a
+  spec metric that is not in the registry. The score route refuses a registry name or alias (422 `registry_metric`),
+  and then nothing in that batch is stored. Registry metrics come from grades, not from posted scores.
+
+### Not implemented yet
+
+- The four-group metric set (task 4.2). The v1 set has metrics in the outcome, process and efficiency groups only.
+- The statistics (task 4.3): paired differences and intervals.
+
 ## Experiment API and CLI (implemented, phase 3.5)
 
 `maef experiment run` takes a spec file to a finished experiment in one command. The scheduler runs on the client,
@@ -59,8 +181,11 @@ check), `main.py` (the routes), `cli.py`, `models.py` and `ledger.py`.
   builds a new scheduler on the stored experiment. A finished experiment is not run again: the command says so and
   exits 0.
 - Grading: after an agent ending, the CLI downloads the run's artifacts, runs the family's hidden-case grader locally
-  and posts `hidden_pass_rate` with source `bench-grader`. The grader needs podman or docker on this machine. Without
-  one, or with `--no-grade`, no score is stored. A grading failure is printed and does not stop the experiment.
+  and posts the raw result to `POST /api/v1/runs/{id}/grades` as grader `bench`. The server computes
+  `hidden_pass_rate` from that grade (see the metric registry section). The grader needs podman or docker on this
+  machine. Without one, or with `--no-grade`, no `bench` grade is stored and the run has no `hidden_pass_rate`. A
+  failed grading is still posted, so its metric is empty, and the CLI prints the problem. It does not stop the
+  experiment.
 
 ### Routes
 
@@ -82,7 +207,7 @@ The request and response models are `ExperimentCreate`, `ExperimentStatusBody`, 
 | `POST /experiments/{id}/ceiling` | `experiments:write` | Set `ceiling_usd` (above 0), or `null` to clear it. Allowed in any status. | 404 |
 | `GET /experiments/{id}/arms` | `read` | The model profile each arm is pinned to, resolved by the server's definitions | 404; 409 `definition_unresolved` |
 | `GET /experiments/{id}/spend` | `read` | Spend, reservations and tokens, in total and per arm | 404 |
-| `POST /experiments/{id}/scores` | `experiments:write` | Store metric values for one run of the experiment (see Scores). Body: `run_id`, `scores`, `source`. | 409 `run_not_in_experiment`; 404; 422 for a metric name outside `^[a-z][a-z0-9_]{0,62}$` |
+| `POST /experiments/{id}/scores` | `experiments:write` | Store metric values for one run of the experiment (see Scores). Body: `run_id`, `scores`, `source`. | 409 `run_not_in_experiment`; 404; 422 `registry_metric` for a registry metric name or alias (the whole batch is refused); 422 for a metric name outside `^[a-z][a-z0-9_]{0,62}$` |
 | `GET /experiments/{id}/report` | `read` | Per-arm summary and losses (see Report) | 404 |
 
 ### Detail
@@ -104,7 +229,8 @@ The request and response models are `ExperimentCreate`, `ExperimentStatusBody`, 
 ### Scores
 
 Table `experiment_scores`: `experiment_id`, `run_id`, `metric`, `value` (real), `source` and `recorded_at`, with the
-primary key `(experiment_id, run_id, metric)`. Posting a metric again overwrites its value and source. The `run_id`
+primary key `(experiment_id, run_id, metric)`. Posting a metric again overwrites its value and source. A registry metric or alias (such as `hidden_pass_rate` or
+`success_rate`) is refused with 422 `registry_metric`, and nothing in the batch is stored. Those metrics come from grades. The `run_id`
 must be a run that fills a slot of this experiment; otherwise the route refuses it with 409 `run_not_in_experiment`.
 Migrations: SQLite migration 12 (`PRAGMA user_version`) and PostgreSQL migration 5.
 
@@ -113,6 +239,7 @@ Migrations: SQLite migration 12 (`PRAGMA user_version`) and PostgreSQL migration
 `GET /experiments/{id}/report` and `maef experiment report ID` return:
 
 - `metrics`: the metric names from the spec.
+- `versions`: for each spec metric, the registry version it read, or null for an external metric.
 - `arms`: for each arm and metric, `{n, mean, min, max}`. `n` counts the runs that gave a value. With no values, `n` is
   0 and the rest are null.
 - `losses`: for each arm, `infrastructure_losses` (runs that ended as an infrastructure loss; they are not in the
@@ -121,19 +248,13 @@ Migrations: SQLite migration 12 (`PRAGMA user_version`) and PostgreSQL migration
   (maef#464).`
 
 The values come from the runs of the experiment's slots that ended as agent outcomes (succeeded, failed or cancelled)
-and whose slot was not abandoned. A cancelled run is in the values with success 0, and it is not in `losses`. The
-built-in metrics are computed from the ledger:
+and whose slot was not abandoned. A cancelled run is in the values with success 0, and it is not in `losses`.
 
-- `tokens_total`: the run's input tokens plus output tokens.
-- `turns`: the run's turns.
-- `duration_seconds`: `finished_at` minus `created_at`, so queue wait is included.
-- `success_rate`: 1 when the run succeeded, otherwise 0. Its mean is the success rate.
-- `cost_usd`: the provider-reported cost when there is one, else the tokens priced at the arm's profile. A run with no
-  known cost has no value for this metric.
-
-Any other metric name is read from the stored scores. A run with no stored score for it is skipped, so `n` can be
-lower than the number of runs. The report is a stand-in: means, min and max only. It has no intervals and no paired
-differences. Those are phase 4 (maef#464).
+A spec metric that is in the metric registry (directly or through `success_rate` -> `success`) takes its value from
+the run's stored score at the registry's latest version. The built-in metrics and their computation are in the metric
+registry section. Any other spec metric takes its value from the external scores posted to the experiment. A run with
+no value for a metric is skipped for that metric, so `n` can be lower than the number of runs. The report is a
+stand-in: means, min and max only. It has no intervals and no paired differences. Those are task 4.3 (maef#464).
 
 ### CLI
 
@@ -177,7 +298,8 @@ reserve. The HTTP backend's `reservation()` reads this field.
 
 ### Not implemented yet
 
-- The statistical report: paired differences, intervals and re-scoring without a re-run (phase 4).
+- The statistical report: paired differences and intervals (task 4.3). Re-scoring without a re-run is done (see
+  the metric registry section).
 - Cancelling in-flight runs on stop. A stop only prevents new submissions.
 - Inline `overrides` in arms (refused with `overrides_unsupported`). Named variants (`agent@variant`) work.
 
@@ -926,8 +1048,9 @@ Client: `MaefClient.draft_create/draft_list/draft_write/draft_review/draft_publi
 | Route | Scope |
 |---|---|
 | `GET /health` | none (reports `auth_required`) |
-| `GET /api/v1/metrics`, `GET /api/v1/agents[/{id}[/files]]`, `model-profiles[/{id}]`, `schemas/{name}`, `runs`, `runs/{id}`, `runs/{id}/events`, `runs/{id}/artifacts`, `artifacts/{digest}`; `POST runs/preview` | `read` |
-| `POST /api/v1/runs`, `POST runs/{id}/cancel` | `runs:write` (audited) |
+| `GET /api/v1/metrics`, `GET /api/v1/agents[/{id}[/files]]`, `model-profiles[/{id}]`, `schemas/{name}`, `runs`, `runs/{id}`, `runs/{id}/events`, `runs/{id}/artifacts`, `runs/{id}/scores`, `artifacts/{digest}`; `POST runs/preview` | `read` |
+| `POST /api/v1/runs`, `POST runs/{id}/cancel`, `POST runs/{id}/grades` | `runs:write` (audited) |
+| `POST /api/v1/scoring/rescore` | `experiments:write` (audited) |
 | `POST /api/v1/decisions` | `decisions:write` (audited) |
 | `GET /api/v1/experiments[/{id}[/spec|/arms|/spend|/report]]` | `read` |
 | `POST /api/v1/experiments` (create), `POST experiments/{id}/status|stop|ceiling|scores`, `POST experiments/{id}/slots/attempt|abandon` | `experiments:write` (audited) |

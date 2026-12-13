@@ -4,6 +4,7 @@ import logging
 import os
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Annotated, Literal
@@ -12,7 +13,7 @@ from urllib.parse import quote
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from starlette.concurrency import run_in_threadpool
 
 from .adapters.decision import DecisionRunRequest
@@ -46,7 +47,7 @@ from .definitions import Definitions
 from .drafts import MAX_FILE_BYTES, DraftNotFound, DraftRejected, Drafts
 from .experiments import service as experiments_service
 from .leases import FencingError, SequenceGap
-from .ledger import Ledger
+from .ledger import Ledger, UnknownRun
 from .metrics import CONTENT_TYPE as METRICS_CONTENT_TYPE
 from .metrics import render_prometheus
 from .models import (
@@ -90,6 +91,8 @@ from .runs import (
     UnsupportedDialect,
 )
 from .schemas import schema_for
+from .scoring import list_metrics
+from .scoring import service as scoring_service
 
 SWEEP_SECONDS = 10
 OTLP_EXPORT_SECONDS = 15
@@ -193,6 +196,17 @@ runs = Runs(
 )
 
 drafts = Drafts(PROJECT)
+
+# Automatic scoring (phase 4.1): the ledger calls this after a run's terminal state is committed. The work runs
+# on one background thread, so a settle never waits for it; every failure is caught and logged there.
+_scoring_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="maef-scoring")
+
+
+def _score_terminal(run_id: str) -> None:
+    _scoring_pool.submit(lambda: scoring_service.score_terminal(ledger, artifacts, runs, run_id))
+
+
+ledger.on_terminal = _score_terminal
 
 # --- Authentication and audit (BACKEND_PLAN step 11; scope table in packages/contracts/CONTRACTS.md) ---
 
@@ -738,9 +752,85 @@ def post_experiment_scores(experiment_id: str, body: ScoresBody):
 @app.get("/api/v1/experiments/{experiment_id}/report", dependencies=[read_access])
 def get_experiment_report(experiment_id: str):
     try:
-        return experiments_service.report(ledger, runs, experiment_id)
+        return experiments_service.report(ledger, runs, experiment_id, artifacts)
     except experiments_service.ExperimentError as exc:
         raise _experiment_error(exc) from exc
+
+
+# --- Grades, scores and rescoring (phase 4.1) ---
+
+GRADE_MAX_BYTES = 64 * 1024
+
+
+class GradeBody(BaseModel):
+    grader: str = Field(pattern=r"^[a-z][a-z0-9_-]{0,62}$")
+    result: dict
+
+    @field_validator("result")
+    @classmethod
+    def _small(cls, value: dict) -> dict:
+        if len(json.dumps(value, default=str)) > GRADE_MAX_BYTES:
+            raise ValueError(f"result must be at most {GRADE_MAX_BYTES} bytes of JSON")
+        return value
+
+
+class RescoreBody(BaseModel):
+    run_id: str | None = None
+    experiment_id: str | None = None
+    metrics: list[Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,62}$")]] | None = None
+
+
+def _scoring_error(exc: scoring_service.ScoringError) -> HTTPException:
+    return HTTPException(status_code=exc.status, detail={"code": exc.code, "message": exc.message})
+
+
+def _run_not_found() -> HTTPException:
+    return HTTPException(status_code=404, detail={"code": "run_not_found", "message": "Run not found"})
+
+
+def _fill_missing_scores(run_id: str) -> None:
+    """Fallback for runs settled where the hook did not run: score the latest metrics the run lacks."""
+    scoring_service.ensure_scored(
+        ledger, artifacts, scoring_service.Pricing(runs), [run_id], [m.name for m in list_metrics()]
+    )
+
+
+@app.post("/api/v1/runs/{run_id}/grades", dependencies=[runs_write])
+def post_grade(run_id: str, body: GradeBody):
+    """Store a grader's raw result (replacing that grader's earlier one) and rescore the run's latest metrics."""
+    try:
+        ledger.record_grade(run_id, body.grader, body.result)
+    except UnknownRun as exc:
+        raise _run_not_found() from exc
+    if ledger.status(run_id) in scoring_service.TERMINAL:
+        try:
+            scoring_service.score_and_store(ledger, artifacts, run_id, pricing=scoring_service.Pricing(runs))
+        except scoring_service.ScoringError as exc:
+            raise _scoring_error(exc) from exc
+    return ledger.run_scores(run_id, latest_only=True)
+
+
+@app.get("/api/v1/runs/{run_id}/scores", dependencies=[read_access])
+def get_run_scores(run_id: str, all_versions: bool = False):
+    if ledger.status(run_id) is None:
+        raise _run_not_found()
+    try:
+        _fill_missing_scores(run_id)
+    except Exception as exc:  # noqa: BLE001  # the stored rows are still worth returning
+        _log.warning("lazy scoring of %s failed: %s", run_id, type(exc).__name__)
+    return ledger.run_scores(run_id, latest_only=not all_versions)
+
+
+@app.post("/api/v1/scoring/rescore", dependencies=[experiments_write])
+def rescore(body: RescoreBody):
+    """Score a run or an experiment's finished runs with the current metric versions. Keeps older rows; starts
+    no sandbox and calls no model."""
+    try:
+        return scoring_service.rescore(
+            ledger, artifacts, runs, run_id=body.run_id, experiment_id=body.experiment_id, metrics=body.metrics
+        )
+    except scoring_service.ScoringError as exc:
+        raise _scoring_error(exc) from exc
 
 
 # --- Worker protocol (packages/contracts/CONTRACTS.md, worker section) ---

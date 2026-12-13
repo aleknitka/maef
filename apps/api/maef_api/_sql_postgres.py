@@ -176,6 +176,26 @@ MIGRATIONS = [
         PRIMARY KEY (experiment_id, run_id, metric)
     );
     """,
+    # Metric registry (phase 4.1): the graders' raw results and the scores the registry computes from a run.
+    """
+    CREATE TABLE run_grades (
+        run_id TEXT NOT NULL REFERENCES runs(id),
+        grader TEXT NOT NULL,
+        result JSONB NOT NULL,
+        recorded_at TEXT NOT NULL,
+        PRIMARY KEY (run_id, grader)
+    );
+    CREATE TABLE run_scores (
+        run_id TEXT NOT NULL REFERENCES runs(id),
+        metric TEXT NOT NULL,
+        version INTEGER NOT NULL,
+        value DOUBLE PRECISION,
+        error TEXT,
+        scored_at TEXT NOT NULL,
+        PRIMARY KEY (run_id, metric, version)
+    );
+    CREATE INDEX run_scores_metric ON run_scores (metric, version);
+    """,
 ]
 
 _MIGRATION_LOCK = 727_001  # pg_advisory_xact_lock key: serialises concurrent first starts
