@@ -375,6 +375,22 @@ def execute(
         records.append({"type": "end", "t": elapsed(), "status": status, "terminal_reason": reason})
         _store_transcript(sink, records, artifacts)
 
+    settle_run(sink, run, acct, guard, settings, status, reason, artifacts)
+
+
+def settle_run(
+    sink: RunSink,
+    run: PreparedRun,
+    acct: ModelAccountant,
+    guard: BudgetGuard,
+    settings,
+    status: Literal["succeeded", "failed", "cancelled"],
+    reason: str,
+    artifacts: list[ArtifactRef],
+) -> None:
+    """The end of every run, whichever loop ran it: the final settings, the result manifest, then the terminal
+    event (`sink.complete`). Shared with harness_run.py so an external harness ends exactly like the built-in loop."""
+    pinned, profile = run.pinned, run.pinned.profile
     # Usage is what the provider reported. A call that errored reported nothing, so it is
     # charged 0 and the reservation is released (known gap: a timeout may still consume upstream).
     # The manifest is written before settle(), whose task.* event is the terminal one.

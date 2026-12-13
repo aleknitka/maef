@@ -150,7 +150,7 @@ def permission_diff(
         after, before = getattr(new.budget, name), getattr(old_budget, name) if old_budget else None
         if before is None or after > before:
             diff.budget_increases.append(Change(field=f"budget.{name}", before=before, after=after))
-    for name in ("model_profile", "sandbox_profile"):
+    for name in ("model_profile", "sandbox_profile", "harness"):
         after, before = getattr(new.runtime, name), getattr(old.runtime, name) if old else None
         if after != before:
             diff.runtime_changes.append(Change(field=f"runtime.{name}", before=before, after=after))

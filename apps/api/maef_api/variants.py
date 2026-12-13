@@ -11,11 +11,14 @@ Merge rules:
 - scalars (`instructions`) replace;
 - maps (`runtime`, `permissions`, `budget`) merge field by field; `runtime.model` merges field by field too
   (a field the variant sets replaces the base's, `extra` and `optional` as a whole; null unsets it);
+  `runtime.harness` replaces, and `runtime.harness_options` replaces as a whole (`{}` clears them); the result must
+  be a known harness with valid options and, for a harness that cannot use MCP servers, none;
 - lists (`skills`, `tools`, `mcp_servers`) are replaced by a plain list, or edited with
   `{add: [...], remove: [...]}`: `remove` drops names (each must be present), then `add` appends names
   not already there, keeping order.
 """
 
+from . import harnesses
 from .models import _VARIANT_NAME, AgentDefinition, ListChange, ListEdit, ModelSettings, ToolLimits, Variant
 
 
@@ -103,6 +106,10 @@ def apply_variant(agent: AgentDefinition, variant: str | None) -> AgentDefinitio
         merged_limits = {**(agent.runtime.tool_limits.model_dump() if agent.runtime.tool_limits else {})}
         merged_limits.update(v.runtime.tool_limits.model_dump(exclude_unset=True))
         runtime = runtime.model_copy(update={"tool_limits": ToolLimits.model_validate(merged_limits)})
+    changes_harness = v.runtime is not None and (v.runtime.harness is not None or v.runtime.harness_options is not None)
+    # model_copy does not validate: the effective harness and its options are checked as a whole.
+    if changes_harness and (found := harnesses.problems(runtime.harness, runtime.harness_options, mcp)):
+        raise VariantError("invalid_variant", f"variant {variant!r}: runtime: " + "; ".join(found))
     budget = agent.budget.model_copy(update=(v.budget.model_dump(exclude_none=True) if v.budget else {}))
     return agent.model_copy(
         update={

@@ -157,7 +157,14 @@ def connect(session, host, port=443, mode=""):
 
 def test_proxy_env_and_internal_network_only(egress_session):
     env = sh(egress_session, "env")
-    assert b"HTTPS_PROXY=http://10." in env.stdout and b"NO_PROXY=\n" in env.stdout
+    import ipaddress
+    import re
+
+    match = re.search(rb"HTTPS_PROXY=http://([0-9.]+):", env.stdout)
+    assert (
+        match and ipaddress.ip_address(match.group(1).decode()).is_private
+    )  # any private subnet (10.x, 172.16/12, ...)
+    assert b"NO_PROXY=\n" in env.stdout
     assert (
         _rt(
             "network",

@@ -13,9 +13,15 @@ of [PLAN_OF_ACTION.md](PLAN_OF_ACTION.md).
   `ModelAccountant.call`, the same code as the built-in loop, so events, usage, transcript and budget match a
   direct run. A golden test shows a proxied run gives the same events, tokens, transcript and upstream request
   bodies as a direct run. Details are in `packages/contracts/CONTRACTS.md`, "Model proxy".
-- **H.1 is not wired in yet.** Nothing starts the proxy from the worker, CLI or API, and no container can reach it.
-- **H.2 (harness seam, per-run container network and external harness launcher): not done.**
-- **H.3 to H.6 (Deep Agents and Strands adapters, MCP for external harnesses, fair comparison): not done.**
+- **H.2, the harness seam: implemented.** `runtime.harness` and `runtime.harness_options`
+  (`apps/api/maef_api/harnesses.py`), the external launcher in `worker.py` and `harness_run.py`, the relay in
+  `model_relay.py`, and the stub harness in
+  `harnesses/stub/`. A harness container gets only the run's internal network and a read-only `/maef`. It reaches the
+  proxy through a relay container, over a Unix socket. Details are in "run.json and exit codes" below and in
+  `packages/contracts/CONTRACTS.md`, "Harness seam". Verified end to end on rootful docker. The rootless podman and
+  rootless docker user paths are implemented but not yet run.
+- **H.3 to H.6 (Deep Agents and Strands adapters, MCP for external harnesses, fair comparison): not done.** Until H.5,
+  a harness other than `maef` refuses `mcp_servers`.
 
 ## Why
 
@@ -32,13 +38,17 @@ top of LangGraph. Strands is a model-driven loop with native Bedrock support, MC
 ## Design: the harness runs inside the sandbox; the model is reached only through MAEF
 
 ```
-worker ── provision ──► podman, per run, internal network only
-   │                      ├─ harness container  (pinned image: deepagents or strands + MAEF entry point)
-   │                      │    reads /maef/run.json, works in /workspace, writes /workspace/out/
-   │                      │    OPENAI_BASE_URL=http://model-proxy:8080/v1   (no other route out)
+worker ── provision ──► podman or docker, per run
+   │                      ├─ run network (internal: no route out, no default network)
+   │                      │    harness container  (pinned image: deepagents or strands + MAEF entry point)
+   │                      │      reads /maef/run.json (read-only mount), works in /workspace, writes /workspace/out/
+   │                      │      no socket mount
+   │                      │      OPENAI_BASE_URL=http://<relay-ip>:8080/v1   (no other route out)
+   │                      │    relay container  (TCP :8080 ──► one Unix socket; the only way out)
+   │                      │      mounts the worker's socket directory read-only; accepts the run network's subnet only
    │                      └─ MCP server containers (as today, behind the egress allowlist)
    │
-   └── model proxy (in the worker) ── MAEF ModelAdapter ──► OpenRouter / Bedrock / Anthropic / Ollama ...
+   └── model proxy (in the worker, Unix socket in a 0700 directory, socket 0600) ── MAEF ModelAdapter ──► OpenRouter ...
          OpenAI-compatible endpoint; run-scoped key; counts tokens and cost; enforces the budget;
          records every request and response as the transcript; refuses calls once the budget is spent
 ```
@@ -61,6 +71,73 @@ Why this shape:
 The alternative, importing the frameworks into the worker and routing their tools to MAEF's sandbox, needs less code
 at first. But the framework then runs on the host, its dependencies collide with MAEF's, and its measurements depend
 on hooks each framework exposes differently. Not recommended.
+
+### run.json and exit codes
+
+The worker builds `/maef/run.json` with `build_run_json` (`harness_run.py`), writes it with the skill files into a
+temporary directory (keys sorted), and mounts that directory read-only at `/maef`. The document holds no run key and
+no provider credential. The keys are:
+
+- `schema_version` (`"1"`), `run_id`, `instruction`, `system_prompt`;
+- `skills`: paths under `/maef/skills/`;
+- `tools`: name, description and input schema of each built-in tool granted, as the built-in loop would offer them;
+- `model_settings`: for information only. The proxy applies the agent's settings whatever the harness sends;
+- `harness_options`: the agent's `runtime.harness_options`;
+- `limits`: `max_tokens`, `max_duration_seconds`, `max_turns`, `max_output_tokens`, `exec_timeout_seconds`,
+  `max_tool_result_bytes`;
+- `output_dir`: `/workspace/out`.
+
+Example (the values are illustrative; the keys are in the order the file has them):
+
+```json
+{
+  "harness_options": {"max_chars": 2000},
+  "instruction": "Summarise docs/notes.md in three bullets.",
+  "limits": {
+    "exec_timeout_seconds": 60.0,
+    "max_duration_seconds": 600,
+    "max_output_tokens": 4096,
+    "max_tokens": 200000,
+    "max_tool_result_bytes": 65536,
+    "max_turns": 20
+  },
+  "model_settings": {
+    "temperature": {"status": "sent", "value": 0.2, "wire_name": "temperature"}
+  },
+  "output_dir": "/workspace/out",
+  "run_id": "2c1f0d4e5a6b4c7d8e9f0a1b2c3d4e5f",
+  "schema_version": "1",
+  "skills": ["/maef/skills/research/SKILL.md"],
+  "system_prompt": "You are a careful analyst.",
+  "tools": [
+    {"description": "Read a file of the agent's skills folder.", "input_schema": {"type": "object"}, "name": "read_agent_file"}
+  ]
+}
+```
+
+The entry point gets its environment from the worker, not from the file: `OPENAI_BASE_URL` (the relay URL),
+`OPENAI_API_KEY` (the run key) and `MAEF_RUN_JSON` (`/maef/run.json`). The stub's entry point is
+`python /opt/maef-harness/entry.py`. The `maef-harness-run` name above is the planned entry point for the shipped
+images (H.3, H.4).
+
+An entry point reports its result through its exit code (`harness_ending` in `harness_run.py`):
+
+| Exit code | Meaning | Run ends as | Class |
+|---|---|---|---|
+| 0 | finished and wrote `/workspace/out/` | `succeeded`, `completed` | agent |
+| 1 | ran, but could not complete the task | `failed`, `harness_failed` | agent |
+| anything else (2 for bad input, 128+n for a signal, 137 for an out-of-memory kill, negative when killed by the worker) | the harness broke | `failed`, `harness_error:<code>` | infrastructure |
+
+The proxy and the platform decide first. The rules are checked in this order, and the first that applies decides:
+
+1. the user cancelled: `cancelled`, `cancelled_by_user`;
+2. the proxy refused or failed a call (budget spent, provider error, provider mismatch, setting rejected): the reason
+   the built-in loop would end with. The container is stopped at once, so the exit code is not used;
+3. the run's duration ran out: `failed`, `duration_exhausted`;
+4. stdout or stderr passed the 8 MiB cap: `harness_error:output_limit`; killed by the worker: `harness_error:killed`;
+5. the exit code, as in the table.
+
+The stub exits 1 when its model call fails and 2 when `run.json` or its environment is unusable.
 
 ## How an agent definition maps
 

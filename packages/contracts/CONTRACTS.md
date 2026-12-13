@@ -1357,8 +1357,8 @@ the provider the reply reported (`served.provider`) and compares it with `order`
 
 `apps/api/maef_api/proxy.py` serves an OpenAI-compatible front over one run's `ModelAdapter`, so a harness inside the
 sandbox can reach the model without holding the provider credential, the model choice or the budget. Every request
-goes through `ModelAccountant.call` (`model_call.py`), the same code as the built-in loop. The proxy is not yet
-started by the worker, CLI or API.
+goes through `ModelAccountant.call` (`model_call.py`), the same code as the built-in loop. The worker starts it, for
+external-harness runs only (see "Harness seam"); the CLI and API do not start it.
 
 **Endpoints.** `POST /v1/chat/completions` and `GET /v1/models`. `/v1/models` lists the run's one model id.
 
@@ -1421,8 +1421,92 @@ It runs uvicorn in a daemon thread. `proxy_client(profile, session, base_url)` b
 that `execute(..., via_proxy=session)` uses. In that mode the loop does no accounting of its own, and the proxy
 records every call.
 
-**Not done.** H.2 (a per-run container network and the external harness launcher). Nothing is wired into the worker,
-CLI or API, and no container can reach the proxy yet.
+**Socket.** For external harnesses the worker serves the proxy on a Unix socket, not TCP, through `serve_proxy_unix`
+(see "Harness seam"). The built-in loop calls its adapter directly and does not use the proxy.
+
+## Harness seam (implemented, H.2)
+
+Code: `apps/api/maef_api/harnesses.py` (registry and options), `harness_run.py` (run.json, exit codes, the
+worker's `ModelProxyHost`), `model_relay.py` (the relay), `proxy.py` (`serve_proxy_unix`), `sandbox.py`
+(`network="model-proxy"`), `worker.py` (`_run_external`) and `harnesses/stub/`. The design is in `docs/HARNESSES.md`.
+
+**Definition.** `runtime.harness` (string, default `maef`) and `runtime.harness_options` (object, default `{}`) are on
+`AgentDefinition.runtime`. A variant's `runtime.harness` replaces the base's, and its `harness_options` replaces the
+base's as a whole (`{}` clears them). `harnesses.problems` checks both when a definition loads and when a variant is
+built. It refuses an unknown harness name, options that fail the entry's options model (`extra="forbid"`), and
+`mcp_servers` on a harness whose entry has `supports_mcp: false`, which is every harness except `maef` until H.5.
+
+**Registry.** `REGISTRY` in `harnesses.py`, by name:
+- `maef`: no image (the built-in loop runs in the worker); no options; MCP allowed.
+- `stub`: image `localhost/maef-harness-stub:local`; framework `python-stdlib`, version `1`; command
+  `python /opt/maef-harness/entry.py`; options `max_chars` (optional, 1 to 1,000,000; the reply is cut to it before
+  `output.md` is written); MCP refused.
+
+The stub image is built locally and is not pinned by digest, so a worker runs it only with
+`MAEF_ALLOW_UNPINNED_IMAGES=1`. Shipped framework images are to be pinned by digest (H.3, H.4).
+
+**Worker path.** `Worker._run` sends an entry that has an image to `_run_external`, which:
+1. refuses with `sandbox_unavailable` when there is no sandbox or the agent has no sandbox profile (a harness always
+   runs in a container, whatever its tools);
+2. gets the relay spec from `ModelProxyHost.ensure()`, which starts the proxy on first use. It refuses with
+   `model_proxy_unavailable` if the socket cannot be created;
+3. opens the run's key on the proxy with the agent's adapter, builds `run.json` and stages it in a temporary directory;
+4. provisions the container with the entry's image and `network="model-proxy"`, with the staged directory mounted
+   read-only at `/maef`;
+5. runs the entry point and collects `/workspace/out/`. The ending comes from `harness_ending`.
+
+On every path the run key is revoked (`proxy.detach()`), the container is torn down (`sandbox.torn_down`) and the
+staged directory is removed.
+
+**run.json.** `build_run_json` returns a document of `schema_version` (`"1"`), `run_id`, `instruction`,
+`system_prompt`, `skills` (paths under `/maef/skills/`), `tools` (name, description and input schema of each granted
+built-in tool), `model_settings` (information only; the proxy applies the agent's settings regardless),
+`harness_options`, `limits` (`max_tokens`, `max_duration_seconds`, `max_turns`, `max_output_tokens`,
+`exec_timeout_seconds`, `max_tool_result_bytes`) and `output_dir` (`/workspace/out`). It has no key and no credential,
+and it is written with sorted keys. Example in `docs/HARNESSES.md`, "run.json and exit codes".
+
+**Exit codes.** The entry point's exit status decides the ending when neither the user nor the proxy has ended the run:
+`0` gives `succeeded`/`completed`; `1` gives `failed`/`harness_failed` (an agent ending: the harness ran and did not
+finish the task); any other code, a signal, or a negative code gives `failed`/`harness_error:<code>` (an
+infrastructure ending). Output past the 8 MiB cap gives `harness_error:output_limit` and a kill by the worker gives
+`harness_error:killed`. Precedence, first match wins: cancel (`cancelled_by_user`); a proxy refusal or failure (its
+reason, such as `tokens_exhausted` or `provider_error`; the container is stopped at once); the duration
+(`duration_exhausted`); the output cap or a kill; the exit code.
+
+**Network and socket.**
+- Each external-harness run gets its own internal network (`network create --internal`; `--disable-dns` on podman).
+  The harness container joins only that network and has no socket mount. Its only host mount is the read-only `/maef`
+(its `/workspace` and `/tmp` are tmpfs).
+- The relay (`model_relay.py`, stdlib only, run in the pinned Python image) also joins only that network. It is the one
+  container that mounts the worker's socket directory, read-only at `/run/maef-proxy`. It listens on TCP 8080, accepts
+  clients from the network's subnets only and forwards each connection to one Unix socket. A client cannot name a
+  destination, the relay does no DNS and it does not read what it carries. The relay container is read-only,
+  `cap-drop=ALL`, with 64 MiB, 64 processes and 0.5 CPU.
+- The harness's `OPENAI_BASE_URL` is `http://<relay IP>:8080/v1`.
+- `ModelProxyHost` serves the proxy with `serve_proxy_unix` on `proxy.sock`, inside a `maef-proxy-*` directory the
+  worker makes `0700`; the socket is `0600`. There is no TCP listener. One proxy serves all the worker's runs, and each
+  run has its own key. `stop()` removes the directory.
+- Relay user. Rootful: the worker's uid and gid (`--user`). Rootless podman: `--userns=keep-id` with the same user.
+  Rootless docker: `0:0`, since docker maps the worker's uid to root. The rootless paths are implemented but not yet
+  run.
+- The entry point receives `OPENAI_BASE_URL`, `OPENAI_API_KEY` (the run key) and `MAEF_RUN_JSON`. They are passed with
+  `-e NAME`, with the values in the CLI process's environment, so they are in neither argv nor the container's
+  environment (`inspect`).
+- Never in logs, events, the manifest or run.json: the run key, the provider credential, prompts, replies and the
+  harness's stdout or stderr (each is capped and discarded).
+
+**Manifest.** `conditions.harness` (`HarnessConditions`) always has `name` (`maef` for the built-in loop), `version`,
+`source_commit`, `source_dirty`, `skills_mode`, `exec_timeout_seconds` and `max_tool_result_bytes`. An external harness
+adds `image`, `image_digest` (omitted when the image is referenced by tag only), `image_pinned`, `framework`,
+`framework_version` and `options` (the agent's `runtime.harness_options`). For `maef` those six fields are absent, so a
+built-in run's digest is unchanged.
+
+**Events.** `sandbox.provisioned` for an external harness carries `harness`, `network: "model-proxy"` and
+`network_open: false`. Also `harness.started` `{harness, framework, framework_version}` and `harness.exited`
+`{exit_code, duration_s, timed_out, killed, output_truncated}`.
+
+**Status.** Verified end to end on rootful docker. The rootless podman and rootless docker paths are implemented but
+not yet run.
 
 ## Execution (implemented)
 `POST /api/v1/runs` returns 202 `{run_id}` when `MAEF_EXECUTION_ENABLED=1` (otherwise 501) after admitting and queuing the run; a separate worker process (`python -m maef_api.worker`) executes it. A turn loop (see below) over the profile's `max_output_tokens`, timeout and retries. Events: `run.started`, then `manifest.recorded` (see Run manifest below; nothing else runs before it), per turn `model.request` (`turn`, `prompt_bytes`, `tools`, and `client_params_ignored` when a proxied call sent parameters the proxy does not forward), `model.response` (`turn`, `stop_reason`, `tool_calls`, `latency_ms`, and `provider`, `response_id`, `model` when the provider reports them), `usage.recorded` (`turn`, `input_tokens`, `output_tokens`, `total_tokens`, `cache_read_tokens`, `cache_write_tokens`, `reasoning_tokens`, and `cost_usd` when reported; `reasoning_tokens` is the part of `output_tokens` spent on reasoning and `cost_usd` is provider-reported and information only; `input_tokens` counts all prompt tokens including cached reads and writes, and the two cache fields are the parts of it served from or written to the prompt cache; events recorded before these fields existed are read as 0), `tool.call` (`turn`, `name`, `argument_bytes`), `tool.result` (`turn`, `name`, `result_bytes`, `is_error`, `duration_ms`), then `run.output`, `run.manifest`, (with `MAEF_RECORD_TRANSCRIPT=1` on the worker, `transcript.recorded` {`records`, `bytes`, `truncated`} just before `run.manifest`, or `transcript.failed` {`code`}), then the terminal `task.*` event. A call the model proxy refuses writes `model.refused` (`turn`, `code`, `stop`) and no `model.request` (see "Model proxy"). 
@@ -1603,6 +1687,7 @@ Written only when the worker runs with `MAEF_RECORD_TRANSCRIPT=1`. Stored as a `
 The `served` key on an `assistant` line is the same optional object as on `model.response` (see "Served model"). It is
 absent when the provider reported nothing for that turn.
 
-**Run endings (`endings.py`, plan 1.4):** `RunRecord.ending` is `"agent"` (the agent's own outcome), `"infrastructure"` (a loss: the platform failed the run, so the result says nothing about the agent) or `null` while the run is live. It is derived from `terminal_reason` by its base (the text before the first `:`); an unmapped reason counts as `infrastructure`. Agent: `completed`, `output_truncated`, `tokens_exhausted`, `turns_exhausted`, `duration_exhausted`, `cancelled_by_user`, `malformed_response`, `unsupported_stop_reason:<x>`, `invalid_decision`, `output_rejected:<code>`, `network_not_permitted`. Infrastructure: `worker_lost`, `provider_error`, `provider_mismatch` (a provider-pinned call served outside its `order`, see Served model), `sandbox_error`, `artifact_error`, `internal_error`, `sandbox_unavailable`, `mcp_unavailable:<server>`, `credential_missing:<ENV>`, `setup_error:<Class>`, `definition_mismatch`, plus the eval-runner reasons `api_error:<code>` and `eval_timeout`. A model endpoint that still fails after the adapter's retries ends `failed`/`provider_error` (the old `model_error:<Class>[:http_<n>]` text is now the `code` of a `model.error` event, `{turn, code}`); an unexpected harness exception ends `internal_error` (event `run.internal_error {code}`). An artifact store write failure (disk full) is `507 {code: "store_failed"}` on the worker artifact route and ends the run `artifact_error`. Bench reports carry `ending`; infrastructure losses are listed separately (`report.losses`) and excluded from the hidden-score summary (`report.hidden_summary`).
+**Run endings (`endings.py`, plan 1.4):** `RunRecord.ending` is `"agent"` (the agent's own outcome), `"infrastructure"` (a loss: the platform failed the run, so the result says nothing about the agent) or `null` while the run is live. It is derived from `terminal_reason` by its base (the text before the first `:`); an unmapped reason counts as `infrastructure`. Agent: `completed`, `output_truncated`, `tokens_exhausted`, `turns_exhausted`, `duration_exhausted`, `cancelled_by_user`, `malformed_response`, `unsupported_stop_reason:<x>`, `invalid_decision`, `output_rejected:<code>`, `network_not_permitted`, `harness_failed` (an external harness exited 1). Infrastructure: `worker_lost`, `provider_error`, `provider_mismatch` (a provider-pinned call served outside its `order`, see Served model), `sandbox_error`, `artifact_error`, `internal_error`, `sandbox_unavailable`, `mcp_unavailable:<server>`, `credential_missing:<ENV>`, `setup_error:<Class>`, `definition_mismatch`, `harness_error:<code>` (an external harness
+exited with any code but 0 or 1, was killed, or passed its output cap), `model_proxy_unavailable`, plus the eval-runner reasons `api_error:<code>` and `eval_timeout`. A model endpoint that still fails after the adapter's retries ends `failed`/`provider_error` (the old `model_error:<Class>[:http_<n>]` text is now the `code` of a `model.error` event, `{turn, code}`); an unexpected harness exception ends `internal_error` (event `run.internal_error {code}`). An artifact store write failure (disk full) is `507 {code: "store_failed"}` on the worker artifact route and ends the run `artifact_error`. Bench reports carry `ending`; infrastructure losses are listed separately (`report.losses`) and excluded from the hidden-score summary (`report.hidden_summary`).
 
 **Worker retries (plan 1.2):** a worker retries a failed channel call with capped exponential backoff (1 s doubling to 8 s, jittered 0.5 to 1.0) until the lease deadline less 3 s; only a successful heartbeat extends the lease (a failed one is retried after 2 s, not a full interval). It gives up at once on a fencing or sequence-gap 409 or any 4xx other than 408 and 429; otherwise only when the lease is spent, and the sweep then settles the run `worker_lost` charging recorded usage.

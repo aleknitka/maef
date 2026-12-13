@@ -28,6 +28,9 @@ AGENT_REASONS: frozenset[str] = frozenset(
         "invalid_decision",  # a decision model answered outside the schema
         "output_rejected",  # output_rejected:<code>, the answer could not be stored (size or limit)
         "network_not_permitted",  # the agent definition asks for network it may not have
+        # An external harness exited 1: it ran and reported that the task failed (exit-code contract in
+        # harness_run.py). The harness is a factor under test, so this counts against the arm, like a loop giving up.
+        "harness_failed",
     }
 )
 
@@ -49,6 +52,11 @@ INFRASTRUCTURE_REASONS: frozenset[str] = frozenset(
         "credential_not_allowed",  # credential_not_allowed:<ENV> (worker credential allowlist)
         "mcp_manifest_mismatch",  # mcp_manifest_mismatch:<server>, lease manifest != the worker's local file
         "setup_error",  # setup_error:<Class>
+        # An external harness crashed or was stopped by the platform: any exit code but 0 and 1 (usage or bad input,
+        # a signal, an out-of-memory kill) or output past the cap. harness_error:<code>. Not a verdict on the agent.
+        "harness_error",
+        # The worker could not create its model proxy socket (no usable temp directory, say).
+        "model_proxy_unavailable",
         "definition_mismatch",  # the pinned bytes did not match their digest
         "api_error",  # api_error:<code>, a client could not read the run (evals)
         "eval_timeout",  # the eval runner stopped waiting for the run (evals)

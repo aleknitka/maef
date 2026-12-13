@@ -6,7 +6,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 from .adapters.base import ToolSpec
 from .sandbox import SandboxError, Session
@@ -165,7 +165,7 @@ class BuiltinTools:
         if self._session is None:  # unreachable: __init__ requires a session for sandboxed tools
             return ToolResult("sandbox_error", True)
         try:
-            extra = {"cancel": self._cancel} if self._cancel is not None else {}
+            extra: dict[str, Any] = {"cancel": self._cancel} if self._cancel is not None else {}
             res = self._session.exec(
                 argv,
                 stdin=stdin.encode() if stdin is not None else None,

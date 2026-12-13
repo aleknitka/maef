@@ -524,6 +524,27 @@ points the same credential at a different URL is refused with `credential_endpoi
 `MAEF_WORKER_ALLOWED_CREDENTIALS` are not bound; that list is your explicit choice. A worker on another machine
 with no project folder needs the variable set explicitly.
 
+### Running an agent on the stub harness (testing the seam)
+
+`runtime.harness: stub` runs the agent through `harnesses/stub/`, a short script that makes one model call through the
+worker's model proxy and writes the reply to `output.md`. It uses no tools. It exists to test the harness seam (see
+`docs/HARNESSES.md`), not for real work.
+
+1. Build the stub image once. The Containerfile has a non-default name, so Docker needs `-f`; podman finds it on its own:
+
+   ```sh
+   docker build -f harnesses/stub/Containerfile -t localhost/maef-harness-stub:local harnesses/stub
+   # or, with podman
+   podman build -t localhost/maef-harness-stub:local harnesses/stub
+   ```
+
+2. In the agent's `agent.yaml`, set `runtime: {harness: stub}`. `runtime.harness_options: {max_chars: 2000}` is optional.
+3. Start the worker with `MAEF_ALLOW_UNPINNED_IMAGES=1`. The local image has no digest, and the worker refuses an
+   unpinned image without this variable.
+4. The run still needs a sandbox profile, because the harness runs in a container. On rootful Docker, use a profile
+   whose `require_rootless` is `false`; `restricted-local` requires rootless, and the run is then refused with
+   `sandbox_unavailable`. The end-to-end check was run on rootful Docker.
+
 ## 7. Where data is stored
 
 By default everything stays on this machine.

@@ -220,6 +220,18 @@
     },
     "Runtime": {
       "properties": {
+        "harness": {
+          "default": "maef",
+          "title": "Harness",
+          "type": "string"
+        },
+        "harness_options": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Harness Options",
+          "type": "object"
+        },
         "model": {
           "anyOf": [
             {
@@ -268,6 +280,33 @@
     "RuntimeOverlay": {
       "additionalProperties": false,
       "properties": {
+        "harness": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Harness"
+        },
+        "harness_options": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Harness Options"
+        },
         "model": {
           "anyOf": [
             {

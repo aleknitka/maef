@@ -9,6 +9,7 @@ import hashlib
 import logging
 import os
 import random
+import shutil
 import signal
 import socket
 import threading
@@ -21,6 +22,7 @@ from typing import cast
 import yaml
 from pydantic import ValidationError
 
+from . import harnesses
 from .adapters.anthropic import AnthropicAdapter
 from .adapters.base import ModelAdapter
 from .adapters.bedrock import BedrockAdapter
@@ -44,6 +46,13 @@ from .credentials import (
 from .decisions import execute_decision
 from .definitions import compute_definition_digest, mcp_ref_problem
 from .harness import PreparedRun, SinkFailure, execute
+from .harness_run import (
+    ModelProxyHost,
+    build_run_json,
+    builtin_tool_specs,
+    run_external_harness,
+    stage_run_files,
+)
 from .leases import ChannelError, FencingError, Lease, SequenceGap
 from .mcp import CompositeToolSet, McpError, McpToolSet, sandbox_profile_for
 from .models import McpServerManifest, ModelEndpointProfile, is_pinned_image
@@ -285,8 +294,10 @@ class Worker:
         project_root: Callable[[], Path | None] | None = None,
         sleep: Callable[[float], object] | None = None,
         lease_clock=time.monotonic,
+        model_proxy: ModelProxyHost | None = None,
     ):
         self._sleep, self._lease_clock = sleep, lease_clock
+        self._model_proxy = model_proxy or ModelProxyHost()
         self._watch: LeaseWatch | None = None
         self._channel, self._adapter_factory = channel, adapter_factory
         self.worker_id, self._heartbeat_seconds, self._clock = worker_id, heartbeat_seconds, clock
@@ -294,6 +305,10 @@ class Worker:
         self._credentials = credentials or Credentials()
         self._project_root = project_root or _project_or_none
         self._decision_factory = decision_factory or default_decision_factory(self._credentials)
+
+    def close(self) -> None:
+        """Stop what the worker started for itself (the model proxy). Safe to call twice."""
+        self._model_proxy.stop()
 
     def run_once(self) -> bool:
         """Claim and run at most one lease. Returns whether a lease was run."""
@@ -377,6 +392,11 @@ class Worker:
             return reject("definition_mismatch")
         if mcp_ref_problem(pinned.agent, pinned.mcp_servers) == "network_not_permitted":
             return reject("network_not_permitted")
+        entry = harnesses.get(pinned.agent.runtime.harness)
+        if entry is None:  # the lease deserialised, so the name was known to the control plane; this worker is older
+            return reject("setup_error:UnknownHarness")
+        if entry.external:
+            return self._run_external(lease, pinned, task, entry, sink, cancel, reject)
         needs_sandbox = any(t in SANDBOXED_TOOLS for t in pinned.agent.tools)
         sandbox = self._sandbox
         sandbox_profile = pinned.sandbox
@@ -492,6 +512,87 @@ class Worker:
                 handle.stop()  # idempotent; covers abandoned runs, startup failures and exceptions
             if session is not None:
                 session.teardown()
+
+    def _run_external(self, lease: Lease, pinned, task, entry, sink: ChannelSink, cancel, reject) -> None:
+        """A run on a container harness (H.2): open the run's session on the worker's model proxy, provision the
+        harness container (agent's sandbox profile, the harness image, only a relay to the proxy), stage run.json
+        and the skills read-only, run the entry point, collect `/workspace/out`. The run key is revoked and every
+        container and temporary file removed whatever happens."""
+        sandbox, profile = self._sandbox, pinned.sandbox
+        if sandbox is None or profile is None or entry.image is None:
+            return reject("sandbox_unavailable")
+        prepared = PreparedRun(
+            lease.run_id,
+            pinned,
+            task.budget,
+            task.reserved_tokens,
+            task.instruction,
+            None,
+            None,
+            cancel.is_set,
+            record_transcript=os.environ.get("MAEF_RECORD_TRANSCRIPT", "").lower() in ("1", "true", "yes"),
+            container=sandbox.info(),
+        )
+        session = proxy = staged = None
+        try:
+            try:
+                adapter = self._adapter_factory(pinned.profile)
+                try:
+                    relay = self._model_proxy.ensure()
+                except OSError:
+                    return reject("model_proxy_unavailable")
+                proxy = self._model_proxy.registry.open(lease.run_id, adapter)
+                specs = builtin_tool_specs(prepared)
+                staged = stage_run_files(prepared, build_run_json(prepared, specs))
+                session = sandbox.provision(
+                    profile.model_copy(update={"image": entry.image}),
+                    lease.run_id,
+                    network="model-proxy",
+                    model_relay=relay,
+                    readonly_mount=staged,
+                )
+            except SandboxError:
+                return reject("sandbox_unavailable")
+            except Exception as exc:  # noqa: BLE001  # class name only; messages may carry secrets
+                return reject(f"setup_error:{type(exc).__name__}")
+            sink.append(
+                "sandbox.provisioned",
+                {
+                    **sandbox.info(),
+                    "profile": profile.id,
+                    "network": "model-proxy",
+                    "network_open": False,
+                    "unpinned_image_allowed": not is_pinned_image(entry.image),
+                    "harness": entry.name,
+                },
+            )
+            started = session
+
+            def teardown(s: ChannelSink) -> None:
+                started.teardown()
+                s.append("sandbox.torn_down", {"profile": profile.id})
+
+            run_sink = _TeardownSink(sink, [teardown])
+            run = PreparedRun(
+                lease.run_id,
+                pinned,
+                task.budget,
+                task.reserved_tokens,
+                task.instruction,
+                None,
+                lambda: collect_outputs(started),
+                cancel.is_set,
+                record_transcript=prepared.record_transcript,
+                container=prepared.container,
+            )
+            run_external_harness(run_sink, run, entry, session, proxy, specs, self._clock)
+        finally:
+            if proxy is not None:
+                proxy.detach()  # idempotent: the key is revoked on every path
+            if session is not None:
+                session.teardown()
+            if staged is not None:
+                shutil.rmtree(staged, ignore_errors=True)
 
     @staticmethod
     def _mcp_consistent(pinned) -> bool:
@@ -626,7 +727,10 @@ def main() -> int:
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
     log.info("worker %s serving", worker_id)
-    worker.serve(stop)
+    try:
+        worker.serve(stop)
+    finally:
+        worker.close()
     log.info("worker %s stopped", worker_id)
     return 0
 
