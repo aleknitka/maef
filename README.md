@@ -130,6 +130,7 @@ Not done yet: workers on a *second* machine (planned next), and the web Studio s
 | [docs/STATISTICS.md](docs/STATISTICS.md) | How arms are compared: paired intervals, effect sizes, p-values and verdicts |
 | [docs/HARNESS_SENSITIVITY.md](docs/HARNESS_SENSITIVITY.md) | Proposed harness sensitivity audit: what MAEF has, what is missing, what to build next |
 | [docs/TRACKING.md](docs/TRACKING.md) | Proposed MAEF to MLflow mapping and `maef track sync` design (offline-first, idempotent, no new core dependency) |
+| [docs/AGENTS_AS_CODE.md](docs/AGENTS_AS_CODE.md) | Proposed components, a committed lock file and an OCI registry for agents (design, not implemented) |
 | [docs/HER_BENCH.md](docs/HER_BENCH.md) | Proposed items from HER-Bench (builder and evolver agents): what MAEF has, what to build next |
 | [docs/DECISION_MODELS.md](docs/DECISION_MODELS.md) | Jev and Clef wire formats |
 | [packages/contracts/CONTRACTS.md](packages/contracts/CONTRACTS.md) | Exact file and API formats |
