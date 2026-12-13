@@ -15,6 +15,7 @@ from pydantic import BaseModel, ValidationError
 
 from .definitions import mcp_ref_problem, parse_mcp_ref
 from .gitrepo import safe_relpath
+from .model_settings import settings_problems
 from .models import (
     AgentDefinition,
     McpServerManifest,
@@ -114,6 +115,10 @@ def _check_profiles(
                 message=f"{prefix}sandbox profile not found: {sandbox_id}",
             )
         )
+    profile = models.get(agent.runtime.model_profile)
+    if profile is not None:
+        for problem in settings_problems(profile, agent.runtime.model):
+            out.append(Finding(path=rel, message=f"{prefix}{problem}"))
     if have_model_profiles and agent.runtime.model_profile not in models:
         out.append(
             Finding(

@@ -81,6 +81,7 @@
       "title": "BudgetOverride",
       "type": "object"
     },
+    "JsonValue": {},
     "ListChange": {
       "additionalProperties": false,
       "description": "Edit a list in a variant: `add` appends names not already present, `remove` drops names.",
@@ -101,6 +102,93 @@
         }
       },
       "title": "ListChange",
+      "type": "object"
+    },
+    "ModelSettings": {
+      "additionalProperties": false,
+      "description": "Per-agent request settings (`runtime.model`). Only the fields that are set are sent. An agent can narrow\nor override the profile (a lower output cap, its own reasoning_effort) but never widen it. A setting the\nprofile's adapter cannot send is refused at load unless it is listed in `optional`, which also lets the\nrun drop a setting the provider rejects.",
+      "properties": {
+        "extra": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Extra",
+          "type": "object"
+        },
+        "max_output_tokens": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Output Tokens"
+        },
+        "optional": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Optional",
+          "type": "array"
+        },
+        "reasoning_effort": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reasoning Effort"
+        },
+        "seed": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Seed"
+        },
+        "temperature": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Temperature"
+        },
+        "top_p": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 1,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Top P"
+        }
+      },
+      "title": "ModelSettings",
       "type": "object"
     },
     "PermissionsOverlay": {
@@ -125,6 +213,17 @@
     "RuntimeOverlay": {
       "additionalProperties": false,
       "properties": {
+        "model": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModelSettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "model_profile": {
           "anyOf": [
             {

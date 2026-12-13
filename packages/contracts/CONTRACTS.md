@@ -3,6 +3,76 @@
 ## AgentDefinition (implemented v1alpha1)
 `schema_version`, `id`, `version`, `display_name`, `description`, `capabilities[]`, `instructions` path, `skills[]` paths, `tools[]` built-in tool names (`current_time`, `read_agent_file`; unknown names fail `Definitions.resolve`), `mcp_servers[]` logical IDs, `runtime` (kind, model_profile, sandbox_profile), `budget` and `outputs[]`.
 
+### runtime.model (implemented, phase 2.4)
+
+`agent.yaml` may set the request settings of the agent's model calls under `runtime.model`. The model profile still
+chooses the endpoint; these settings only change what each request carries. Code: `models.py` (`ModelSettings`,
+`Runtime.model`, `RuntimeOverlay.model`, `MODEL_SETTING_NAMES`, `RESERVED_REQUEST_KEYS`), `model_settings.py`
+(`resolve`, `settings_problems`, `rejected_settings`), the three adapters, `variants.py`, `harness.py` and `lint.py`.
+
+```yaml
+runtime:
+  model_profile: local-default
+  model:
+    temperature: 0.2
+    top_p: 0.9
+    max_output_tokens: 1024    # may lower the profile cap, never raise it
+    seed: 7
+    optional: [seed]           # Anthropic and Bedrock cannot send seed: ignored there, not refused
+```
+
+Wire names, per adapter (`unsupported` means the setting is refused unless it is in `optional`):
+
+| Setting | OpenAI-compatible | Anthropic | Amazon Bedrock |
+|---|---|---|---|
+| `max_output_tokens` | `max_tokens` or `max_completion_tokens` (the endpoint's `token_param`) | `max_tokens` | `inferenceConfig.maxTokens` |
+| `temperature` | `temperature` | `temperature` | `inferenceConfig.temperature` |
+| `top_p` | `top_p` | `top_p` | `inferenceConfig.topP` |
+| `reasoning_effort` | `reasoning_effort` | unsupported | unsupported |
+| `seed` | `seed` | unsupported | unsupported |
+| `extra.<key>` | `<key>`, top level | `<key>`, top level | `additionalModelRequestFields.<key>` |
+
+Rules:
+
+- **Narrowing.** `max_output_tokens` may not exceed the profile's `max_output_tokens`; a larger value is refused when
+  the definition is pinned for a run (`Definitions.resolve`) and by `maef lint`. The budget reservation keeps the
+  profile cap, so a lower agent value only lowers what the request carries. The other settings have no profile value to bound. An agent's `reasoning_effort` replaces the
+  profile endpoint's `reasoning_effort` on OpenAI-compatible endpoints.
+- **Unset.** A setting that is not set is not sent. `max_output_tokens` is always sent: the profile cap when the agent
+  does not set it. Without a `runtime.model` block, the request carries only the profile's own settings.
+- **Unsupported.** A typed setting the profile's adapter cannot send is refused when the definition is pinned for a
+  run and by lint, unless it is listed in `optional`. Then it is never sent and its status is
+  `ignored`. The three chat adapters always send `extra`
+  keys, so `optional` has no effect on `extra` there. On any other endpoint kind, an `extra` key is unsupported in
+  the same way.
+- **`optional`.** Lists typed settings or `extra` keys, each at most once. It cannot name `max_output_tokens`. It
+  allows a run to ignore an unsupported setting, and to drop one the provider rejects (next rule).
+- **`extra`.** Merged into the request body under its own key. It may not use a key in `RESERVED_REQUEST_KEYS`: the
+  five typed names, or a key the adapters own (`model`, `messages`, `system`, `tools`, `tool_choice`, `stream`,
+  `stream_options`, `provider`, `max_tokens`, `max_completion_tokens`, `modelId`, `inferenceConfig`, `toolConfig`,
+  `additionalModelRequestFields`). A collision is refused when the definition is parsed.
+- **Rejected at run time.** A provider answer that is a client error other than 401, 403, 408 or 429 and whose text
+  contains, as a whole word, the wire name (or its last dotted part) of a setting the agent sent, names that setting.
+  The text is used only for this match and is never recorded. Then:
+  - if every named setting is optional, each is dropped for the rest of the run, a `model.setting_dropped` event
+    `{turn, setting, wire_name}` is written for each, and the same turn is resent. The failed call is not counted in
+    usage;
+  - if any named setting is not optional, a `model.error` event with `code: "setting_rejected"`, `setting` and
+    `wire_name` is written, and the run ends `failed` with `setting_rejected`;
+  - if no agent setting is named, the failure is a `provider_error`, as before.
+- **Endings.** `setting_rejected` is an infrastructure ending (`endings.py`): a configuration fault, not the agent's
+  result, so it is not scored. The experiment scheduler retries infrastructure endings, so today it retries these
+  runs as well, until the attempts run out. maef#491 will stop that.
+- **Variants.** In a variant, `runtime.model` merges field by field: a field the variant sets replaces the base's, and
+  `null` unsets it. `extra` and `optional` are replaced whole. The merged settings are validated again, so an
+  `optional` name must still be a typed setting or a key of the merged `extra`; otherwise the variant is refused as
+  `invalid_variant`. `maef lint` checks every variant.
+- **Events and manifest.** The `run.settings` event is written once per run that sets `runtime.model`, after the last
+  model call. It gives each setting the agent set, its final status (`sent`, `ignored` or `rejected`), value and wire
+  name. The manifest's `settings` section lists every typed setting and every `extra` key with status `sent`,
+  `unset` or `ignored`. It never shows `rejected`, because the manifest is written before the first call (see "Run
+  manifest" below).
+
 ## ModelEndpointProfile (implemented v1alpha1)
 One file per profile in `model-profiles/<id>.yaml` (gitignored: profiles are local, per-machine configuration), served at `GET /api/v1/model-profiles[/{id}]`. Fields: `schema_version`, `id`, `version`, `display_name`, `vendor`, `api_dialect` (`bedrock-converse`, `openai-compatible`, `anthropic`, `cli-adapter`), `endpoint` (`kind: amazon-bedrock`, `region`, `model_id`, `routing`: `in-region` | `geo` | `global`), `credential_ref` (a reference such as `aws:default-chain`, never a secret), `capabilities` (`input_modalities[]`, `streaming`), `timeout_seconds`, `max_retries`, `pricing` (optional, see Experiment cost guard), `provider_pin` (optional `{order, allow_fallbacks}`, see
 "Provider pin checking" under Served model). Unknown fields are rejected so a stray `api_key` cannot be committed into a profile.
@@ -1130,7 +1200,8 @@ Every agent run records the conditions it starts under before its first model ca
 - `conditions` holds everything that could change the run:
   - `agent`: id, version, git_rev, dirty, definition_digest, variant (null for the base agent), the sha256 of every pinned file (agent.yaml, instructions, skills, `mcp-servers/<id>.yaml`), skills, tools, mcp_servers, and the effective budget;
   - `model`: profile id, version and digest, dialect, vendor, the endpoint as requested (kind, base URL or region, model id, routing), credential_ref (a name, never a value), timeout and retries, and `provider_pin` (`{order, allow_fallbacks}`). `conditions.model.provider_pin` is omitted when the profile sets no pin, so manifests stored before phase 2.3 keep their digest;
-  - `settings`: every known request setting (`max_output_tokens`, `reasoning_effort`, `temperature`, `top_p`, `seed`) as `{status: sent|unset, value, wire_name}`. It mirrors what the adapters send; phase 2.4 adds accepted, ignored and rejected;
+  - `settings`: every known request setting (`max_output_tokens`, `reasoning_effort`, `temperature`, `top_p`,
+    `seed`) and every `runtime.model.extra` key, as `{status, value, wire_name}`. `status` is `sent`, `unset` or `ignored` (`ignored`: the agent set it, the adapter cannot send it and it is in `optional`; `wire_name` is then null). `rejected` appears only in the `run.settings` event, because the manifest is written before the first call. It mirrors what the adapters send (see "runtime.model");
   - `prompt`: the system prompt and first message, exactly as sent;
   - `tools`: the exact tool definitions sent, in order, with the MCP server that provides each;
   - `sandbox`: profile, digest, image, image_digest (null for a tag-only image), image_pinned and limits; null when there is no sandbox;

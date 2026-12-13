@@ -18,9 +18,19 @@ opener = urllib.request.build_opener(_NoRedirect)
 
 
 class ModelHTTPError(Exception):
-    def __init__(self, status: int | None, kind: str):
+    def __init__(self, status: int | None, kind: str, body: str = ""):
         super().__init__(f"{kind} (HTTP {status})" if status else kind)
         self.status = status
+        # The provider's error text, kept only so the harness can see which request setting it names. Never in
+        # the message, an event or a log: it can echo prompts or keys.
+        self.body = body
+
+
+def _error_text(exc: urllib.error.HTTPError) -> str:
+    try:
+        return exc.read(4096).decode("utf-8", errors="replace")
+    except (OSError, ValueError):
+        return ""
 
 
 def post_json(
@@ -50,7 +60,7 @@ def post_json(
         except urllib.error.HTTPError as exc:
             retryable = exc.code in (408, 429) or exc.code >= 500
             if not retryable or attempt == max_retries:
-                raise ModelHTTPError(exc.code, "http_error") from None
+                raise ModelHTTPError(exc.code, "http_error", _error_text(exc)) from None
         except (urllib.error.URLError, TimeoutError, ConnectionError):
             if attempt == max_retries:
                 raise ModelHTTPError(None, "connection_error") from None

@@ -1,4 +1,5 @@
-from ..models import BedrockEndpoint, ModelEndpointProfile, ServedModel
+from ..model_settings import BEDROCK_EXTRA, resolve, sent_extras
+from ..models import BedrockEndpoint, ModelEndpointProfile, ModelSettings, ServedModel
 from .base import (
     Message,
     ModelResponse,
@@ -80,8 +81,17 @@ class BedrockAdapter:
         tools: list[ToolSpec],
         max_output_tokens: int,
         timeout_seconds: float,
+        settings: ModelSettings | None = None,
+        dropped: frozenset[str] = frozenset(),
     ) -> ModelResponse:
         kwargs = {}
+        resolved = resolve(self.profile, settings, dropped)
+        inference = {"maxTokens": max_output_tokens}
+        for name, key in (("temperature", "temperature"), ("top_p", "topP")):
+            if resolved[name].status == "sent":
+                inference[key] = resolved[name].value
+        if extras := sent_extras(resolved):
+            kwargs[BEDROCK_EXTRA] = extras
         if tools:
             kwargs["toolConfig"] = {
                 "tools": [
@@ -99,7 +109,7 @@ class BedrockAdapter:
             modelId=self._endpoint.model_id,
             system=[{"text": system}],
             messages=_wire_messages(messages),
-            inferenceConfig={"maxTokens": max_output_tokens},
+            inferenceConfig=inference,
             **kwargs,
         )
         blocks = reply["output"]["message"]["content"]

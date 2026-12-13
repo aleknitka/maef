@@ -232,6 +232,44 @@ variants the agent has:
 A malformed reference, or a variant that widens the base agent, returns HTTP 409 with `code` and `message`. Each run
 records its variant in `variant`, and the agent id stays the base id.
 
+### Model settings per agent (`runtime.model`)
+
+An agent can set the request settings of its model calls under `runtime.model`. The model profile still chooses the
+endpoint:
+
+```yaml
+runtime:
+  model_profile: local-default
+  model:
+    temperature: 0.2
+    top_p: 0.9
+    max_output_tokens: 1024    # may lower the profile's cap, never raise it
+    seed: 7
+    optional: [seed]           # Anthropic and Bedrock cannot send seed: it is ignored there, not refused
+```
+
+A variant changes only the fields it sets. This one keeps `top_p` and `max_output_tokens` and sets `temperature` to 0:
+
+```yaml
+variants:
+  cold:
+    description: Same agent, temperature 0.
+    runtime:
+      model:
+        temperature: 0
+```
+
+Run it with `maef run tdd-engineer@cold "Build the slugify module" --wait`.
+
+- `maef lint` refuses a setting the profile's adapter cannot send, unless it is listed in `optional`, and checks each
+  variant. The wire name of each setting on each adapter is in the table in
+  [packages/contracts/CONTRACTS.md](../packages/contracts/CONTRACTS.md) ("runtime.model").
+- `optional` lets a run ignore a setting the adapter cannot send, or drop one the provider rejects. A dropped setting
+  is not sent again in that run, and its turn is resent without it.
+- A provider rejection of a setting that is not optional ends the run as `setting_rejected`. It is an infrastructure
+  loss, so it is not scored. The experiment scheduler retries it for now.
+- The run's `run.settings` event gives each setting's final status (`sent`, `ignored` or `rejected`).
+
 ### Experiment specs
 
 An experiment spec is a YAML file that says what two or more arms are compared on. The example is

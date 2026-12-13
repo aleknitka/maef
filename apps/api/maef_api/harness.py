@@ -10,9 +10,9 @@ import json
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
 
-from .adapters.base import Message, ModelAdapter, ToolCall, ToolSpec, model_error_reason
+from .adapters.base import Message, ModelAdapter, ToolCall, ToolSpec, model_error_reason, model_error_text
 from .artifacts import (
     MAX_ARTIFACT_BYTES,
     ArtifactIntake,
@@ -28,6 +28,7 @@ from .ledger import Ledger
 from .manifest import ARTIFACT_NAME as MANIFEST_ARTIFACT
 from .manifest import EVENT_TYPE as MANIFEST_EVENT
 from .manifest import build_conditions, build_manifest, manifest_bytes
+from .model_settings import rejected_settings, resolve
 from .models import Budget, ResultManifest
 from .outputs import Collected
 from .sandbox import SandboxError
@@ -236,6 +237,10 @@ def execute(sink: RunSink, run: PreparedRun, adapter: ModelAdapter, clock=time.m
     tools = run.tools or BuiltinTools([], {})
     specs = tools.specs()
     server_of = getattr(tools, "server_of", None) or (lambda name: None)
+    settings = pinned.agent.runtime.model
+    dropped: set[str] = set()  # settings the provider rejected; optional ones are not sent again this run
+    # The agent can only narrow the profile's cap. The guard keeps the profile cap: a larger worst case is safe.
+    out_cap = settings.max_output_tokens if settings and settings.max_output_tokens else profile.max_output_tokens
     guard = BudgetGuard(run.budget, run.reserved_tokens, profile.max_output_tokens, clock, run.cancelled)
     in_tokens = out_tokens = 0
     artifacts: list[ArtifactRef] = []
@@ -265,25 +270,57 @@ def execute(sink: RunSink, run: PreparedRun, adapter: ModelAdapter, clock=time.m
                     "turn": turn,
                     "profile": profile.id,
                     "prompt_bytes": prompt_bytes,
-                    "max_output_tokens": profile.max_output_tokens,
+                    "max_output_tokens": out_cap,
                     "tools": len(specs),
                 },
             )
             call_start = clock()
-            try:
-                response = adapter.converse(
-                    system=pinned.instructions,
-                    messages=list(messages),
-                    tools=specs,
-                    max_output_tokens=profile.max_output_tokens,
-                    timeout_seconds=min(float(profile.timeout_seconds), guard.remaining_seconds()),
-                )
-            except SinkFailure:
-                raise
-            except Exception as exc:  # noqa: BLE001  # the endpoint failed after the adapter's own retries
-                # An infrastructure loss, not the agent's doing. The detail is the class and HTTP status only.
-                sink.append("model.error", {"turn": turn, "code": model_error_reason(exc)})
-                status, reason = "failed", "provider_error"
+            response = None
+            while response is None:
+                settings_kw: dict[str, Any] = {"settings": settings, "dropped": frozenset(dropped)} if settings else {}
+                try:
+                    response = adapter.converse(
+                        system=pinned.instructions,
+                        messages=list(messages),
+                        tools=specs,
+                        max_output_tokens=out_cap,
+                        timeout_seconds=min(float(profile.timeout_seconds), guard.remaining_seconds()),
+                        **settings_kw,
+                    )
+                except SinkFailure:
+                    raise
+                except Exception as exc:  # noqa: BLE001  # the endpoint failed after the adapter's own retries
+                    hits = []
+                    if settings:
+                        status_code, text = model_error_text(exc)
+                        hits = rejected_settings(resolve(profile, settings, frozenset(dropped)), status_code, text)
+                    blocking = next((h for h in hits if h.name not in settings.optional), None) if settings else None
+                    if hits and blocking is None:
+                        # Only optional settings are named: drop them for the rest of the run, resend this turn.
+                        for h in hits:
+                            dropped.add(h.name)
+                            sink.append(
+                                "model.setting_dropped", {"turn": turn, "setting": h.name, "wire_name": h.wire_name}
+                            )
+                        continue
+                    if blocking is not None:
+                        # A configuration fault, neither the agent's skill nor a platform loss: ends unscored.
+                        sink.append(
+                            "model.error",
+                            {
+                                "turn": turn,
+                                "code": "setting_rejected",
+                                "setting": blocking.name,
+                                "wire_name": blocking.wire_name,
+                            },
+                        )
+                        status, reason = "failed", "setting_rejected"
+                        break
+                    # An infrastructure loss, not the agent's doing. The detail is the class and HTTP status only.
+                    sink.append("model.error", {"turn": turn, "code": model_error_reason(exc)})
+                    status, reason = "failed", "provider_error"
+                    break
+            if response is None:
                 break
             latency_ms = int((clock() - call_start) * 1000)
             guard.record(response.input_tokens, response.output_tokens)
@@ -443,6 +480,20 @@ def execute(sink: RunSink, run: PreparedRun, adapter: ModelAdapter, clock=time.m
     # Usage is what the provider reported. A call that errored reported nothing, so it is
     # charged 0 and the reservation is released (known gap: a timeout may still consume upstream).
     # The manifest is written before settle(), whose task.* event is the terminal one.
+    if settings:
+        # The final status of every setting the agent set: only here is `rejected` known (the manifest is
+        # written before the run).
+        final = resolve(profile, settings, frozenset(dropped))
+        sink.append(
+            "run.settings",
+            {
+                "settings": {
+                    n: {"status": r.status, "value": r.value, "wire_name": r.wire_name}
+                    for n, r in final.items()
+                    if r.from_agent
+                }
+            },
+        )
     manifest = ResultManifest(
         run_id=run.run_id,
         status=status,

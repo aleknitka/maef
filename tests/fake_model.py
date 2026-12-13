@@ -87,6 +87,9 @@ class _Handler(BaseHTTPRequestHandler):
             return
         self.server.requests.append(body)
         time.sleep(_latency())
+        if self.server.reject is not None and (error := self.server.reject(body)) is not None:
+            self._send(*error)
+            return
         self._send(200, _completion(body, next(_counter), self.server.served))
 
     def _send(self, status: int, payload: dict) -> None:
@@ -103,6 +106,8 @@ class FakeModelServer(ThreadingHTTPServer):
     request_queue_size = 256
     # Served-model fields to report (see _served_fields): a dict, or a list of dicts for one per turn.
     served: dict | list[dict] | None = None
+    # Optional hook: given a request body, return (status, payload) to answer with an error, or None to answer normally.
+    reject = None
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
