@@ -1,5 +1,5 @@
-/* Content styles that the shadcn primitives do not cover yet; every colour is a theme token.
-   The shell itself is Tailwind classes in main.tsx. */
+/* The few content styles the shadcn primitives do not cover yet; every colour is a theme token.
+   The shell and the detail views are Tailwind classes in main.tsx. */
 
 :root {
   color-scheme: dark;
@@ -21,7 +21,6 @@ h1 {
 }
 
 header p,
-.hero p,
 .muted {
   color: var(--muted-foreground);
   line-height: 1.6;
@@ -31,8 +30,7 @@ header p {
   margin: 0;
 }
 
-.eyebrow,
-.metaLabel {
+.eyebrow {
   font-size: 11px;
   color: var(--muted-foreground);
   letter-spacing: 1.5px;
@@ -50,107 +48,9 @@ header p {
   color: var(--muted-foreground);
 }
 
-.hero,
-.card {
-  border: 1px solid var(--border);
-  background: var(--card);
-  border-radius: var(--radius);
-  padding: 25px;
-  margin-bottom: 20px;
-}
-
-.hero {
-  display: flex;
-  justify-content: space-between;
-}
-
-.hero h2 {
-  font-size: 25px;
-  margin: 8px 0;
-}
-
-.hero p {
-  max-width: 650px;
-}
-
 .id {
   color: var(--muted-foreground);
   font-size: 12px;
-}
-
-.chips {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-top: 15px;
-}
-
-.chips span,
-.pill {
-  border-radius: calc(var(--radius) - 4px);
-  background: var(--muted);
-  color: var(--muted-foreground);
-  font-size: 12px;
-  padding: 7px 10px;
-}
-
-.grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 20px;
-}
-
-.card h3 {
-  font-size: 16px;
-  margin: 0 0 21px;
-}
-
-.card h3 em {
-  font-style: normal;
-  font-size: 11px;
-  color: var(--muted-foreground);
-  margin-left: 8px;
-  font-weight: 400;
-}
-
-.row {
-  display: flex;
-  justify-content: space-between;
-  gap: 20px;
-  padding: 11px 0;
-  border-bottom: 1px solid var(--border);
-  font-size: 13px;
-}
-
-.row span {
-  color: var(--muted-foreground);
-}
-
-.row strong {
-  font-weight: 600;
-}
-
-.metaLabel {
-  margin-top: 23px;
-  margin-bottom: 10px;
-}
-
-.metaLabel:first-of-type {
-  margin-top: 4px;
-}
-
-.pill {
-  display: inline-block;
-}
-
-details {
-  border-top: 1px solid var(--border);
-  padding: 13px 0;
-}
-
-summary {
-  cursor: pointer;
-  color: var(--foreground);
 }
 
 pre {
@@ -201,10 +101,4 @@ textarea {
   padding: 12px;
   border-radius: calc(var(--radius) - 2px);
   margin-bottom: 20px;
-}
-
-@media (max-width: 850px) {
-  .grid {
-    grid-template-columns: 1fr;
-  }
 }
