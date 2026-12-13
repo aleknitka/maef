@@ -9,6 +9,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
+from .experiments.attribution import AttributionReport
 from .experiments.report import ExperimentReport
 from .experiments.spec import ExperimentSpec
 from .manifest import RunManifest
@@ -39,6 +40,7 @@ SCHEMA_MODELS: dict[str, type[BaseModel]] = {
     "run-manifest": RunManifest,
     "experiment-spec": ExperimentSpec,
     "experiment-report": ExperimentReport,
+    "experiment-attribution": AttributionReport,
 }
 
 

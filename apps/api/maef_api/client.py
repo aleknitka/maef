@@ -307,6 +307,9 @@ class MaefClient:
             raise error_from_response(status, data)
         return data.decode("utf-8")
 
+    def experiment_attribution_table(self, experiment_id: str, metric: str) -> dict:
+        return self._call("GET", self._exp(experiment_id, f"/attribution-table?metric={quote(metric, safe='')}"))
+
     def experiment_reports(self, experiment_id: str) -> list[dict]:
         return self._call("GET", self._exp(experiment_id, "/reports"))
 

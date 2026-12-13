@@ -45,8 +45,10 @@ from .auth import (
 )
 from .definitions import Definitions
 from .drafts import MAX_FILE_BYTES, DraftNotFound, DraftRejected, Drafts
+from .experiments import attribution
 from .experiments import report as report_service
 from .experiments import service as experiments_service
+from .experiments.attribution import AttributionTable
 from .experiments.report import ExperimentReport, StoredReport
 from .leases import FencingError, SequenceGap
 from .ledger import Ledger, UnknownRun
@@ -772,6 +774,22 @@ def get_experiment_report(experiment_id: str, format: Literal["json", "md"] = "j
     if format == "md":
         return Response(content=stored["md"][1], media_type="text/markdown; charset=utf-8")
     return Response(content=stored["json"][1], media_type="application/json")
+
+
+@app.get(
+    "/api/v1/experiments/{experiment_id}/attribution-table",
+    response_model=AttributionTable,
+    dependencies=[read_access],
+)
+def get_experiment_attribution_table(experiment_id: str, metric: str):
+    """The long table behind `maef experiment attribute`: one row per finished scored run with its factor levels
+    and instance. The model is fitted by the client (it needs statsmodels, which the server does not). 409
+    `not_factorial` for a design that is not factorial. Like the report, scoring runs that lack a score writes
+    derived rows only."""
+    try:
+        return attribution.build_table(ledger, artifacts, experiment_id, metric, runs=runs)
+    except experiments_service.ExperimentError as exc:
+        raise _experiment_error(exc) from exc
 
 
 @app.get("/api/v1/experiments/{experiment_id}/reports", dependencies=[read_access])

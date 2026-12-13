@@ -21,7 +21,17 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag, ValidationError, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Discriminator,
+    Field,
+    Tag,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
+from pydantic_core import InitErrorDetails
 
 from ..bench.families import FAMILIES
 from ..definitions import Definitions, PinnedDefinition, ResolveError
@@ -30,6 +40,7 @@ from ..models import VARIANT_NAME_PATTERN, AgentDefinition, Budget, BudgetOverri
 from ..runs import effective_budget
 from ..tools import SANDBOXED_TOOLS
 from ..variants import VariantError, apply_variant, split_ref
+from . import factorial
 
 # What an arm is made of. `fixed:` names come from here; `arm_factors` computes the value of each.
 FACTORS: dict[str, str] = {
@@ -97,7 +108,8 @@ class ExperimentSpec(BaseModel):
     schema_version: Literal["maef.dev/v1alpha1"]
     id: str = Field(pattern=r"^[a-z][a-z0-9-]{1,62}$")
     question: str = Field(min_length=1)
-    arms: dict[str, Arm] = Field(min_length=2)
+    # `design: arms` (the default): at least 2 hand-written arms. `design: factorial`: generated from `factors`.
+    arms: dict[str, Arm] = Field(default_factory=dict)
     fixed: list[str] = Field(default_factory=list)
     task: TaskSpec
     repeats: int = Field(ge=1)
@@ -106,8 +118,14 @@ class ExperimentSpec(BaseModel):
     metrics: list[Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,62}$")]] = Field(min_length=1)
     budget_per_run: BudgetOverride | None = None
     ceiling_usd: float | None = Field(default=None, gt=0)
-    # `factorial` is part of the schema so files can be written ahead; validation refuses it until built.
-    design: Literal["one_factor", "factorial"] = "one_factor"
+    # `one_factor` is the old name of `arms` and means the same.
+    design: Literal["arms", "one_factor", "factorial"] = "arms"
+    # Only with `design: factorial`: one base agent, factors with levels (each an inline variant overlay), and an
+    # optional fraction of two-level factors. `base_overrides` is an overlay every arm shares.
+    base: str | None = Field(default=None, min_length=1)
+    base_overrides: Variant | None = None
+    factors: dict[str, dict[str, Variant]] | None = None
+    fraction: str | None = None
     splits: dict[str, list[int]] | None = None
 
     @field_validator("arms")
@@ -117,6 +135,56 @@ class ExperimentSpec(BaseModel):
         if bad:
             raise ValueError(f"arm names must match {_ARM_NAME}: {bad}")
         return value
+
+    @model_validator(mode="after")
+    def _design(self) -> "ExperimentSpec":
+        problems: list[tuple[tuple[str, ...], str]] = []
+        if self.design != "factorial":
+            extra = [n for n in ("base", "base_overrides", "factors", "fraction") if getattr(self, n) is not None]
+            if extra:
+                problems.append(((extra[0],), f"{', '.join(extra)} only apply to design: factorial"))
+            if len(self.arms) < 2:
+                problems.append((("arms",), "at least 2 arms are needed"))
+        else:
+            problems = factorial.check_shape(self.base, self.factors, self.fraction)
+            if not problems and self.factors is not None:
+                try:
+                    cells = factorial.expand(self.factors, self.base_overrides, self.fraction)
+                except ValueError as exc:
+                    problems.append((("factors",), str(exc)))
+                else:
+                    generated = {
+                        c.name: Arm(
+                            agent=self.base or "", overrides=c.overrides, description=_cell_description(c.levels)
+                        )
+                        for c in cells
+                    }
+                    dump = {n: a.model_dump(mode="json") for n, a in self.arms.items()}
+                    if self.arms and dump != {n: a.model_dump(mode="json") for n, a in generated.items()}:
+                        problems.append((("arms",), "arms are generated for design: factorial; remove `arms`"))
+                    else:
+                        self.arms = generated
+        if problems:
+            raise ValidationError.from_exception_data(
+                "ExperimentSpec",
+                [
+                    InitErrorDetails(type="value_error", loc=loc, input=None, ctx={"error": ValueError(message)})
+                    for loc, message in problems
+                ],
+            )
+        return self
+
+    def factorial_cells(self) -> dict[str, dict[str, str]]:
+        """Arm name -> {factor: level} of a factorial design (empty for `design: arms`)."""
+        if self.design != "factorial" or self.factors is None:
+            return {}
+        return {c.name: c.levels for c in factorial.expand(self.factors, self.base_overrides, self.fraction)}
+
+    def fraction_info(self) -> "factorial.FractionInfo | None":
+        """Generators, resolution and aliases of the fraction; None for anything but a fractional factorial."""
+        if self.design != "factorial" or self.factors is None or self.fraction is None:
+            return None
+        return factorial.describe_fraction(list(self.factors), self.fraction)
 
     @field_validator("metrics")
     @classmethod
@@ -142,6 +210,10 @@ class ExperimentSpec(BaseModel):
                     )
                 seen[seed] = name
         return value
+
+
+def _cell_description(levels: dict[str, str]) -> str:
+    return ", ".join(f"{f}={lv}" for f, lv in levels.items())
 
 
 @dataclass(frozen=True)
@@ -290,8 +362,6 @@ def _check_task(spec: ExperimentSpec, errors: list[SpecError]) -> None:
                     f"family {spec.task.family} does not support noise level {level}; supported: {list(supported)}",
                 )
             )
-    if spec.design == "factorial":
-        errors.append(SpecError("design", "factorial designs are not implemented yet (maef#449)"))
     if spec.splits:
         known = set(spec.task.seed_list())
         for name, seeds in spec.splits.items():
@@ -367,6 +437,60 @@ def _check_arms(spec: ExperimentSpec, resolved: list[ResolvedArm], errors: list[
         )
 
 
+def _changed(a: ResolvedArm, b: ResolvedArm) -> set[str]:
+    return {f for f in FACTORS if _canonical(a.factors.get(f)) != _canonical(b.factors.get(f))}
+
+
+def _check_factorial(
+    definitions: Definitions, spec: ExperimentSpec, resolved: list[ResolvedArm], errors: list[SpecError]
+) -> None:
+    """The arms of a factorial may differ only in what the factor overlays change, and the factors must change
+    disjoint sets of `FACTORS` (what `differing_factors` reports), or an effect could not be told from another.
+
+    Each factor level is resolved alone on top of the base (a probe, not a run) and compared with the base
+    itself, so this works for fractions too, where no two arms differ in one factor only."""
+    if spec.design != "factorial" or spec.factors is None or spec.base is None:
+        return
+    cells = spec.factorial_cells()
+    probes: dict[str, ResolvedArm] = {}
+    probe_errors: list[SpecError] = []
+    levels = [("base", None), *[(f"{f}.{lv}", ov) for f, lvs in spec.factors.items() for lv, ov in lvs.items()]]
+    for label, overlay in levels:
+        arm = Arm(agent=spec.base, overrides=factorial.merge_overlays([spec.base_overrides, overlay]))
+        found = _resolve_arm(definitions, spec, label, arm, probe_errors)
+        if found is not None:
+            probes[label] = found
+    for err in probe_errors:
+        path = err.path.removeprefix("arms.").rsplit(".", 1)[0]
+        errors.append(SpecError(f"factors.{path}" if path != "base" else "base", err.message, err.code))
+    if probe_errors:
+        return
+    base = probes["base"]
+    changes = {f: set().union(*(_changed(base, probes[f"{f}.{lv}"]) for lv in lvs)) for f, lvs in spec.factors.items()}
+    names = list(changes)
+    for i, f in enumerate(names):
+        for g in names[i + 1 :]:
+            shared = [k for k in FACTORS if k in changes[f] and k in changes[g]]
+            if shared:
+                errors.append(
+                    SpecError(
+                        f"factors.{g}",
+                        f"factors {f} and {g} both change {', '.join(shared)}: two levels of one factor must differ "
+                        "only in that factor's overlay, so each factor must change its own part of the agent",
+                    )
+                )
+    for arm in resolved:
+        allowed = set().union(*(changes[f] for f in cells[arm.name]))
+        extra = sorted(_changed(base, arm) - allowed)
+        if extra:
+            errors.append(
+                SpecError(
+                    f"arms.{arm.name}",
+                    f"arm differs from the base in {', '.join(extra)}, which none of its factor levels change",
+                )
+            )
+
+
 def inspect_spec(spec_or_data: ExperimentSpec | Mapping[str, Any] | Any, definitions: Definitions) -> Validation:
     """Validate and resolve. `errors` is empty when the spec can run; `arms` then holds one `ResolvedArm`
     per arm in spec order."""
@@ -390,6 +514,8 @@ def inspect_spec(spec_or_data: ExperimentSpec | Mapping[str, Any] | Any, definit
         if item is not None:
             resolved[name] = item
     _check_arms(spec, list(resolved.values()), errors)
+    if len(resolved) == len(spec.arms):
+        _check_factorial(definitions, spec, list(resolved.values()), errors)
     return Validation(spec, errors, list(resolved.values()) if not errors else [])
 
 
