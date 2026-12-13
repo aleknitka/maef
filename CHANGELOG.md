@@ -58,6 +58,10 @@ Phase 1 of the roadmap: runs you can trust.
   on read. Raw grades are stored per run (`POST /runs/{id}/grades`), scores per version, and `maef metrics list|rescore`
   and `GET /runs/{id}/scores` read them. Experiment reports show `metric@version`. Statistics and the four-group set
   are still to come.
+- Paired statistics (phase 4.3): arms are compared on the same task instances, with bootstrap intervals, a paired
+  effect size, permutation p-values and Holm-Bonferroni adjustment. A directional verdict needs the interval to exclude
+  zero and the (adjusted) p-value to be at most 1 - ci; otherwise it is within noise. At least 6 instances are needed.
+  See [docs/STATISTICS.md](docs/STATISTICS.md).
 - Run endings: every terminal reason is an agent outcome or an infrastructure loss (`ending` on the run record);
   bench reports leave losses out of the score. Model endpoint failures end as `provider_error`.
 - `maef admin account reset` starts a new budget period (audited).

@@ -47,6 +47,8 @@ dev = [
     "botocore[crt]>=1.35,<2",
     "psycopg[binary]>=3.2,<4",
     "jsonschema>=4,<5",
+    "scipy>=1.17,<2",
+    "numpy>=2.4,<3",
 ]
 
 [tool.hatch.build.targets.wheel]
