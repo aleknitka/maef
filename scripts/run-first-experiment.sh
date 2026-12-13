@@ -32,6 +32,11 @@ done
 
 set +x
 OPENROUTER_API_KEY=$(tr -d '[:space:]' <"$keyfile")
+if LC_ALL=C grep -q '[[:cntrl:]]' <<<"$OPENROUTER_API_KEY"; then
+  # e.g. ESC[200~ ... ESC[201~ from a bracketed paste into `read`: every request would get HTTP 400
+  echo "error: $keyfile contains control characters (a terminal paste marker?); write the bare key" >&2
+  exit 1
+fi
 export OPENROUTER_API_KEY
 
 home="$repo/runs/first-experiment-$stamp"
