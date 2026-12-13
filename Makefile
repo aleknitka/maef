@@ -1,10 +1,12 @@
-.PHONY: api worker studio tui test test-oci test-pg test-s3 check
+.PHONY: api worker studio studio-build tui test test-oci test-pg test-s3 check
 api:
 	uv run uvicorn maef_api.main:app --app-dir apps/api --reload --host 127.0.0.1 --port 8000
 worker:
 	cd apps/api && uv run python -m maef_api.worker
 studio:
 	cd apps/studio && npm run dev
+studio-build:
+	cd apps/studio && npm ci && npm run build
 tui:
 	cd apps/tui && bun run start
 test:

@@ -199,6 +199,7 @@ function App() {
                     {busy ? 'Generating...' : 'Generate execution preview'}
                   </Button>
                   {preview !== null && (
+                    <div aria-live="polite">
                     <Tabs defaultValue="pretty">
                       <TabsList>
                         <TabsTrigger value="pretty">Pretty</TabsTrigger>
@@ -207,6 +208,7 @@ function App() {
                       <TabsContent value="pretty"><pre>{JSON.stringify(preview, null, 2)}</pre></TabsContent>
                       <TabsContent value="raw"><pre>{JSON.stringify(preview)}</pre></TabsContent>
                     </Tabs>
+                    </div>
                   )}
                 </CardContent>
               </Card>
