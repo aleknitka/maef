@@ -33,6 +33,7 @@ from .auth import (
     SCOPE_ADMIN,
     SCOPE_AUTHORING,
     SCOPE_DECISIONS,
+    SCOPE_EXPERIMENTS,
     SCOPE_READ,
     SCOPE_RUNS,
     SCOPES,
@@ -43,17 +44,27 @@ from .auth import (
 )
 from .definitions import Definitions
 from .drafts import MAX_FILE_BYTES, DraftNotFound, DraftRejected, Drafts
+from .experiments import service as experiments_service
 from .leases import FencingError, SequenceGap
 from .ledger import Ledger
 from .metrics import CONTENT_TYPE as METRICS_CONTENT_TYPE
 from .metrics import render_prometheus
 from .models import (
     AgentDefinition,
+    CeilingBody,
+    ExperimentCreate,
+    ExperimentDetail,
+    ExperimentRecord,
+    ExperimentSpend,
+    ExperimentStatusBody,
+    ExperimentStopBody,
     ModelEndpointProfile,
     RunDetail,
     RunPreview,
     RunRecord,
     RunRequest,
+    ScoresBody,
+    SlotKey,
     is_loopback_host,
 )
 from .otel import OtlpExportError, export_pending, exporter_from_env
@@ -249,6 +260,7 @@ def authorize(scope: str, *, audit: bool = False):
 read_access = Depends(authorize(SCOPE_READ))
 runs_write = Depends(authorize(SCOPE_RUNS, audit=True))
 decisions_write = Depends(authorize(SCOPE_DECISIONS, audit=True))
+experiments_write = Depends(authorize(SCOPE_EXPERIMENTS, audit=True))
 authoring_read = Depends(authorize(SCOPE_AUTHORING))
 authoring_write = Depends(authorize(SCOPE_AUTHORING, audit=True))
 admin_access = Depends(authorize(SCOPE_ADMIN))
@@ -605,6 +617,130 @@ def start_decision(request: DecisionRunRequest, http: Request, principal: Princi
         raise HTTPException(status_code=409, detail={"code": exc.code, "message": exc.message}) from exc
     ledger.audit(principal.name, "run.created", record.id, "created", _client_host(http))
     return {"run_id": record.id, "status": record.status}
+
+
+# --- Experiments (phase 3.5): the scheduler runs client-side; these routes are its store and its reports ---
+
+
+def _experiment_error(exc: experiments_service.ExperimentError) -> HTTPException:
+    return HTTPException(status_code=exc.status, detail=exc.detail())
+
+
+@app.post("/api/v1/experiments", status_code=201, response_model=ExperimentRecord)
+def create_experiment(body: ExperimentCreate, principal: Principal = experiments_write):
+    try:
+        return experiments_service.create(ledger, runs.definitions, body, principal.name)
+    except experiments_service.ExperimentError as exc:
+        raise _experiment_error(exc) from exc
+
+
+@app.get("/api/v1/experiments", response_model=list[ExperimentRecord], dependencies=[read_access])
+def list_experiments():
+    return ledger.list_experiments()
+
+
+@app.get("/api/v1/experiments/{experiment_id}", response_model=ExperimentDetail, dependencies=[read_access])
+def get_experiment(experiment_id: str):
+    try:
+        return experiments_service.detail(ledger, runs, experiment_id)
+    except experiments_service.ExperimentError as exc:
+        raise _experiment_error(exc) from exc
+
+
+@app.get("/api/v1/experiments/{experiment_id}/spec", response_class=Response, dependencies=[read_access])
+def get_experiment_spec(experiment_id: str):
+    try:
+        return Response(content=experiments_service.spec_text(ledger, experiment_id), media_type="text/yaml")
+    except experiments_service.ExperimentError as exc:
+        raise _experiment_error(exc) from exc
+
+
+@app.post(
+    "/api/v1/experiments/{experiment_id}/status", response_model=ExperimentRecord, dependencies=[experiments_write]
+)
+def set_experiment_status(experiment_id: str, body: ExperimentStatusBody):
+    try:
+        return experiments_service.set_status(ledger, experiment_id, body.status, body.reason)
+    except experiments_service.ExperimentError as exc:
+        raise _experiment_error(exc) from exc
+
+
+@app.post("/api/v1/experiments/{experiment_id}/stop", response_model=ExperimentRecord, dependencies=[experiments_write])
+def stop_experiment(experiment_id: str, body: ExperimentStopBody | None = None):
+    try:
+        return experiments_service.stop(ledger, experiment_id, body.reason if body else None)
+    except experiments_service.ExperimentError as exc:
+        raise _experiment_error(exc) from exc
+
+
+def _slot(experiment_id: str, body: SlotKey) -> SlotKey:
+    if body.experiment_id != experiment_id:
+        raise HTTPException(
+            status_code=422, detail={"code": "experiment_mismatch", "message": "Slot names another experiment."}
+        )
+    return body
+
+
+@app.post("/api/v1/experiments/{experiment_id}/slots/attempt", dependencies=[experiments_write])
+def add_slot_attempt(experiment_id: str, body: SlotKey):
+    try:
+        return experiments_service.add_attempt(ledger, _slot(experiment_id, body))
+    except experiments_service.ExperimentError as exc:
+        raise _experiment_error(exc) from exc
+
+
+@app.post("/api/v1/experiments/{experiment_id}/slots/abandon", dependencies=[experiments_write])
+def abandon_slot(experiment_id: str, body: SlotKey):
+    try:
+        return experiments_service.abandon(ledger, _slot(experiment_id, body))
+    except experiments_service.ExperimentError as exc:
+        raise _experiment_error(exc) from exc
+
+
+@app.post(
+    "/api/v1/experiments/{experiment_id}/ceiling", response_model=ExperimentRecord, dependencies=[experiments_write]
+)
+def set_experiment_ceiling(experiment_id: str, body: CeilingBody):
+    try:
+        return experiments_service.set_ceiling(ledger, experiment_id, body.ceiling_usd)
+    except experiments_service.ExperimentError as exc:
+        raise _experiment_error(exc) from exc
+
+
+@app.get(
+    "/api/v1/experiments/{experiment_id}/arms",
+    response_model=dict[str, ModelEndpointProfile],
+    dependencies=[read_access],
+)
+def get_experiment_arms(experiment_id: str):
+    try:
+        return experiments_service.arm_profiles(ledger, runs, experiment_id)
+    except experiments_service.ExperimentError as exc:
+        raise _experiment_error(exc) from exc
+
+
+@app.get("/api/v1/experiments/{experiment_id}/spend", response_model=ExperimentSpend, dependencies=[read_access])
+def get_experiment_spend(experiment_id: str):
+    try:
+        return experiments_service.spend(ledger, runs, experiment_id)
+    except experiments_service.ExperimentError as exc:
+        raise _experiment_error(exc) from exc
+
+
+@app.post("/api/v1/experiments/{experiment_id}/scores", dependencies=[experiments_write])
+def post_experiment_scores(experiment_id: str, body: ScoresBody):
+    try:
+        return experiments_service.record_scores(ledger, experiment_id, body.run_id, body.scores, body.source)
+    except experiments_service.ExperimentError as exc:
+        raise _experiment_error(exc) from exc
+
+
+@app.get("/api/v1/experiments/{experiment_id}/report", dependencies=[read_access])
+def get_experiment_report(experiment_id: str):
+    try:
+        return experiments_service.report(ledger, runs, experiment_id)
+    except experiments_service.ExperimentError as exc:
+        raise _experiment_error(exc) from exc
 
 
 # --- Worker protocol (packages/contracts/CONTRACTS.md, worker section) ---

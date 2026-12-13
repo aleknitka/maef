@@ -181,6 +181,18 @@ MIGRATIONS = [
     ALTER TABLE runs ADD COLUMN experiment_attempt INTEGER;
     CREATE INDEX runs_experiment ON runs (experiment_id);
     """,
+    # Experiment scores (phase 3.5): metric values recorded per run, e.g. the client-side grader's pass rate.
+    """
+    CREATE TABLE experiment_scores (
+        experiment_id TEXT NOT NULL REFERENCES experiments(id),
+        run_id TEXT NOT NULL REFERENCES runs(id),
+        metric TEXT NOT NULL,
+        value REAL NOT NULL,
+        source TEXT NOT NULL,
+        recorded_at TEXT NOT NULL,
+        PRIMARY KEY (experiment_id, run_id, metric)
+    );
+    """,
 ]
 
 

@@ -1,0 +1,190 @@
+"""`maef experiment run`: create (or resume) an experiment through the API and drive its scheduler from here.
+
+The scheduler runs in this process over `HttpBackend`; the server only stores. If this process dies, the
+experiment stays `running` in the store and `run_experiment(resume=<id>)` builds a new scheduler on it. Finished
+runs are graded here, the way `maef bench run` grades: the hidden-case grader needs a container runtime, so it
+runs on the client and posts its score to the server (`source: bench-grader`).
+
+Exit codes (the CLI's): 0 finished with no abandoned slots; 1 stopped (ceiling, user, a refusal), finished with
+abandoned slots, or an API/file error; 2 invalid spec; 3 the timeout elapsed (the scheduler stops, runs already
+submitted continue, and the experiment can be resumed).
+"""
+
+import sys
+import tempfile
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import TextIO
+
+from ..bench import grade
+from ..bench.families import FAMILIES
+from ..bench.runner import download_artifacts
+from ..client import MaefClient, MaefClientError
+from ..models import ExperimentSlot, RunRecord
+from ..project import project_root
+from .cost import HistoryLookup, confirm_estimate, estimate
+from .http import HttpBackend
+from .run import Progress, Scheduler, SchedulerError, SchedulerResult
+from .spec import load_spec_file, project_definitions
+
+EXIT_OK, EXIT_FAILURE, EXIT_USAGE, EXIT_TIMEOUT = 0, 1, 2, 3
+GRADER_SOURCE = "bench-grader"
+TIMEOUT_REASON = "timeout"
+
+Grader = Callable[[str, list[dict], Path], dict]
+
+
+def progress_line(p: Progress) -> str:
+    if p.event == "stopped":
+        return f"stopped: {p.reason}"
+    s = p.slot
+    where = f"{s.arm} seed={s.seed} noise={s.noise} repeat={s.repeat}" if s else ""
+    attempt = f" attempt={p.attempt}" if p.attempt and p.attempt > 1 else ""
+    return (
+        f"[{p.done}/{p.total}] {p.event} {where}{attempt} run={p.run_id} (in flight {p.in_flight}, queued {p.queued})"
+    )
+
+
+def grade_slot(client: MaefClient, experiment_id: str, family, slot: ExperimentSlot, run: RunRecord, grader: Grader):
+    """Grade one finished run: download its artifacts, run the family grader, post the pass rate.
+    Returns an error text, or None when the score was stored."""
+    variant = family.sample(slot.seed, slot.noise)
+    with tempfile.TemporaryDirectory(prefix="maef-exp-grade-") as tmp:
+        download_artifacts(client, run.id, Path(tmp))
+        result = grader(family.grader_source(variant), family.hidden_cases(variant), Path(tmp))
+    checked = int(result.get("passed", 0)) + int(result.get("failed", 0))
+    if result.get("error") or checked == 0:
+        return str(result.get("error") or "the grader checked no cases")
+    client.experiment_scores(
+        experiment_id, run.id, {"hidden_pass_rate": int(result["passed"]) / checked}, GRADER_SOURCE
+    )
+    return None
+
+
+def _summary(result: SchedulerResult) -> str:
+    o = result.outcomes
+    head = f"experiment {result.experiment_id}: {result.status}" + (
+        f" ({result.stop_reason})" if result.stop_reason else ""
+    )
+    parts = [f"{k.replace('_', ' ')} {v}" for k, v in o.items() if v]
+    lines = [head, "slots: " + (", ".join(parts) or "none")]
+    lines.append(f"attempts: {result.attempts_used} ({result.retries} retries)")
+    lines.append(f"spent: ${result.spent_usd:.4f}")
+    if result.abandoned:
+        lines.append(
+            "abandoned: "
+            + ", ".join(f"{k.arm}/seed={k.seed}/noise={k.noise}/repeat={k.repeat}" for k in result.abandoned)
+        )
+    return "\n".join(lines)
+
+
+def run_experiment(
+    client: MaefClient,
+    spec_path: str | Path | None = None,
+    *,
+    resume: str | None = None,
+    yes: bool = False,
+    concurrency: int = 1,
+    timeout: float | None = None,
+    do_grade: bool = True,
+    max_attempts: int = 3,
+    grader: Grader = grade.run_grader,
+    history: HistoryLookup | None = None,
+    poll_seconds: float = 1.0,
+    sleep: Callable[[float], object] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+    input_fn: Callable[[str], str] = input,
+    out: TextIO | None = None,
+    err: TextIO | None = None,
+) -> int:
+    out, err = out or sys.stdout, err or sys.stderr
+
+    def say(text: str, stream: TextIO = err) -> None:
+        print(text, file=stream, flush=True)
+
+    backend = HttpBackend(client)
+    try:
+        if resume is not None:
+            experiment_id = resume
+            record = backend.experiment(experiment_id)
+            if record.status == "finished":
+                say(f"experiment {experiment_id} is already finished; see `maef experiment report {experiment_id}`.")
+                return EXIT_OK
+            say(f"resuming {experiment_id} ({record.status})")
+        else:
+            if spec_path is None:
+                say("error: give a spec file, or --resume <experiment id>")
+                return EXIT_USAGE
+            definitions = project_definitions(project_root())
+            checked = load_spec_file(spec_path, definitions)
+            if checked.errors or checked.spec is None:
+                for error in checked.errors:
+                    say(str(error))
+                return EXIT_USAGE
+            profiles = {a.name: definitions.resolve(a.agent_ref).profile for a in checked.arms}
+            try:
+                confirmed = confirm_estimate(
+                    estimate(checked.spec, checked.arms, profiles, history), yes=yes, input_fn=input_fn
+                )
+            except EOFError:  # no terminal, or stdin closed: an unanswered prompt is a decline
+                say("no answer (stdin closed); pass --yes to run non-interactively")
+                say("cancelled, nothing was created")
+                return EXIT_FAILURE
+            if not confirmed:
+                say("cancelled, nothing was created")
+                return EXIT_FAILURE
+            created = client.experiment_create(Path(spec_path).read_text(encoding="utf-8"))
+            experiment_id = created["id"]
+            say(f"created experiment {experiment_id}")
+        print(f"experiment: {experiment_id}", file=out, flush=True)
+
+        spec = backend.spec(experiment_id)
+        family = FAMILIES[spec.task.family]
+
+        def on_finished(slot: ExperimentSlot, run: RunRecord) -> None:
+            if not do_grade:
+                return
+            try:
+                problem = grade_slot(client, experiment_id, family, slot, run, grader)
+            except Exception as exc:  # noqa: BLE001  # grading must not crash the experiment
+                problem = f"{type(exc).__name__}: {exc}"[:300]
+            if problem:
+                say(f"grading failed for run {run.id} ({slot.arm}): {problem}")
+
+        started = clock()
+        holder: dict[str, Scheduler] = {}
+
+        def watched_sleep(seconds: float) -> None:
+            sleep(seconds)
+            if timeout is not None and clock() - started >= timeout:
+                holder["scheduler"].stop(TIMEOUT_REASON)
+
+        scheduler = Scheduler(
+            backend,
+            experiment_id,
+            concurrency=concurrency,
+            max_attempts=max_attempts,
+            poll_seconds=poll_seconds,
+            sleep=watched_sleep,
+            on_finished=on_finished,
+            on_progress=lambda p: say(progress_line(p)),
+        )
+        holder["scheduler"] = scheduler
+        result = scheduler.run()
+    except SchedulerError as exc:
+        say(f"error: {exc} ({exc.code})")
+        return EXIT_FAILURE
+    except NotImplementedError as exc:
+        say(f"error: {exc}")
+        return EXIT_FAILURE
+    except MaefClientError as exc:
+        say(f"error: {exc}")
+        return EXIT_FAILURE
+
+    print(_summary(result), file=out, flush=True)
+    resume_hint = f"resume with: maef experiment run --resume {experiment_id}"
+    if result.status == "stopped":
+        say(resume_hint)
+        return EXIT_TIMEOUT if result.stop_reason == TIMEOUT_REASON else EXIT_FAILURE
+    return EXIT_FAILURE if result.abandoned else EXIT_OK

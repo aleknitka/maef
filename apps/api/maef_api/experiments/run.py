@@ -15,8 +15,11 @@ nothing more and stops with reason `ceiling`; a resume with the same ceiling sto
 ceiling (`set_ceiling`) lets it go on. Runs already submitted finish on their own, as in any stop. Free arms
 count as 0. No ceiling, no guard.
 
+Remote stop: on every poll the scheduler reads the stored experiment status; if another client set it to
+`stopped` it submits nothing more and returns a `stopped` result with the stored reason.
+
 The scheduler talks to the platform through `ExperimentBackend`, so the same loop runs in-process
-(`LocalBackend`) or, later, over HTTP.
+(`LocalBackend`) or from a client over HTTP (`HttpBackend`).
 """
 
 import random
@@ -366,6 +369,10 @@ class Scheduler:
                 if run is not None and run.status in TERMINAL_STATUSES:
                     del self._inflight[k]
                     self._finish(k, run)
+            # Someone else (another client, the API) may have stopped the experiment: stop submitting.
+            remote = self.backend.experiment(self.experiment_id)
+            if remote.status == "stopped":
+                return remote.stop_reason or "stopped_by_user"
 
     def _key(self, k: _Key) -> SlotKey:
         return SlotKey(experiment_id=self.experiment_id, arm=k[0], seed=k[1], noise=k[2], repeat=k[3])

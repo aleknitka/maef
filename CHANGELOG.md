@@ -48,6 +48,11 @@ Phase 1 of the roadmap: runs you can trust.
   `maef experiment estimate SPEC.yaml` estimates an experiment's cost from the prices and earlier runs. A
   `ceiling_usd` stops the scheduler before it would pass the ceiling, and refuses to start when an arm has no
   pricing. Running from the CLI comes in task 3.5.
+- Experiment run, end to end (phase 3.5): `maef experiment run SPEC.yaml` creates an experiment, runs its slots from the
+  client over the API, grades finished runs locally and stores their scores. `--resume`, `--timeout` and a remote stop
+  are supported. `status`, `report` and `list` read the experiment, and `report` gives per-arm means, min and max
+  with losses. The API gains 13 `/api/v1/experiments` routes under the new `experiments:write` scope. Statistics
+  are still to come.
 - Run endings: every terminal reason is an agent outcome or an infrastructure loss (`ending` on the run record);
   bench reports leave losses out of the score. Model endpoint failures end as `provider_error`.
 - `maef admin account reset` starts a new budget period (audited).

@@ -388,6 +388,8 @@ class RunPreview(BaseModel):
     sandbox_profile: str
     skills: list[str]
     mcp_servers: list[str]
+    # The tokens admission would reserve for this run (the same computation `Runs.submit` uses).
+    reserved_tokens: int
     status: Literal["preview_only"] = "preview_only"
     message: str = "No model invocation or sandbox execution has occurred."
 
@@ -470,6 +472,71 @@ class ExperimentSlot(BaseModel):
     run_id: str | None
     run_status: str | None
     ending: Ending | None
+
+
+class ExperimentCreate(BaseModel):
+    """POST /experiments: the spec file's text. The server validates it against its own definitions."""
+
+    model_config = ConfigDict(extra="forbid")
+    spec_yaml: str = Field(min_length=1, max_length=1_000_000)
+    git_rev: str | None = Field(default=None, max_length=200)
+    shuffle_seed: int | None = Field(default=None, ge=0, le=2**31 - 1)
+
+
+class ExperimentStatusBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: Literal["planned", "running", "stopped", "finished"]
+    reason: str | None = Field(default=None, max_length=500)
+
+
+class ExperimentStopBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: str | None = Field(default=None, max_length=500)
+
+
+class CeilingBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    ceiling_usd: float | None = Field(default=None, gt=0)
+
+
+class ScoresBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    run_id: str = Field(min_length=1)
+    scores: dict[Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,62}$")], float] = Field(min_length=1)
+    source: str = Field(min_length=1, max_length=100)
+
+
+class ExperimentSpend(BaseModel):
+    """What the experiment's runs cost (priced with the arms' model profiles) and what may still be charged."""
+
+    spent_usd: float
+    reserved_usd: float | None  # unsettled runs' reservations at the dearer price; None when an arm is unpriced
+    ceiling_usd: float | None
+    reserved_tokens_in_flight: int = 0
+    reserved_by_arm: dict[str, int] = Field(default_factory=dict)
+    tokens_by_arm: dict[str, dict[str, int]] = Field(default_factory=dict)
+    reported_runs: int = 0
+
+
+class ArmProgress(BaseModel):
+    done: int = 0
+    in_flight: int = 0
+    queued: int = 0
+    lost: int = 0  # latest attempt ended as an infrastructure loss and no retry is recorded yet
+    abandoned: int = 0
+
+
+class ExperimentProgress(BaseModel):
+    by_arm: dict[str, ArmProgress]
+    total: int
+    done: int  # slots whose latest attempt has an agent ending (abandoned slots are counted apart)
+
+
+class ExperimentDetail(ExperimentRecord):
+    slots: list[ExperimentSlot]
+    spend: ExperimentSpend
+    progress: ExperimentProgress
+    eta_seconds: float | None
 
 
 class ResultManifest(BaseModel):

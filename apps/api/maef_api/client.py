@@ -211,16 +211,80 @@ class MaefClient:
         return self._call("POST", "/api/v1/runs/preview", self._run_body(agent_id, instruction, budget))
 
     def submit(
-        self, agent_id: str, instruction: str, budget: dict | None = None, agent_revision: str | None = None
+        self,
+        agent_id: str,
+        instruction: str,
+        budget: dict | None = None,
+        agent_revision: str | None = None,
+        experiment: dict | None = None,
     ) -> dict:
-        """-> {"run_id", "status"}. `agent_revision` (commit sha, branch or tag) runs the committed definition."""
+        """-> {"run_id", "status"}. `agent_revision` (commit sha, branch or tag) runs the committed definition;
+        `experiment` is a slot ({experiment_id, arm, seed, noise, repeat}) for the run to fill."""
         body = self._run_body(agent_id, instruction, budget)
         if agent_revision:
             body["agent_revision"] = agent_revision
+        if experiment:
+            body["experiment"] = experiment
         return self._call("POST", "/api/v1/runs", body)
 
     def schema(self, name: str) -> dict:
         return self._call("GET", f"/api/v1/schemas/{quote(name, safe='')}")
+
+    # -- experiments (reads need `read`, writes `experiments:write`) --
+    @staticmethod
+    def _exp(experiment_id: str, tail: str = "") -> str:
+        return f"/api/v1/experiments/{quote(experiment_id, safe='')}{tail}"
+
+    def experiment_create(self, spec_yaml: str, git_rev: str | None = None, shuffle_seed: int | None = None) -> dict:
+        body: dict = {"spec_yaml": spec_yaml}
+        if git_rev is not None:
+            body["git_rev"] = git_rev
+        if shuffle_seed is not None:
+            body["shuffle_seed"] = shuffle_seed
+        return self._call("POST", "/api/v1/experiments", body)
+
+    def experiment_list(self) -> list[dict]:
+        return self._call("GET", "/api/v1/experiments")
+
+    def experiment_get(self, experiment_id: str) -> dict:
+        """The record plus slots, spend, progress and eta_seconds."""
+        return self._call("GET", self._exp(experiment_id))
+
+    def experiment_spec(self, experiment_id: str) -> str:
+        status, _, data = self._t.request("GET", self._exp(experiment_id, "/spec"))
+        if status >= 300:
+            raise error_from_response(status, data)
+        return data.decode("utf-8")
+
+    def experiment_set_status(self, experiment_id: str, status: str, reason: str | None = None) -> dict:
+        body = {"status": status, **({"reason": reason} if reason is not None else {})}
+        return self._call("POST", self._exp(experiment_id, "/status"), body)
+
+    def experiment_stop(self, experiment_id: str, reason: str | None = None) -> dict:
+        return self._call("POST", self._exp(experiment_id, "/stop"), {"reason": reason} if reason else {})
+
+    def experiment_add_attempt(self, slot: dict) -> dict:
+        return self._call("POST", self._exp(slot["experiment_id"], "/slots/attempt"), slot)
+
+    def experiment_abandon(self, slot: dict) -> dict:
+        return self._call("POST", self._exp(slot["experiment_id"], "/slots/abandon"), slot)
+
+    def experiment_set_ceiling(self, experiment_id: str, ceiling_usd: float | None) -> dict:
+        return self._call("POST", self._exp(experiment_id, "/ceiling"), {"ceiling_usd": ceiling_usd})
+
+    def experiment_arms(self, experiment_id: str) -> dict[str, dict]:
+        return self._call("GET", self._exp(experiment_id, "/arms"))
+
+    def experiment_spend(self, experiment_id: str) -> dict:
+        return self._call("GET", self._exp(experiment_id, "/spend"))
+
+    def experiment_scores(self, experiment_id: str, run_id: str, scores: dict[str, float], source: str) -> dict:
+        return self._call(
+            "POST", self._exp(experiment_id, "/scores"), {"run_id": run_id, "scores": scores, "source": source}
+        )
+
+    def experiment_report(self, experiment_id: str) -> dict:
+        return self._call("GET", self._exp(experiment_id, "/report"))
 
     # -- drafts (server needs MAEF_AUTHORING_ENABLED=1) --
     def draft_create(self, agent_id: str | None = None, new_agent_id: str | None = None) -> dict:
