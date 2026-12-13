@@ -5,11 +5,12 @@ import pytest
 from botocore.stub import Stubber
 from fastapi.testclient import TestClient
 
+from helpers import pinned_for
 from maef_api import main
 from maef_api.adapters.base import Message, ModelResponse
 from maef_api.adapters.bedrock import BedrockAdapter
 from maef_api.channel import LocalChannel
-from maef_api.definitions import PinnedDefinition, compute_definition_digest
+from maef_api.definitions import compute_definition_digest
 from maef_api.harness import LedgerSink, PreparedRun, execute
 from maef_api.ledger import Ledger
 from maef_api.models import AgentDefinition, Budget, ModelEndpointProfile
@@ -28,15 +29,7 @@ def definition(dirty=False):
     agent = AgentDefinition(
         schema_version="maef.dev/v1alpha1", id="research-analyst", version="0.1.0", display_name="R", description="d"
     )
-    return PinnedDefinition(
-        agent=agent,
-        profile=profile(),
-        instructions="You are an analyst.",
-        git_rev="abc",
-        dirty=dirty,
-        definition_digest="d",
-        profile_digest="p",
-    )
+    return pinned_for(agent, profile(), dirty=dirty)
 
 
 class FakeAdapter:

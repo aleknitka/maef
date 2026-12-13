@@ -44,7 +44,7 @@ from .credentials import (
     worker_allowed_credentials,
 )
 from .decisions import execute_decision
-from .definitions import compute_definition_digest, mcp_ref_problem, overrides_problem
+from .definitions import agent_problem, compute_definition_digest, mcp_ref_problem
 from .harness import PreparedRun, SinkFailure, execute
 from .harness_run import (
     ModelProxyHost,
@@ -391,7 +391,7 @@ class Worker:
                 pinned.definition_bytes, pinned.files, pinned.mcp_bytes, pinned.variant, pinned.overrides_bytes
             )
             != pinned.definition_digest
-            or overrides_problem(pinned)
+            or agent_problem(pinned)
             or not self._mcp_consistent(pinned)
         ):
             return reject("definition_mismatch")

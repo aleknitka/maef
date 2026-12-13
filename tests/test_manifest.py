@@ -7,9 +7,9 @@ import sqlite3
 import jsonschema
 import pytest
 
+from helpers import pinned_for
 from maef_api.adapters.base import ModelResponse, ToolSpec
 from maef_api.artifacts import ArtifactStoreError
-from maef_api.definitions import PinnedDefinition
 from maef_api.harness import LedgerSink, PreparedRun, execute
 from maef_api.ledger import MIGRATIONS, Ledger, _split
 from maef_api.manifest import (
@@ -109,21 +109,20 @@ def inputs(**over):
         tools=["run_command"],
         mcp_servers=[f"{mcp.id}@{mcp.version}"],
     )
-    pinned = PinnedDefinition(
-        agent=agent,
-        profile=over.get("profile", _profile()),
+    pinned = pinned_for(
+        agent,
+        over.get("profile", _profile()),
         instructions=over.get("system", "You write tests first."),
         files=over.get("files", {"SYSTEM.md": b"You write tests first.", "skills/tdd.md": b"red green refactor"}),
         definition_bytes=over.get("agent_yaml", b"id: tdd-engineer\n"),
         git_rev=over.get("git_rev", "abc123"),
-        dirty=False,
-        definition_digest="d" * 64,
-        profile_digest="p" * 64,
         sandbox=sandbox,
         sandbox_digest="s" * 64,
         mcp_servers=[mcp],
         mcp_bytes=over.get("mcp_bytes", {mcp.id: b"id: fetch\n"}),
     )
+    # The manifest tests pin its serialisation, so the digests stay the fixed values they always had.
+    pinned = pinned.model_copy(update={"definition_digest": "d" * 64, "profile_digest": "p" * 64})
     tools = over.get(
         "tools",
         [

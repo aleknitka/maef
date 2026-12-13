@@ -6,6 +6,7 @@ import json
 import pytest
 import yaml
 
+from helpers import pinned_for
 from maef_api.definitions import Definitions, PinnedDefinition, ResolveError
 from maef_api.lint import lint_repo
 from maef_api.manifest import build_conditions, digest_conditions
@@ -50,16 +51,8 @@ def agent_def(**runtime) -> AgentDefinition:
 def pinned(agent: AgentDefinition, system: str = ON_DEMAND_SYSTEM) -> PinnedDefinition:
     from test_manifest import _profile
 
-    return PinnedDefinition(
-        agent=agent,
-        profile=_profile(),
-        instructions=system,
-        files={"SYSTEM.md": system.encode(), **SKILLS},
-        definition_bytes=b"x",
-        git_rev=None,
-        dirty=False,
-        definition_digest="d" * 64,
-        profile_digest="p" * 64,
+    return pinned_for(
+        agent, _profile(), instructions=system, files={"SYSTEM.md": system.encode(), **SKILLS}, git_rev=None
     )
 
 

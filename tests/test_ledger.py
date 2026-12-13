@@ -5,8 +5,8 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
+from helpers import pinned_for
 from maef_api import main
-from maef_api.definitions import PinnedDefinition
 from maef_api.ledger import AdmissionError, Ledger
 from maef_api.models import AgentDefinition, Budget, ModelEndpointProfile
 from maef_api.runs import Runs
@@ -20,15 +20,7 @@ def definition(dirty=False, max_output_tokens=1000):
     profile = ModelEndpointProfile.model_validate(
         yaml.safe_load(PROFILE.format(id="test-model", extra=f"max_output_tokens: {max_output_tokens}\n"))
     )
-    return PinnedDefinition(
-        agent=agent,
-        profile=profile,
-        instructions="sys",
-        git_rev="abc",
-        dirty=dirty,
-        definition_digest="d",
-        profile_digest="p",
-    )
+    return pinned_for(agent, profile, instructions="sys", dirty=dirty)
 
 
 @pytest.fixture

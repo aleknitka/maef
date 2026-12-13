@@ -15,12 +15,12 @@ from pathlib import Path
 
 import pytest
 
+from helpers import repin
 from maef_api import harnesses
 from maef_api.adapters.base import ModelResponse
 from maef_api.artifacts import LocalArtifactStore
 from maef_api.bench import trace
 from maef_api.channel import LocalChannel
-from maef_api.definitions import compute_definition_digest
 from maef_api.ledger import Ledger
 from maef_api.models import AgentDefinition, Budget
 from maef_api.proxy import ProxyRegistry, make_proxy_app, serve_proxy_unix
@@ -86,9 +86,7 @@ def test_stub_harness_run_succeeds_end_to_end(tmp_path, stub_image):
     store.ensure_account("default", 1_000_000)
     d = definition()
     agent = AgentDefinition(**{**d.agent.model_dump(), "runtime": {**d.agent.runtime.model_dump(), "harness": "stub"}})
-    pinned = d.model_copy(
-        update={"agent": agent, "sandbox": profile(), "definition_digest": compute_definition_digest(b"", {})}
-    )
+    pinned = repin(d, agent, sandbox=profile())
     run_id = store.admit(pinned, Budget(max_tokens=500_000, max_turns=3), prompt_bytes=28, instruction="say hello")
     channel = LocalChannel(store, artifacts=LocalArtifactStore(tmp_path / "blobs"))
     worker = Worker(channel, lambda p: FakeModel(), worker_id="w1", sandbox=SANDBOX)
@@ -143,9 +141,7 @@ def test_external_harness_run_succeeds_end_to_end(tmp_path, framework_image, mon
     store.ensure_account("default", 1_000_000)
     d = definition()
     agent = AgentDefinition(**{**d.agent.model_dump(), "runtime": {**d.agent.runtime.model_dump(), "harness": harness}})
-    pinned = d.model_copy(
-        update={"agent": agent, "sandbox": profile(), "definition_digest": compute_definition_digest(b"", {})}
-    )
+    pinned = repin(d, agent, sandbox=profile())
     run_id = store.admit(pinned, Budget(max_tokens=500_000, max_turns=10), prompt_bytes=28, instruction="say hello")
     channel = LocalChannel(store, artifacts=LocalArtifactStore(tmp_path / "blobs"))
     worker = Worker(channel, lambda p: FakeModel(), worker_id="w1", sandbox=SANDBOX)

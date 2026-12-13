@@ -9,11 +9,11 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import pytest
 from fastapi.testclient import TestClient
 
+from helpers import repin
 from maef_api import main
 from maef_api.adapters.base import ModelResponse, ToolCall, ToolSpec
 from maef_api.channel import HttpChannel, LocalChannel
 from maef_api.credentials import Secret
-from maef_api.definitions import compute_definition_digest
 from maef_api.guard import BudgetGuard
 from maef_api.harness import LedgerSink, PreparedRun, execute
 from maef_api.leases import ChannelError, Lease, TaskPayload
@@ -38,10 +38,7 @@ def store(ledger_target):
 
 def pinned(tools=()):
     d = definition()
-    d = d.model_copy(update={"agent": d.agent.model_copy(update={"tools": list(tools)})})
-    return d.model_copy(
-        update={"definition_digest": compute_definition_digest(d.definition_bytes, d.files, d.mcp_bytes)}
-    )
+    return repin(d, d.agent.model_copy(update={"tools": list(tools)}))
 
 
 def admit(store, tools=()):

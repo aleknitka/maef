@@ -153,19 +153,24 @@ def compute_definition_digest(
     return _digest([("agent.yaml", agent_yaml), *files.items(), *mcp, *tail])
 
 
-def overrides_problem(pinned: "PinnedDefinition") -> str | None:
+def derive_agent(agent_yaml: bytes, variant: str | None, overlay: bytes = b"") -> AgentDefinition:
+    """The effective agent from (agent.yaml bytes, variant, canonical overlay JSON): validate, apply the
+    variant, then the overlay. `resolve` pins exactly this (it validates the same file and applies the same
+    two steps), so a worker can re-derive it. Raises ValueError (pydantic, VariantError) or yaml.YAMLError."""
+    base = AgentDefinition.model_validate(yaml.safe_load(agent_yaml))
+    return apply_overrides(apply_variant(base, variant), parse_overrides(overlay) if overlay else None)
+
+
+def agent_problem(pinned: "PinnedDefinition") -> str | None:
     """Why the pinned effective agent does not follow from (agent.yaml bytes, variant, overlay), or None.
-    Only checked for a definition with an overlay: the digest already covers every byte, this catches an
-    `agent` that was swapped for one the bytes do not produce."""
-    if not pinned.overrides_bytes:
-        return None
+    The digest already covers every byte; this catches an `agent` swapped for one the bytes do not produce,
+    for base, variant and overlay runs alike."""
     try:
-        base = AgentDefinition.model_validate(yaml.safe_load(pinned.definition_bytes))
-        effective = apply_overrides(apply_variant(base, pinned.variant), parse_overrides(pinned.overrides_bytes))
+        effective = derive_agent(pinned.definition_bytes, pinned.variant, pinned.overrides_bytes)
     except (yaml.YAMLError, ValueError):  # pydantic's errors and VariantError are ValueErrors
-        return "overrides_unreadable"
+        return "agent_unreadable"
     if effective.model_dump(mode="json") != pinned.agent.model_dump(mode="json"):
-        return "overrides_mismatch"
+        return "agent_mismatch"
     return None
 
 
