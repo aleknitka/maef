@@ -270,6 +270,32 @@ Run it with `maef run tdd-engineer@cold "Build the slugify module" --wait`.
   loss, so it is not scored. The experiment scheduler retries it for now.
 - The run's `run.settings` event gives each setting's final status (`sent`, `ignored` or `rejected`).
 
+### Skills inline or on demand (`runtime.skills_mode`, experimental)
+
+`skills_mode` decides how the agent's skills reach the model. `on_demand` (the default) lists them and the agent reads
+them with `read_agent_file`. `inline` also renders each skill file into the system prompt, sorted by path. Two variants
+of one agent compare the two as a factor:
+
+```yaml
+variants:
+  inline:
+    description: Same agent, skills rendered into the system prompt.
+    runtime:
+      skills_mode: inline
+  on-demand:
+    description: Same agent, skills read with read_agent_file.
+    runtime:
+      skills_mode: on_demand
+```
+
+Keep `tool_limits` the same in both arms, so the comparison changes only the skills. Run one arm with
+`maef run tdd-engineer@inline "Build the slugify module" --wait`. Each run's manifest records `harness.skills_mode`, and
+the two arms differ in `agent.variant`, `prompt` and `harness.skills_mode`.
+
+- Every inline skill file and the instructions must be UTF-8 text. `maef lint` reports a file that is not.
+- Skill text is inserted unescaped, so a skill that contains `</skill>` ends its block early.
+- To test the two as arms of an experiment, put `agent@inline` and `agent@on-demand` in the spec's `arms`.
+
 ### Experiment specs
 
 An experiment spec is a YAML file that says what two or more arms are compared on. The example is

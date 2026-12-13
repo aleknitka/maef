@@ -16,7 +16,7 @@ Merge rules:
   not already there, keeping order.
 """
 
-from .models import _VARIANT_NAME, AgentDefinition, ListChange, ListEdit, ModelSettings, Variant
+from .models import _VARIANT_NAME, AgentDefinition, ListChange, ListEdit, ModelSettings, ToolLimits, Variant
 
 
 class VariantError(ValueError):
@@ -89,7 +89,7 @@ def apply_variant(agent: AgentDefinition, variant: str | None) -> AgentDefinitio
     problems = _widening(agent, v, tools, mcp, network_open)
     if problems:
         raise VariantError("variant_widens", f"variant {variant!r} widens the base agent: " + "; ".join(problems))
-    own = v.runtime.model_dump(exclude_none=True, exclude={"model"}) if v.runtime else {}
+    own = v.runtime.model_dump(exclude_none=True, exclude={"model", "tool_limits"}) if v.runtime else {}
     runtime = agent.runtime.model_copy(update=own)
     if v.runtime is not None and v.runtime.model is not None:
         # Field by field: a field the variant sets (null included) wins, one it leaves out keeps the base value.
@@ -99,6 +99,10 @@ def apply_variant(agent: AgentDefinition, variant: str | None) -> AgentDefinitio
             runtime = runtime.model_copy(update={"model": ModelSettings.model_validate(merged)})
         except ValueError as exc:
             raise VariantError("invalid_variant", f"variant {variant!r}: runtime.model: {exc}") from None
+    if v.runtime is not None and v.runtime.tool_limits is not None:
+        merged_limits = {**(agent.runtime.tool_limits.model_dump() if agent.runtime.tool_limits else {})}
+        merged_limits.update(v.runtime.tool_limits.model_dump(exclude_unset=True))
+        runtime = runtime.model_copy(update={"tool_limits": ToolLimits.model_validate(merged_limits)})
     budget = agent.budget.model_copy(update=(v.budget.model_dump(exclude_none=True) if v.budget else {}))
     return agent.model_copy(
         update={

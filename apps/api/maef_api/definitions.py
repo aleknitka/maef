@@ -27,7 +27,7 @@ from .registry import (
     ModelProfileRegistry,
     SandboxProfileRegistry,
 )
-from .tools import BUILTIN_TOOL_NAMES, SANDBOXED_TOOLS
+from .tools import BUILTIN_TOOL_NAMES, SANDBOXED_TOOLS, tool_limit_problems
 from .variants import VariantError, apply_variant, split_ref
 
 
@@ -72,6 +72,43 @@ class PinnedDefinition(BaseModel):
     # (digested, so a worker can re-verify them).
     mcp_servers: list[McpServerManifest] = Field(default_factory=list)
     mcp_bytes: dict[str, bytes] = Field(default_factory=dict)
+
+    def system_prompt(self) -> str:
+        """The system prompt a run sends, per `agent.runtime.skills_mode`.
+
+        on_demand: exactly `instructions`, byte for byte. Skills are listed in the definition and read with
+        read_agent_file.
+
+        inline: `instructions`, then each pinned skill file (the paths in `agent.skills`, sorted by path) as
+
+            <skill path="skills/x/SKILL.md">
+            ...file text...
+            </skill>
+
+        preceded by a blank line, with one blank line between blocks. Only the files the agent lists as skills
+        are included (a skill is a pinned file, so what is rendered is exactly what was digested). The file text
+        is inserted unmodified; a file containing `</skill>` is not escaped. read_agent_file stays available."""
+        if self.agent.runtime.skills_mode != "inline" or not self.agent.skills:
+            return self.instructions
+        blocks = [
+            f'<skill path="{path}">\n{self.files[path].decode("utf-8")}\n</skill>' for path in sorted(self.agent.skills)
+        ]
+        return self.instructions + "\n\n" + "\n\n".join(blocks)
+
+
+def skills_inline_problems(agent: AgentDefinition, files: Mapping[str, bytes]) -> list[str]:
+    """Why `skills_mode: inline` cannot render: a pinned skill file that is not UTF-8 text."""
+    if agent.runtime.skills_mode != "inline":
+        return []
+    out = []
+    for path in sorted(agent.skills):
+        try:
+            files[path].decode("utf-8")
+        except UnicodeDecodeError:
+            out.append(f"skills_mode inline needs UTF-8 text, but skill file {path} is not")
+        except KeyError:
+            continue
+    return out
 
 
 def _git(root: Path, *args: str) -> str | None:
@@ -337,6 +374,9 @@ class Definitions:
             instructions = dict(parts)[agent.instructions].decode("utf-8")
         except UnicodeDecodeError:
             raise ResolveError(f"Instructions are not valid UTF-8: {agent.instructions}") from None
+
+        if problems := [*tool_limit_problems(agent.runtime.tool_limits), *skills_inline_problems(agent, dict(parts))]:
+            raise ResolveError("; ".join(problems))
 
         profile_id = agent.runtime.model_profile
         if self.profiles.get_profile(profile_id) is None:

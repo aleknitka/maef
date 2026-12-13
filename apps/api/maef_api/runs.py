@@ -117,7 +117,7 @@ def effective_budget(ceiling: Budget, requested: BudgetOverride | Budget | None)
 def _prompt_bytes(pinned, instruction: str, specs) -> int:
     # MCP tool specs are unknown until the servers run: a fixed allowance per server stands in.
     return (
-        len(pinned.instructions.encode())
+        len(pinned.system_prompt().encode())
         + len(instruction.encode())
         + spec_bytes(specs)
         + ADMISSION_ALLOWANCE_BYTES * len(pinned.mcp_servers)

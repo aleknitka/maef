@@ -320,9 +320,29 @@ class ModelSettings(BaseModel):
         return self
 
 
+class ToolLimits(BaseModel):
+    """Per-agent limits on the built-in tools (`runtime.tool_limits`). Each may only narrow the harness-wide
+    limit (tools.DEFAULT_EXEC_TIMEOUT, tools.MAX_RESULT_BYTES); a larger value is refused at load and in lint.
+    The run's own deadline still caps the exec timeout. None keeps the harness-wide limit."""
+
+    model_config = ConfigDict(extra="forbid")
+    # Seconds one run_command may take.
+    exec_timeout_s: float | None = Field(default=None, gt=0)
+    # Bytes of any one built-in tool result the model sees (longer results are truncated with a marker).
+    max_result_bytes: int | None = Field(default=None, ge=1024)
+
+
+SkillsMode = Literal["inline", "on_demand"]
+
+
 class Runtime(BaseModel):
     model_profile: str = "local-default"
     sandbox_profile: str = "restricted-local"
+    # on_demand: skills are listed in `skills` and read with read_agent_file. inline: the pinned skill files are
+    # also rendered into the system prompt (see PinnedDefinition.system_prompt).
+    skills_mode: SkillsMode = "on_demand"
+    # Unset keeps the harness-wide tool limits; the manifest digest of such a run is unchanged.
+    tool_limits: ToolLimits | None = None
     # Unset sends nothing beyond the profile; the manifest digest of such a run is unchanged.
     model: ModelSettings | None = None
 
@@ -364,6 +384,9 @@ class RuntimeOverlay(BaseModel):
     sandbox_profile: str | None = None
     # Merged field by field over the base `runtime.model`; a field set to null unsets it.
     model: ModelSettings | None = None
+    skills_mode: SkillsMode | None = None
+    # Merged field by field over the base `runtime.tool_limits`; a field set to null unsets it.
+    tool_limits: ToolLimits | None = None
 
 
 class PermissionsOverlay(BaseModel):

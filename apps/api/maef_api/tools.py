@@ -19,7 +19,7 @@ DEFAULT_EXEC_TIMEOUT = 30.0
 MAX_RESULT_BYTES = 32 * 1024
 _STREAM_CAP = 12 * 1024
 _CAP_HEADROOM = 4 * 1024  # read a little past the model-visible cap so truncation is detected
-_CAP_HEADROOM = 4 * 1024  # read a little past the model-visible cap so truncation is detected
+_JSON_OVERHEAD = 256  # room for run_command's JSON keys around its two streams
 _MARKER = "\n[truncated]"
 
 _SPECS = {
@@ -69,11 +69,37 @@ class ToolSet(Protocol):
         ...
 
 
-def cap_text(text: str) -> str:
+def effective_tool_limits(limits) -> tuple[float, int]:
+    """(exec timeout seconds, max result bytes) for an agent's `runtime.tool_limits` (None: the harness-wide
+    limits). A value above the harness-wide limit never takes effect: limits can only narrow."""
+    timeout = DEFAULT_EXEC_TIMEOUT if limits is None or limits.exec_timeout_s is None else limits.exec_timeout_s
+    size = MAX_RESULT_BYTES if limits is None or limits.max_result_bytes is None else limits.max_result_bytes
+    return min(timeout, DEFAULT_EXEC_TIMEOUT), min(size, MAX_RESULT_BYTES)
+
+
+def tool_limit_problems(limits) -> list[str]:
+    """Why `runtime.tool_limits` cannot be used (a limit above the harness-wide one); empty when fine."""
+    if limits is None:
+        return []
+    out = []
+    if limits.exec_timeout_s is not None and limits.exec_timeout_s > DEFAULT_EXEC_TIMEOUT:
+        out.append(
+            f"tool_limits.exec_timeout_s {limits.exec_timeout_s:g} exceeds the global limit"
+            f" {DEFAULT_EXEC_TIMEOUT:g}; limits can only narrow"
+        )
+    if limits.max_result_bytes is not None and limits.max_result_bytes > MAX_RESULT_BYTES:
+        out.append(
+            f"tool_limits.max_result_bytes {limits.max_result_bytes} exceeds the global limit"
+            f" {MAX_RESULT_BYTES}; limits can only narrow"
+        )
+    return out
+
+
+def cap_text(text: str, limit: int = MAX_RESULT_BYTES) -> str:
     data = text.encode()
-    if len(data) <= MAX_RESULT_BYTES:
+    if len(data) <= limit:
         return text
-    return data[:MAX_RESULT_BYTES].decode("utf-8", errors="ignore") + _MARKER
+    return data[:limit].decode("utf-8", errors="ignore") + _MARKER
 
 
 class BuiltinTools:
@@ -85,13 +111,17 @@ class BuiltinTools:
         session: Session | None = None,
         exec_timeout: Callable[[], float] = lambda: DEFAULT_EXEC_TIMEOUT,
         cancel: threading.Event | None = None,
+        limits=None,
     ):
         """`files` are the pinned instructions and skills (agent-relative path -> bytes); read_agent_file
-        serves only these, so a run sees exactly what was digested and never touches the filesystem."""
+        serves only these, so a run sees exactly what was digested and never touches the filesystem.
+        `limits` is the agent's `runtime.tool_limits` (a narrowing of the harness-wide limits)."""
         builtin_specs(names)  # validates
         if session is None and any(n in SANDBOXED_TOOLS for n in names):
             raise ValueError("Sandboxed tools require a sandbox session")
         self._session, self._exec_timeout, self._cancel = session, exec_timeout, cancel
+        self._timeout_cap, self._max_bytes = effective_tool_limits(limits)
+        self._stream_cap = min(_STREAM_CAP, max(1, (self._max_bytes - _JSON_OVERHEAD) // 2))
         self._names = list(dict.fromkeys(names))
         self._clock = clock
         self._files = dict(files)
@@ -112,7 +142,7 @@ class BuiltinTools:
                 result = self._run_command(arguments)
             else:
                 result = self._read_agent_file(arguments)
-            return ToolResult(cap_text(result.content), result.is_error)
+            return ToolResult(cap_text(result.content, self._max_bytes), result.is_error)
         except Exception:  # noqa: BLE001  # the contract is never to raise
             return ToolResult("tool_failed", True)
 
@@ -129,7 +159,7 @@ class BuiltinTools:
             or not (stdin is None or isinstance(stdin, str))
         ):
             return ToolResult("invalid_arguments: argv must be a non-empty list of strings", True)
-        timeout = min(DEFAULT_EXEC_TIMEOUT, self._exec_timeout())
+        timeout = min(self._timeout_cap, self._exec_timeout())
         if timeout <= 0:
             return ToolResult("duration_exhausted", True)
         if self._session is None:  # unreachable: __init__ requires a session for sandboxed tools
@@ -140,7 +170,7 @@ class BuiltinTools:
                 argv,
                 stdin=stdin.encode() if stdin is not None else None,
                 timeout=timeout,
-                max_bytes=_STREAM_CAP + _CAP_HEADROOM,
+                max_bytes=self._stream_cap + _CAP_HEADROOM,
                 **extra,
             )
         except (SandboxError, ValueError):
@@ -148,25 +178,19 @@ class BuiltinTools:
         # Each stream is capped so the JSON stays valid after the overall result cap.
         body = {
             "exit_code": res.exit_code,
-            "stdout": res.stdout[:_STREAM_CAP].decode("utf-8", errors="replace"),
-            "stderr": res.stderr[:_STREAM_CAP].decode("utf-8", errors="replace"),
+            "stdout": res.stdout[: self._stream_cap].decode("utf-8", errors="replace"),
+            "stderr": res.stderr[: self._stream_cap].decode("utf-8", errors="replace"),
             "timed_out": res.timed_out,
         }
         if res.truncated:
             body["truncated"] = True
             body["note"] = (
-                f"output truncated at {_STREAM_CAP} bytes per stream; command stopped"
+                f"output truncated at {self._stream_cap} bytes per stream; command stopped"
                 f" (at least {res.discarded_bytes} more bytes were discarded)"
             )
-        elif max(len(res.stdout), len(res.stderr)) > _STREAM_CAP:
+        elif max(len(res.stdout), len(res.stderr)) > self._stream_cap:
             body["truncated"] = True
-            body["note"] = f"output truncated at {_STREAM_CAP} bytes per stream"
-        if res.truncated:
-            body["truncated"] = True
-            body["note"] = (
-                f"output truncated at {_STREAM_CAP} bytes per stream; command stopped"
-                f" (at least {res.discarded_bytes} more bytes were discarded)"
-            )
+            body["note"] = f"output truncated at {self._stream_cap} bytes per stream"
         if res.cancelled:
             body["cancelled"] = True
         return ToolResult(json.dumps(body), res.timed_out or res.cancelled)

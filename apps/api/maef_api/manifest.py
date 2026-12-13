@@ -33,7 +33,7 @@ from .adapters.base import ToolSpec
 from .definitions import PinnedDefinition
 from .model_settings import resolve
 from .models import MODEL_SETTING_NAMES, Budget, is_pinned_image
-from .tools import DEFAULT_EXEC_TIMEOUT, MAX_RESULT_BYTES
+from .tools import effective_tool_limits
 
 MANIFEST_VERSION = "1"
 ARTIFACT_NAME = "run-manifest.json"
@@ -138,7 +138,9 @@ class HarnessConditions(_Strict):
     # The git commit of the MAEF source the worker runs; None for an installed wheel.
     source_commit: str | None
     source_dirty: bool | None
-    skills_mode: Literal["on_demand"] = "on_demand"
+    # Recorded always (on_demand, the harness-wide limits unless the agent narrows them), so digests of runs that
+    # use the defaults are the digests they always had.
+    skills_mode: Literal["inline", "on_demand"] = "on_demand"
     exec_timeout_seconds: float
     max_tool_result_bytes: int
 
@@ -310,6 +312,7 @@ def build_conditions(
         )
     version, commit, dirty = harness if harness is not None else harness_source()
     used_container = container if (pinned.sandbox is not None or pinned.mcp_servers) else None
+    limits = effective_tool_limits(agent.runtime.tool_limits)
     return Conditions(
         agent=AgentConditions(
             id=agent.id,
@@ -337,7 +340,7 @@ def build_conditions(
             provider_pin=profile.provider_pin.model_dump(mode="json") if profile.provider_pin else None,
         ),
         settings=request_settings(pinned),
-        prompt=PromptConditions(system=pinned.instructions, first_message=instruction),
+        prompt=PromptConditions(system=pinned.system_prompt(), first_message=instruction),
         tools=[
             ToolDefinition(
                 name=t.name, description=t.description, input_schema=t.input_schema, server=servers.get(t.name)
@@ -364,8 +367,9 @@ def build_conditions(
             version=version,
             source_commit=commit,
             source_dirty=dirty,
-            exec_timeout_seconds=DEFAULT_EXEC_TIMEOUT,
-            max_tool_result_bytes=MAX_RESULT_BYTES,
+            skills_mode=agent.runtime.skills_mode,
+            exec_timeout_seconds=limits[0],
+            max_tool_result_bytes=limits[1],
         ),
         environment=env if env is not None else environment(used_container),
     )

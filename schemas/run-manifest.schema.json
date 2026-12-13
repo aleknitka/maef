@@ -236,8 +236,11 @@
           "type": "string"
         },
         "skills_mode": {
-          "const": "on_demand",
           "default": "on_demand",
+          "enum": [
+            "inline",
+            "on_demand"
+          ],
           "title": "Skills Mode",
           "type": "string"
         },
