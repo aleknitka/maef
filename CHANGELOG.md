@@ -41,6 +41,9 @@ Phase 1 of the roadmap: runs you can trust.
 - Experiment store (phase 3.2): the ledger stores experiments and their planned slots, and a run can fill a slot when
   it is admitted (`RunRequest.experiment`). A slot that is taken, belongs to another arm or sits in a closed experiment
   is refused with a 409 and nothing is kept. There are no API routes or CLI commands for experiments yet.
+- Experiment scheduler (phase 3.3): `experiments/run.py` runs a stored experiment's slots a few at a time, in
+  block-randomised order. It retries infrastructure losses, stops on a refused admission and resumes from the
+  ledger. It is in-process only; the CLI and HTTP routes come in task 3.5.
 - Run endings: every terminal reason is an agent outcome or an infrastructure loss (`ending` on the run record);
   bench reports leave losses out of the score. Model endpoint failures end as `provider_error`.
 - `maef admin account reset` starts a new budget period (audited).

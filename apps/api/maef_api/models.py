@@ -423,8 +423,9 @@ SLOT_STATES = ("planned", "submitted", "abandoned")
 
 class ExperimentRecord(BaseModel):
     """A stored experiment without its spec bytes (`Ledger.experiment_spec`). `counts` are per slot, by its
-    latest attempt: planned/submitted/abandoned, and for slots whose latest attempt has a run: succeeded,
-    failed, cancelled, infrastructure_loss (an infrastructure ending, whatever the status) and in_flight."""
+    latest attempt: planned/submitted/abandoned, and for slots in state `submitted` (whose latest attempt has a
+    run): succeeded, failed, cancelled, infrastructure_loss (an infrastructure ending, whatever the status) and
+    in_flight. An abandoned slot whose run finished counts only as abandoned."""
 
     id: str
     spec_id: str

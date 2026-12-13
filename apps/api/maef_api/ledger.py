@@ -164,7 +164,7 @@ def _link_slot(conn, slot: SlotKey, attempt: int, run_id: str) -> None:
 
 
 def _experiment_record(d, row, slot_rows) -> ExperimentRecord:
-    """Counts are per slot, by its newest attempt."""
+    """Counts are per slot, by its newest attempt. Outcome buckets count submitted slots only."""
     latest: dict[tuple, Any] = {}
     for s in slot_rows:
         k = (s["arm"], s["seed"], s["noise"], s["repeat_no"])
@@ -186,8 +186,8 @@ def _experiment_record(d, row, slot_rows) -> ExperimentRecord:
     for s in latest.values():
         counts[s["state"]] += 1
         status = s["run_status"]
-        if status is None:
-            continue
+        if s["state"] != "submitted" or status is None:
+            continue  # an abandoned slot's run is not an outcome: it counts as abandoned only
         if status not in TERMINAL:
             counts["in_flight"] += 1
         elif ending_of(s["terminal_reason"]) == "infrastructure":
@@ -535,14 +535,20 @@ class Ledger:
         ]
 
     def set_experiment_status(self, experiment_id: str, status: str, stop_reason: str | None = None) -> None:
+        """`finished` is terminal: moving out of it raises AdmissionError `experiment_finished`."""
         if status not in EXPERIMENT_STATUSES:
             raise ValueError(f"Invalid experiment status: {status}")
         with self._transaction() as conn:
-            changed = conn.execute(
+            row = conn.execute(
+                "SELECT status FROM experiments WHERE id=?" + self.d.row_lock, (experiment_id,)
+            ).fetchone()
+            if row is None:
+                raise UnknownExperiment(experiment_id)
+            if row["status"] == "finished" and status != "finished":
+                raise AdmissionError("experiment_finished", f"Experiment {experiment_id} is finished.")
+            conn.execute(
                 "UPDATE experiments SET status=?, stop_reason=? WHERE id=?", (status, stop_reason, experiment_id)
             )
-            if changed.rowcount == 0:
-                raise UnknownExperiment(experiment_id)
 
     def add_attempt(self, key: SlotKey) -> int:
         """Add the next attempt of a slot. Allowed only when the latest attempt's run ended as an
@@ -571,7 +577,7 @@ class Ledger:
         return attempt
 
     def abandon_slot(self, key: SlotKey) -> None:
-        """Mark the latest attempt abandoned. Refused while it is linked to a live run."""
+        """Mark the latest attempt abandoned. Refused while it is linked to a live run, or once finished."""
         with self._transaction() as conn:
             exp = conn.execute(
                 "SELECT status FROM experiments WHERE id=?" + self.d.row_lock, (key.experiment_id,)
@@ -579,6 +585,8 @@ class Ledger:
             latest = _latest_slot(self.d, conn, key, join_run=True) if exp else None
             if latest is None:
                 raise AdmissionError("slot_unknown", f"Unknown slot: {_describe(key)}")
+            if exp["status"] == "finished":
+                raise AdmissionError("experiment_finished", f"Experiment {key.experiment_id} is finished.")
             if latest["run_id"] is not None and latest["run_status"] not in TERMINAL:
                 raise AdmissionError("slot_live", f"Slot {_describe(key)} is linked to a live run.")
             conn.execute(
