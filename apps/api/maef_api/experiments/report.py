@@ -24,7 +24,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict
 
 from ..artifacts import ArtifactError
-from ..endings import ending_of
+from ..endings import ending_of, is_loss
 from ..ledger import Ledger
 from ..models import ExperimentSlot
 from ..scoring import resolve_name
@@ -278,9 +278,7 @@ def build_report(
     seed = record.shuffle_seed if boot_seed is None else boot_seed
 
     counted = [
-        row["run_id"]
-        for row in facts
-        if row["status"] in TERMINAL and ending_of(row["terminal_reason"]) != "infrastructure"
+        row["run_id"] for row in facts if row["status"] in TERMINAL and not is_loss(ending_of(row["terminal_reason"]))
     ]
     pricing = scoring_service.Pricing(runs, {experiment_id: profiles} if profiles is not None else {})
     try:
@@ -444,7 +442,7 @@ def _served_summary_line(served: ServedModelReport) -> str:
 def _losses(arms: list[str], slots: list[ExperimentSlot], facts: list[dict]) -> Losses:
     by_arm = {a: [0, 0, 0] for a in arms}  # infrastructure losses (attempts), abandoned slots, agent failures
     for row in facts:
-        if row["arm"] in by_arm and row["status"] in TERMINAL and ending_of(row["terminal_reason"]) == "infrastructure":
+        if row["arm"] in by_arm and row["status"] in TERMINAL and is_loss(ending_of(row["terminal_reason"])):
             by_arm[row["arm"]][0] += 1
     for s in _latest(slots):
         if s.arm not in by_arm:

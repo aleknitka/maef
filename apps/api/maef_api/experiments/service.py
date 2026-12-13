@@ -12,7 +12,7 @@ from typing import Any
 import yaml
 
 from ..definitions import Definitions
-from ..endings import ending_of
+from ..endings import ending_of, is_loss
 from ..ledger import AdmissionError, Ledger, UnknownExperiment
 from ..models import (
     ArmProgress,
@@ -158,7 +158,7 @@ def _progress(arms: list[str], slots: list[ExperimentSlot]) -> ExperimentProgres
             p.abandoned += 1
         elif s.state == "planned" and s.run_id is None:
             p.queued += 1
-        elif s.run_status in TERMINAL and s.ending == "infrastructure":
+        elif s.run_status in TERMINAL and is_loss(s.ending):
             p.lost += 1
         elif s.run_status in TERMINAL:
             p.done += 1

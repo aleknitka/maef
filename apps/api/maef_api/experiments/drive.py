@@ -21,6 +21,7 @@ from ..bench import grade
 from ..bench.families import FAMILIES
 from ..bench.runner import download_artifacts
 from ..client import MaefClient, MaefClientError
+from ..endings import CONFIGURATION_HINTS, reason_base
 from ..models import ExperimentSlot, RunRecord
 from ..project import project_root
 from .cost import HistoryLookup, confirm_estimate, estimate
@@ -37,7 +38,8 @@ Grader = Callable[[str, list[dict], Path], dict]
 
 def progress_line(p: Progress) -> str:
     if p.event == "stopped":
-        return f"stopped: {p.reason}"
+        hint = CONFIGURATION_HINTS.get(reason_base(p.reason or ""))
+        return f"stopped: {p.reason}: {hint}" if hint else f"stopped: {p.reason}"
     s = p.slot
     where = f"{s.arm} seed={s.seed} noise={s.noise} repeat={s.repeat}" if s else ""
     attempt = f" attempt={p.attempt}" if p.attempt and p.attempt > 1 else ""

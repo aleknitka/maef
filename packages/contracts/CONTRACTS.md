@@ -60,9 +60,8 @@ Rules:
   - if any named setting is not optional, a `model.error` event with `code: "setting_rejected"`, `setting` and
     `wire_name` is written, and the run ends `failed` with `setting_rejected`;
   - if no agent setting is named, the failure is a `provider_error`, as before.
-- **Endings.** `setting_rejected` is an infrastructure ending (`endings.py`): a configuration fault, not the agent's
-  result, so it is not scored. The experiment scheduler retries infrastructure endings, so today it retries these
-  runs as well, until the attempts run out. maef#491 will stop that.
+- **Endings.** `setting_rejected` is a configuration ending (`endings.py`): a fault in the definition, not the agent's
+  result, so it is not scored. The experiment scheduler never retries it (see "Retries and abandonment").
 - **Variants.** In a variant, `runtime.model` merges field by field: a field the variant sets replaces the base's, and
   `null` unsets it. `extra` and `optional` are replaced whole. The merged settings are validated again, so an
   `optional` name must still be a typed setting or a key of the merged `extra`; otherwise the variant is refused as
@@ -216,7 +215,7 @@ run, and no model or sandbox is started. The statistics are described in `docs/S
   split's seeds. Each split is its own Holm family.
 - `by_noise`: outcome-group metrics only. It gives the mean and `n` per arm at each noise level. It is descriptive: it
   has no intervals and no tests.
-- `losses`: per arm and in total. `infrastructure_losses` counts attempts that ended as an infrastructure loss.
+- `losses`: per arm and in total. `infrastructure_losses` counts attempts that ended as an infrastructure or configuration loss (there is no separate configuration column).
   `abandoned` counts slots. `agent_failures` counts slots whose latest run failed with the agent's ending.
 - `cost`: `spent_usd`, `by_arm_usd`, `ceiling_usd`, `stopped_on_ceiling` and `unpriced_runs`. A run's cost is its
   reported cost when there is one, else its priced tokens. A run with tokens but neither a reported cost nor a known
@@ -347,8 +346,8 @@ def finished(data: RunData) -> float | None:
 
 ### Infrastructure-loss rule
 
-A run whose ending is an infrastructure loss (`ending_of(terminal_reason) == "infrastructure"`) is not the agent's
-result. For such a run, `score_run` does not call the `outcome` metrics that have `infra_gate` set. Each of them gets
+A run whose ending is a loss (`is_loss(ending_of(terminal_reason))`: an infrastructure or a configuration ending) is not
+the agent's result. For such a run, `score_run` does not call the `outcome` metrics that have `infra_gate` set. Each of them gets
 NULL and the note `infrastructure loss`. The process, efficiency and safety metrics are scored as usual, so they still
 describe what the run did before it failed.
 
@@ -638,7 +637,7 @@ The request and response models are `ExperimentCreate`, `ExperimentStatusBody`, 
 | `GET /experiments/{id}/spec` | `read` | The stored spec as `text/yaml` | 404 |
 | `POST /experiments/{id}/status` | `experiments:write` | Set the status to `planned`, `running`, `stopped` or `finished`, with an optional `reason` | 404; 409 `experiment_finished` |
 | `POST /experiments/{id}/stop` | `experiments:write` | Set the status to `stopped`. The reason defaults to `stopped_by_user`. | 404; 409 `experiment_finished` |
-| `POST /experiments/{id}/slots/attempt` | `experiments:write` | Add the next attempt of a slot. Allowed only after an infrastructure loss. Returns `{"attempt": n}`. | 422 `experiment_mismatch`; 409 with the ledger's code (for example `slot_unknown`) |
+| `POST /experiments/{id}/slots/attempt` | `experiments:write` | Add the next attempt of a slot. Allowed only after an infrastructure or configuration loss. Returns `{"attempt": n}`. | 422 `experiment_mismatch`; 409 with the ledger's code (for example `slot_unknown`) |
 | `POST /experiments/{id}/slots/abandon` | `experiments:write` | Abandon a slot. Returns `{"abandoned": true}`. | 422 `experiment_mismatch`; 409 |
 | `POST /experiments/{id}/ceiling` | `experiments:write` | Set `ceiling_usd` (above 0), or `null` to clear it. Allowed in any status. | 404 |
 | `GET /experiments/{id}/arms` | `read` | The model profile each arm is pinned to, resolved by the server's definitions | 404; 409 `definition_unresolved` |
@@ -656,7 +655,7 @@ The request and response models are `ExperimentCreate`, `ExperimentStatusBody`, 
 - `slots`: the planned slots, each with its arm, seed, noise, repeat, latest attempt and state.
 - `progress`: `by_arm` maps each arm to `done`, `in_flight`, `queued`, `lost` and `abandoned`. Each slot counts once,
   by its latest attempt. `done` is a slot whose run ended as an agent outcome. `lost` is a slot whose latest run ended
-  as an infrastructure loss and has no retry recorded yet. `total` and `done` sum over the arms.
+  as an infrastructure or configuration loss and has no retry recorded yet. `total` and `done` sum over the arms.
 - `spend`: `spent_usd`, `reserved_usd`, `ceiling_usd`, `reserved_tokens_in_flight`, `reserved_by_arm`,
   `tokens_by_arm` and `reported_runs`. `reserved_usd` prices the unsettled reservations at each arm's dearer price. It
   is None when an arm with unsettled runs has no known price.
@@ -698,7 +697,8 @@ Exit codes for `run`:
 
 - **0**: the experiment finished with no abandoned slots. Also `--resume` of an experiment that is already finished.
 - **1**: the experiment stopped for any reason other than the timeout. The reasons are the cost ceiling, a refused
-  admission, a stop set by another client, or Ctrl+C during the run. Also: it finished with abandoned slots, the cost
+  admission, a configuration failure (two slots ended with the same configuration reason, see Retries and
+  abandonment), a stop set by another client, or Ctrl+C during the run. Also: it finished with abandoned slots, the cost
   confirmation was declined, or an API or file error occurred. A closed stdin at the confirmation prompt counts as a
   decline: the CLI prints `no answer (stdin closed); pass --yes to run non-interactively`, creates nothing and exits 1.
 - **130**: Ctrl+C at the confirmation prompt. Nothing is created.
@@ -896,10 +896,20 @@ and checks each in-flight run.
 When a run ends, its ending (`ending_of` on the terminal reason) decides what happens:
 
 - An agent ending (`succeeded`, `failed` or `cancelled`) is the result. The slot is done and `on_finished` is called.
-- An infrastructure ending is not the agent's result. Any reason that `ending_of` does not map to an agent ending
-  counts as infrastructure. If the slot's attempt number is below `max_attempts` (default 3), the scheduler adds the
-  next attempt (`add_attempt`) and puts the slot at the front of the queue. Otherwise it abandons the slot
-  (`abandon`). The ledger allows a new attempt only after an infrastructure ending; earlier attempts are kept.
+- An infrastructure ending is not the agent's result. Any reason that `ending_of` does not map to an agent or
+  configuration ending counts as infrastructure. If the slot's attempt number is below `max_attempts` (default 3), the
+  scheduler adds the next attempt (`add_attempt`) and puts the slot at the front of the queue. Otherwise it abandons
+  the slot (`abandon`). The ledger allows a new attempt only after an infrastructure or configuration ending; earlier
+  attempts are kept.
+- A configuration ending (`ending_of` gives `configuration`, see "Run endings") is not retried. The same inputs fail
+  the same way on every attempt, so the slot is abandoned at once. The scheduler counts these endings by their full
+  reason string (for example `setup_error:RuntimeError`). When `CONFIG_STOP_AFTER` (2) slots have ended with the same
+  reason, the experiment stops with that reason as `stop_reason`, and submits nothing more. The CLI prints the reason
+  and a hint from `CONFIGURATION_HINTS` (`endings.py`).
+- On `run()`, the scheduler treats configuration-abandoned slots as planned again with a fresh attempt, so a resumed
+  experiment retries them once the cause is fixed. Slots abandoned after their infrastructure attempts ran out stay
+  abandoned. The configuration counts start again on every `run()`, so an unfixed cause stops the experiment again
+  after two endings.
 
 ### Stop and resume
 
@@ -1833,8 +1843,8 @@ Written only when the worker runs with `MAEF_RECORD_TRANSCRIPT=1`. Stored as a `
 The `served` key on an `assistant` line is the same optional object as on `model.response` (see "Served model"). It is
 absent when the provider reported nothing for that turn.
 
-**Run endings (`endings.py`, plan 1.4):** `RunRecord.ending` is `"agent"` (the agent's own outcome), `"infrastructure"` (a loss: the platform failed the run, so the result says nothing about the agent) or `null` while the run is live. It is derived from `terminal_reason` by its base (the text before the first `:`); an unmapped reason counts as `infrastructure`. Agent: `completed`, `output_truncated`, `tokens_exhausted`, `turns_exhausted`, `duration_exhausted`, `cancelled_by_user`, `malformed_response`, `unsupported_stop_reason:<x>`, `invalid_decision`, `output_rejected:<code>`, `network_not_permitted`, `harness_failed` (an external harness exited 1). Infrastructure: `worker_lost`, `provider_error`, `provider_mismatch` (a provider-pinned call served outside its `order`, see Served model), `sandbox_error`, `artifact_error`, `internal_error`, `sandbox_unavailable`, `mcp_unavailable:<server>`, `credential_missing:<ENV>`, `setup_error:<Class>`, `definition_mismatch`, `harness_error:<code>` (an external harness
-exited with any code but 0 or 1, was killed, or passed its output cap), `model_proxy_unavailable`, plus the eval-runner reasons `api_error:<code>` and `eval_timeout`. A model endpoint that still fails after the adapter's retries ends `failed`/`provider_error` (the old `model_error:<Class>[:http_<n>]` text is now the `code` of a `model.error` event, `{turn, code}`); an unexpected harness exception ends `internal_error` (event `run.internal_error {code}`). An artifact store write failure (disk full) is `507 {code: "store_failed"}` on the worker artifact route and ends the run `artifact_error`. Bench reports carry `ending`; infrastructure losses are listed separately (`report.losses`) and excluded from the hidden-score summary (`report.hidden_summary`).
+**Run endings (`endings.py`, plan 1.4, maef#491):** `RunRecord.ending` is `"agent"` (the agent's own outcome), `"infrastructure"` (a loss: the platform failed the run, so the result says nothing about the agent), `"configuration"` (a loss of a different kind: the run was rejected by a deterministic fault in its setup, the provider or the definition, so it says nothing about the agent either) or `null` while the run is live. It is derived from `terminal_reason` by its base (the text before the first `:`); an unmapped reason counts as `infrastructure`. **API change:** `configuration` is a new value. Clients that switch on `ending` must handle it. Before maef#491 a configuration fault was reported as `infrastructure`. Agent: `completed`, `output_truncated`, `tokens_exhausted`, `turns_exhausted`, `duration_exhausted`, `cancelled_by_user`, `malformed_response`, `unsupported_stop_reason:<x>`, `invalid_decision`, `output_rejected:<code>`, `harness_failed` (an external harness exited 1). Infrastructure: `worker_lost`, `provider_error`, `provider_mismatch` (a provider-pinned call served outside its `order`, see Served model), `sandbox_error`, `artifact_error`, `internal_error`, `mcp_unavailable:<server>`, `credential_missing:<ENV>`, `credential_not_allowed:<ENV>`, `mcp_manifest_mismatch:<server>`, `harness_error:<code>` (an external harness
+exited with any code but 0 or 1, was killed, or passed its output cap), `model_proxy_unavailable`, plus the eval-runner reasons `api_error:<code>` and `eval_timeout`. Configuration (`CONFIGURATION_REASONS`): `setting_rejected` (a provider refused a non-optional model setting), `sandbox_unavailable`, `definition_mismatch`, `network_not_permitted` (the agent asks for network it may not have; it was an agent ending before maef#491), `setup_error:<Class>` and `provider_auth_failed`. These repeat on every attempt, so the scheduler never retries them (see Experiment scheduler). `provider_auth_failed` is set on HTTP 401 or 403 on any turn, or on HTTP 400 on turn 1 with no tokens used. That covers a request rejected outright (for example an unsupported parameter) and a malformed key. `CONFIGURATION_HINTS` gives a one-line hint for each of these reasons. A model endpoint that still fails after the adapter's retries ends `failed`/`provider_error` (the old `model_error:<Class>[:http_<n>]` text is now the `code` of a `model.error` event, `{turn, code}`); an unexpected harness exception ends `internal_error` (event `run.internal_error {code}`). An artifact store write failure (disk full) is `507 {code: "store_failed"}` on the worker artifact route and ends the run `artifact_error`. Bench reports carry `ending`; infrastructure and configuration losses are listed separately (`report.losses`) and excluded from the hidden-score summary (`report.hidden_summary`).
 
 **Worker retries (plan 1.2):** a worker retries a failed channel call with capped exponential backoff (1 s doubling to 8 s, jittered 0.5 to 1.0) until the lease deadline less 3 s; only a successful heartbeat extends the lease (a failed one is retried after 2 s, not a full interval). It gives up at once on a fencing or sequence-gap 409 or any 4xx other than 408 and 429; otherwise only when the lease is spent, and the sweep then settles the run `worker_lost` charging recorded usage.
 

@@ -4,7 +4,7 @@ import subprocess
 from datetime import datetime
 from importlib import metadata
 
-from ..endings import ending_of
+from ..endings import ending_of, is_loss
 from ..project import ProjectNotFoundError, project_root
 from .families.base import STRAPLINE
 
@@ -162,7 +162,7 @@ def _f(x, nd=None):
 
 
 def _is_loss(r: dict) -> bool:
-    return r.get("ending") == "infrastructure"
+    return is_loss(r.get("ending"))
 
 
 def losses(reports: list[dict]) -> list[dict]:

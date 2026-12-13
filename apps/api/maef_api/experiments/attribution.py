@@ -44,7 +44,7 @@ from typing import Any, Literal, cast
 import yaml
 from pydantic import BaseModel, ConfigDict
 
-from ..endings import ending_of
+from ..endings import ending_of, is_loss
 from ..ledger import Ledger
 from ..scoring import resolve_name
 from ..scoring import service as scoring_service
@@ -130,7 +130,7 @@ def build_table(ledger: Ledger, artifacts, experiment_id: str, metric: str, *, r
         counted = [
             row["run_id"]
             for row in facts
-            if row["status"] in TERMINAL and ending_of(row["terminal_reason"]) != "infrastructure"
+            if row["status"] in TERMINAL and not is_loss(ending_of(row["terminal_reason"]))
         ]
         profiles = service._profiles_or_none(ledger, runs, experiment_id) if runs is not None else None
         pricing = scoring_service.Pricing(runs, {experiment_id: profiles} if profiles is not None else {})

@@ -10,6 +10,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from maef_api.adapters.base import ModelResponse
+from maef_api.adapters.http import ModelHTTPError
 from maef_api.channel import LocalChannel
 from maef_api.definitions import compute_definition_digest
 from maef_api.experiments import ExperimentSpec, plan_runs
@@ -50,11 +51,12 @@ class ScriptedAdapter:
     def __init__(self):
         self.calls = 0
         self.fail = lambda n: False
+        self.error: Exception | None = None
 
     def converse(self, **kwargs):
         self.calls += 1
         if self.fail(self.calls):
-            raise ConnectionError("endpoint down")
+            raise self.error or ConnectionError("endpoint down")
         return ModelResponse(text="answer", tool_calls=(), stop_reason="end_turn", input_tokens=7, output_tokens=5)
 
 
@@ -256,6 +258,142 @@ def test_slots_are_abandoned_after_max_attempts(env):
     assert record.counts["abandoned"] == 8
     assert record.counts["infrastructure_loss"] == 0 and record.counts["failed"] == 0  # the counts fix
     assert env.succeeded_slots(exp_id) == []
+
+
+class ReasonBackend:
+    """The local backend, except that every run it reports ended with `reason_of(run)`."""
+
+    def __init__(self, inner, reason_of):
+        self._inner, self._reason_of = inner, reason_of
+
+    def __getattr__(self, name):
+        return getattr(self._inner, name)
+
+    def run(self, run_id):
+        run = self._inner.run(run_id)
+        if run is None or run.status != "succeeded":
+            return run
+        return run.model_copy(update={"status": "failed", "terminal_reason": self._reason_of(run)})
+
+
+CONFIGURATION_ENDINGS = [
+    "sandbox_unavailable",
+    "definition_mismatch",
+    "network_not_permitted",
+    "setup_error:RuntimeError",
+    "setting_rejected",
+    "provider_auth_failed",
+]
+
+
+@pytest.mark.parametrize("cause", CONFIGURATION_ENDINGS)
+def test_a_configuration_ending_is_never_retried(env, cause):
+    exp_id = env.experiment(repeats=1)  # four slots
+    # only the first run it sees ends with the cause; one such ending is below the stop threshold
+    seen = []
+    backend = ReasonBackend(
+        env.backend, lambda run: cause if not seen.append(run.id) and len(seen) == 1 else "completed"
+    )
+    result = env.scheduler(exp_id, backend=backend, max_attempts=3).run()
+    assert result.status == "finished" and result.retries == 0
+    assert len(result.abandoned) == 1 and result.outcomes["abandoned"] == 1
+    assert max(s.attempt for s in env.ledger.experiment_slots(exp_id)) == 1
+
+
+def test_two_identical_configuration_endings_stop_the_experiment(env):
+    exp_id = env.experiment()
+    events = []
+    backend = ReasonBackend(env.backend, lambda run: "sandbox_unavailable")
+    result = env.scheduler(exp_id, backend=backend, on_progress=events.append).run()
+    assert result.status == "stopped" and result.stop_reason == "sandbox_unavailable"
+    assert result.outcomes["abandoned"] == 2 and result.outcomes["planned"] == 6  # the rest never submitted
+    assert [e.event for e in events].count("submitted") == 2 and result.retries == 0
+    record = env.ledger.get_experiment(exp_id)
+    assert (record.status, record.stop_reason) == ("stopped", "sandbox_unavailable")
+
+
+def test_different_configuration_endings_do_not_stop_the_experiment(env):
+    exp_id = env.experiment(repeats=1)
+    causes = iter(["sandbox_unavailable", "provider_auth_failed", "completed", "completed"])
+    backend = ReasonBackend(env.backend, lambda run: next(causes))
+    result = env.scheduler(exp_id, backend=backend).run()
+    assert result.status == "finished" and result.outcomes["abandoned"] == 2
+
+
+def test_the_stop_line_carries_the_hint(env):
+    from maef_api.endings import CONFIGURATION_HINTS
+    from maef_api.experiments.drive import progress_line
+    from maef_api.experiments.run import Progress
+
+    line = progress_line(Progress("stopped", None, None, None, 0, 8, 0, 6, "sandbox_unavailable"))
+    assert line == f"stopped: sandbox_unavailable: {CONFIGURATION_HINTS['sandbox_unavailable']}"
+    assert progress_line(Progress("stopped", None, None, None, 0, 8, 0, 6, "ceiling")) == "stopped: ceiling"
+
+
+def test_resume_after_a_configuration_stop_plans_the_abandoned_slots_again(env):
+    exp_id = env.experiment()
+    env.adapter.fail = lambda n: n <= 2  # a real 401 on the first two runs: two identical configuration endings
+    env.adapter.error = ModelHTTPError(401, "http_error")
+    first = env.scheduler(exp_id).run()
+    assert first.status == "stopped" and first.stop_reason == "provider_auth_failed"
+    assert first.outcomes["abandoned"] == 2 and first.outcomes["planned"] == 6
+    # the key is fixed: the resume gives the two abandoned slots a fresh attempt, and all eight succeed
+    env.adapter.fail = lambda n: False
+    result = env.scheduler(exp_id).run()
+    assert result.status == "finished" and result.outcomes["abandoned"] == 0 and result.outcomes["succeeded"] == 8
+    assert result.retries == 2 and sorted(env.succeeded_slots(exp_id)) == sorted(plan_keys(exp_id, env))
+
+
+def test_resume_stops_again_when_the_cause_is_not_fixed(env):
+    exp_id = env.experiment()
+    env.adapter.fail = lambda n: True
+    env.adapter.error = ModelHTTPError(401, "http_error")
+    assert env.scheduler(exp_id).run().stop_reason == "provider_auth_failed"
+    again = env.scheduler(exp_id).run()
+    assert again.status == "stopped" and again.stop_reason == "provider_auth_failed"
+    assert again.outcomes["abandoned"] == 2 and again.retries == 2  # a fresh attempt each, struck out again
+
+
+def test_infrastructure_abandoned_slots_stay_abandoned_on_resume(env):
+    exp_id = env.experiment(repeats=1)
+    env.adapter.fail = lambda n: n <= 2  # one slot loses both of its attempts
+    sched = env.scheduler(exp_id, max_attempts=2)
+    sched._on_progress = lambda p: sched.stop() if p.event == "abandoned" else None
+    assert sched.run().status == "stopped"
+    env.adapter.fail = lambda n: False
+    result = env.scheduler(exp_id, max_attempts=2).run()
+    assert result.status == "finished" and result.outcomes["abandoned"] == 1 and result.outcomes["succeeded"] == 3
+
+
+def test_worker_lost_and_provider_error_still_retry(env):
+    from maef_api.endings import CONFIGURATION_REASONS, ending_of
+
+    for cause in ("worker_lost", "provider_error", "provider_mismatch"):
+        assert ending_of(cause) == "infrastructure" and cause not in CONFIGURATION_REASONS
+    exp_id = env.experiment(repeats=1)
+    env.adapter.fail = lambda n: n <= 2  # a real provider_error on the first two calls
+    result = env.scheduler(exp_id, max_attempts=3).run()
+    assert result.status == "finished" and result.retries == 2 and result.outcomes["abandoned"] == 0
+
+
+@pytest.mark.parametrize(
+    ("status", "reason"),
+    [
+        (401, "provider_auth_failed"),
+        (403, "provider_auth_failed"),
+        (400, "provider_auth_failed"),
+        (500, "provider_error"),
+    ],
+)
+def test_a_model_http_failure_is_classified(env, status, reason):
+    exp_id = env.experiment(repeats=1)
+    env.adapter.fail = lambda n: n == 1
+    env.adapter.error = ModelHTTPError(status, "http_error")
+    env.scheduler(exp_id, max_attempts=1).run()
+    first = next(s for s in env.ledger.experiment_slots(exp_id) if s.attempt == 1 and s.run_status == "failed")
+    run = env.ledger.get(first.run_id)
+    assert run.terminal_reason == reason
+    assert run.ending == ("configuration" if reason == "provider_auth_failed" else "infrastructure")
 
 
 class Crash(Exception):

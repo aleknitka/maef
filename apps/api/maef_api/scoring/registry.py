@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 from ..bench import trace
-from ..endings import ending_of
+from ..endings import ending_of, is_loss
 from ..models import RunRecord
 
 Group = Literal["outcome", "process", "efficiency", "safety"]
@@ -172,7 +172,7 @@ def score_run(data: RunData, metrics: Iterable[MetricDef] | None = None) -> list
     unaffected."""
     chosen = list(list_metrics() if metrics is None else metrics)
     stamp = _now()
-    lost = ending_of(data.run.terminal_reason) == "infrastructure"
+    lost = is_loss(ending_of(data.run.terminal_reason))
     rows: list[ScoreRow] = []
     for m in chosen:
         if lost and m.group == "outcome" and m.infra_gate:

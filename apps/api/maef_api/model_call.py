@@ -15,7 +15,15 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from .adapters.base import Message, ModelAdapter, ModelResponse, ToolSpec, model_error_reason, model_error_text
+from .adapters.base import (
+    Message,
+    ModelAdapter,
+    ModelResponse,
+    ToolSpec,
+    auth_failed,
+    model_error_reason,
+    model_error_text,
+)
 from .guard import BudgetGuard
 from .model_settings import rejected_settings, resolve
 from .models import ModelEndpointProfile, ModelSettings
@@ -160,9 +168,11 @@ class ModelAccountant:
                         },
                     )
                     return self._fail(turn, "setting_rejected")
-                # An infrastructure loss, not the agent's doing. The detail is the class and HTTP status only.
+                # Not the agent's doing. The detail is the class and HTTP status only.
                 sink.append("model.error", {"turn": turn, "code": model_error_reason(exc)})
-                return self._fail(turn, "provider_error")
+                if auth_failed(exc, turn=turn, tokens_used=self.in_tokens + self.out_tokens):
+                    return self._fail(turn, "provider_auth_failed")  # a configuration ending: retrying cannot help
+                return self._fail(turn, "provider_error")  # an infrastructure loss
         latency_ms = int((clock() - call_start) * 1000)
         guard.record(response.input_tokens, response.output_tokens)
         self.in_tokens += response.input_tokens
