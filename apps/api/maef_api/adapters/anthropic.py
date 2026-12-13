@@ -1,6 +1,6 @@
 from ..credentials import CredentialError, Credentials
 from ..egress import EgressPolicy
-from ..models import AnthropicEndpoint, ModelEndpointProfile
+from ..models import AnthropicEndpoint, ModelEndpointProfile, ServedModel
 from .base import (
     Message,
     ModelResponse,
@@ -8,6 +8,7 @@ from .base import (
     ToolSpec,
     grouped,
     normalise_stop,
+    short_str,
     token_count,
 )
 from .http import post_json
@@ -113,4 +114,5 @@ class AnthropicAdapter:
             output_tokens=usage["output_tokens"],
             cache_read_tokens=cache_read,
             cache_write_tokens=cache_write,
+            served=ServedModel(model_id=short_str(reply.get("model"))),
         )

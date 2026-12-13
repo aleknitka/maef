@@ -2,7 +2,7 @@ import json
 
 from ..credentials import Credentials
 from ..egress import EgressPolicy
-from ..models import ModelEndpointProfile, OpenAICompatibleEndpoint
+from ..models import ModelEndpointProfile, OpenAICompatibleEndpoint, ServedModel
 from .base import (
     Message,
     ModelResponse,
@@ -136,5 +136,11 @@ class OpenAICompatibleAdapter:
             provider=short_str(reply.get("provider")),
             response_id=short_str(reply.get("id")),
             model=short_str(reply.get("model")),
+            served=ServedModel(
+                model_id=short_str(reply.get("model")),
+                provider=short_str(reply.get("provider")),
+                system_fingerprint=short_str(reply.get("system_fingerprint")),
+                # OpenAI-compatible replies carry no route field we can rely on; never invented.
+            ),
             reasoning=reasoning if isinstance(reasoning, str) else "",
         )

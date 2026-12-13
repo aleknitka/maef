@@ -14,6 +14,7 @@ provider-neutral and exact. Fails closed on a dirty or unknown git state.
 
 import builtins  # `list` is shadowed by Ledger.list in annotations
 import hashlib
+import json
 import logging
 import re
 import secrets
@@ -45,6 +46,7 @@ from .models import (
     RunRecord,
     SlotKey,
 )
+from .served import served_summary
 
 if TYPE_CHECKING:  # experiments.spec imports runs, which imports this module
     from .experiments.spec import ExperimentSpec, PlannedRun
@@ -107,6 +109,8 @@ def _record(d, row) -> dict:
         "dirty": bool(row["dirty"]),
         "cancel_requested": bool(row["cancel_requested"]),
         "effective_budget": d.load_json(row["effective_budget"]),
+        "served_consistent": None if row["served_consistent"] is None else bool(row["served_consistent"]),
+        "served_values": json.loads(row["served_values"]) if row["served_values"] else None,
     }
     experiment_id = record.pop("experiment_id", None)
     parts = {k: record.pop(f"experiment_{k}", None) for k in ("arm", "seed", "noise", "repeat", "attempt")}
@@ -876,7 +880,8 @@ class Ledger:
             rows = conn.execute(
                 "SELECT s.arm AS arm, s.attempt AS attempt, s.state AS slot_state, r.id AS run_id, "
                 "r.status AS status, r.terminal_reason AS terminal_reason, r.created_at AS created_at, "
-                "r.finished_at AS finished_at, "
+                "r.finished_at AS finished_at, r.served_consistent AS served_consistent, "
+                "r.served_values AS served_values, "
                 f"COALESCE(SUM({d.json_int('e.payload', 'input_tokens')}), 0) AS i, "
                 f"COALESCE(SUM({d.json_int('e.payload', 'output_tokens')}), 0) AS o, "
                 f"COALESCE(SUM({d.json_int('e.payload', 'cache_read_tokens')}), 0) AS cr, "
@@ -887,7 +892,7 @@ class Ledger:
                 "FROM experiment_slots s JOIN runs r ON r.id = s.run_id "
                 "LEFT JOIN run_events e ON e.run_id = r.id AND e.type='usage.recorded' "
                 "WHERE s.experiment_id=? GROUP BY s.arm, s.attempt, s.state, r.id, r.status, r.terminal_reason, "
-                "r.created_at, r.finished_at ORDER BY r.created_at, r.id",
+                "r.created_at, r.finished_at, r.served_consistent, r.served_values ORDER BY r.created_at, r.id",
                 (experiment_id,),
             ).fetchall()
         return [
@@ -900,6 +905,8 @@ class Ledger:
                 "terminal_reason": r["terminal_reason"],
                 "created_at": r["created_at"],
                 "finished_at": r["finished_at"],
+                "served_consistent": None if r["served_consistent"] is None else bool(r["served_consistent"]),
+                "served_values": json.loads(r["served_values"]) if r["served_values"] else None,
                 "tokens": {
                     "input": int(r["i"]),
                     "output": int(r["o"]),
@@ -1415,9 +1422,27 @@ def _settle(
         "UPDATE budget_accounts SET reserved_tokens = reserved_tokens - ?, spent_tokens = spent_tokens + ? WHERE id=?",
         (reserved, charged, res["account_id"]),
     )
+    consistent, values = served_summary(
+        [
+            served
+            for row in conn.execute(
+                "SELECT payload FROM run_events WHERE run_id=? AND type='model.response' ORDER BY seq", (run_id,)
+            )
+            if isinstance(served := d.load_json(row["payload"]).get("served"), dict)
+        ]
+    )
     conn.execute(
-        "UPDATE runs SET status=?, tokens_used=?, terminal_reason=?, finished_at=? WHERE id=?",
-        (status, charged, terminal_reason, now(), run_id),
+        "UPDATE runs SET status=?, tokens_used=?, terminal_reason=?, finished_at=?, served_consistent=?, "
+        "served_values=? WHERE id=?",
+        (
+            status,
+            charged,
+            terminal_reason,
+            now(),
+            consistent,
+            None if values is None else json.dumps(values, sort_keys=True),
+            run_id,
+        ),
     )
     _append(
         d,

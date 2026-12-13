@@ -6,6 +6,8 @@ _This example was generated from fake data (a test fixture): the numbers mean no
 >
 > - split dev: fewer than 6 instances: no comparison can be significant at 95%; see docs/STATISTICS.md
 > - split test: fewer than 6 instances: no comparison can be significant at 95%; see docs/STATISTICS.md
+> - arm b: 1 run(s) were served inconsistently between turns; see served_model
+> - arm b was served by 2 different providers; see served_model
 
 |  |  |
 | --- | --- |
@@ -17,7 +19,7 @@ _This example was generated from fake data (a test fixture): the numbers mean no
 | Arms | a, b |
 | Metrics | success@2, turns@1, style |
 | Bootstrap | 2000 resamples, seed 7, 95% intervals |
-| Served model | not recorded (maef#426) |
+| Served model | inconsistent in arm b |
 | Generated | 2026-12-13T00:00:00+00:00 |
 
 Cells show mean [95% CI] over task instances (repeats averaged), then the SD between repeats.

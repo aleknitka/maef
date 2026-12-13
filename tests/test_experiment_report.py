@@ -52,10 +52,12 @@ def build_experiment(
     metrics=("success", "turns", "style"),
     fate=None,
     finish=True,
+    served=None,
 ) -> str:
     """Two arms x seeds x noises x repeats, filled through the ledger (no worker, no model). `fate(arm, seed,
     noise, repeat)` is "ok" (default), "fail" (the agent ran out of turns), "infra" (lost, no retry),
-    "retry" (lost once, then ok), "abandon" (ok, then abandoned) or "skip" (never run)."""
+    "retry" (lost once, then ok), "abandon" (ok, then abandoned) or "skip" (never run). `served(arm, seed, noise,
+    repeat)` returns one `served` dict per turn (a model.response event each) or None for no such events."""
     store.ensure_account("default", 100_000_000)
     data = {
         "schema_version": "maef.dev/v1alpha1",
@@ -97,6 +99,8 @@ def build_experiment(
             "usage.recorded",
             {"input_tokens": 100, "output_tokens": 10, "cost_usd": 0.01 if p.arm == "a" else 0.02},
         )
+        for turn, got in enumerate(served(p.arm, p.seed, p.noise, p.repeat) or [] if served else [], start=1):
+            store.append(run_id, "model.response", {"turn": turn, "served": got})
         failed = kind == "fail"
         store.settle(
             run_id,
@@ -132,9 +136,23 @@ def build(store, exp, **kw) -> rep.ExperimentReport:
     return rep.build_report(store, InMemoryArtifactStore(), exp, **kw)
 
 
+def _served(model_id=None, provider=None, fingerprint=None):
+    return {"model_id": model_id, "provider": provider, "system_fingerprint": fingerprint, "route": None}
+
+
+def golden_served(arm, seed, noise, repeat):
+    """Arm a is served by one model all through; in arm b one run switches provider between its two turns."""
+    if arm == "a":
+        return [_served("model-a", None, "fp-1")] * 2
+    if (seed, noise, repeat) == (2, 0, 1):
+        return [_served("model-b", "Alpha"), _served("model-b", "Beta")]
+    return [_served("model-b", "Alpha")] * 2
+
+
 def golden_report(store) -> rep.ExperimentReport:
     """The fixture experiment's report with its random id replaced, so its text is the same every time."""
-    return build(store, build_experiment(store)).model_copy(update={"experiment_id": FIXED_ID})
+    exp = build_experiment(store, served=golden_served)
+    return build(store, exp).model_copy(update={"experiment_id": FIXED_ID})
 
 
 def check_golden(path: Path, text: str) -> None:
@@ -180,7 +198,7 @@ def test_experiment_report_fixture_gives_directional_verdicts(store):
     assert report.metric_info["success"].binary and report.metric_info["success"].higher_is_better is True
     assert not report.metric_info["style"].binary and report.metric_info["style"].higher_is_better is None
     assert by_metric["style"].verdict in ("higher", "within_noise")
-    assert report.served_model == {"status": "not_recorded", "see": "maef#426"}
+    assert report.served_model.status == "recorded" and set(report.served_model.by_arm) == {"a", "b"}
     assert report.boot_seed == 7 and report.n_boot == GOLDEN_BOOT  # the boot seed is the experiment's shuffle seed
     assert [w for w in report.warnings if "fewer than 6" in w and not w.startswith("split")] == []
 
@@ -335,7 +353,7 @@ def test_experiment_report_is_stored_listed_and_downloadable_by_digest(store):
 
 
 def test_experiment_report_table_and_migrations_on_both_backends(store, tmp_path):
-    assert len(MIGRATIONS) == 15 and len(PG_MIGRATIONS) == 8
+    assert len(MIGRATIONS) == 16 and len(PG_MIGRATIONS) == 9
     exp = build_experiment(store, seeds=(1,), noises=(0,), repeats=1, splits=None)
     store.record_experiment_report(exp, "sha256:" + "a" * 64, "json", {"m": 1, "x": None})
     store.record_experiment_report(exp, "sha256:" + "a" * 64, "json", {"m": 2})  # idempotent: the first row stays
@@ -354,7 +372,7 @@ def test_experiment_report_table_exists_after_migrating_a_v14_sqlite_database(tm
     conn.close()
     Ledger(path)
     with sqlite3.connect(path) as check:
-        assert check.execute("PRAGMA user_version").fetchone()[0] == 15
+        assert check.execute("PRAGMA user_version").fetchone()[0] == 16
         assert {r[1] for r in check.execute("PRAGMA table_info(experiment_reports)")} == {
             "experiment_id",
             "digest",

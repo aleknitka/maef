@@ -18,7 +18,7 @@ import math
 from dataclasses import asdict
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict
@@ -37,7 +37,6 @@ from .spec import ExperimentSpec
 TERMINAL = ("succeeded", "failed", "cancelled")
 CI = 0.95
 MIN_INSTANCES = 6
-SERVED_MODEL = {"status": "not_recorded", "see": "maef#426"}
 MINUS = chr(0x2212)  # the Unicode minus sign, for display
 STATISTICS_NOTE = "fewer than 6 instances: no comparison can be significant at 95%; see docs/STATISTICS.md"
 UNFINISHED_NOTE = "report on an unfinished experiment"
@@ -47,6 +46,25 @@ Format = Literal["json", "md"]
 
 class _Model(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+
+class ServedValue(_Model):
+    model_id: str | None
+    provider: str | None
+    system_fingerprint: str | None
+    count: int  # turns, over the arm's runs
+
+
+class ServedArm(_Model):
+    values: list[ServedValue]
+    consistent_runs: int
+    inconsistent_runs: int
+    unreported_runs: int  # settled runs in which no turn reported who served it
+
+
+class ServedModelReport(_Model):
+    status: Literal["recorded", "not_reported"]
+    by_arm: dict[str, ServedArm]
 
 
 class MetricInfo(_Model):
@@ -157,7 +175,7 @@ class ExperimentReport(_Model):
     by_noise: dict[str, dict[str, dict[str, NoiseCell]]]
     losses: Losses
     cost: Cost
-    served_model: dict[str, Any]
+    served_model: ServedModelReport
     warnings: list[str]
 
 
@@ -336,6 +354,9 @@ def build_report(
     if cost.unpriced_runs:
         warnings.append(f"{cost.unpriced_runs} runs have no reported cost and no known price: counted as $0")
 
+    served_model = _served_model(arms, facts)
+    warnings += _served_warnings(served_model)
+
     return ExperimentReport(
         experiment_id=record.id,
         spec_id=record.spec_id,
@@ -368,9 +389,56 @@ def build_report(
         by_noise=by_noise,
         losses=losses,
         cost=cost,
-        served_model=dict(SERVED_MODEL),
+        served_model=served_model,
         warnings=warnings,
     )
+
+
+def _served_model(arms: list[str], facts: list[dict]) -> ServedModelReport:
+    """Per arm, the distinct served tuples (summed over runs) and how many settled runs were consistent,
+    inconsistent or reported nothing."""
+    by_arm: dict[str, ServedArm] = {}
+    for arm in arms:
+        totals: dict[tuple, int] = {}
+        counts = {"consistent": 0, "inconsistent": 0, "unreported": 0}
+        for row in facts:
+            if row["arm"] != arm or row["status"] not in TERMINAL:
+                continue
+            flag = row.get("served_consistent")
+            counts["unreported" if flag is None else "consistent" if flag else "inconsistent"] += 1
+            for v in row.get("served_values") or []:
+                key = (v.get("model_id"), v.get("provider"), v.get("system_fingerprint"))
+                totals[key] = totals.get(key, 0) + int(v["count"])
+        ordered = sorted(totals.items(), key=lambda kv: (-kv[1], tuple(x or "" for x in kv[0])))
+        by_arm[arm] = ServedArm(
+            values=[ServedValue(model_id=k[0], provider=k[1], system_fingerprint=k[2], count=n) for k, n in ordered],
+            consistent_runs=counts["consistent"],
+            inconsistent_runs=counts["inconsistent"],
+            unreported_runs=counts["unreported"],
+        )
+    reported = any(a.consistent_runs or a.inconsistent_runs for a in by_arm.values())
+    return ServedModelReport(status="recorded" if reported else "not_reported", by_arm=by_arm)
+
+
+def _served_warnings(served: ServedModelReport) -> list[str]:
+    out: list[str] = []
+    for arm, a in served.by_arm.items():
+        if a.inconsistent_runs:
+            out.append(
+                f"arm {arm}: {a.inconsistent_runs} run(s) were served inconsistently between turns; see served_model"
+            )
+        for label, field in (("models", "model_id"), ("providers", "provider")):
+            n = len({getattr(v, field) for v in a.values if getattr(v, field) is not None})
+            if n > 1:
+                out.append(f"arm {arm} was served by {n} different {label}; see served_model")
+    return out
+
+
+def _served_summary_line(served: ServedModelReport) -> str:
+    if served.status == "not_reported":
+        return "not reported"
+    bad = [arm for arm, a in served.by_arm.items() if a.inconsistent_runs]
+    return f"inconsistent in arm {', '.join(bad)}" if bad else "consistent"
 
 
 def _losses(arms: list[str], slots: list[ExperimentSlot], facts: list[dict]) -> Losses:
@@ -535,7 +603,7 @@ def render_markdown(report: ExperimentReport) -> str:
             ["Arms", ", ".join(r.arms_order)],
             ["Metrics", versions],
             ["Bootstrap", f"{r.n_boot} resamples, seed {r.boot_seed}, {r.ci * 100:g}% intervals"],
-            ["Served model", "not recorded (" + str(r.served_model.get("see")) + ")"],
+            ["Served model", _served_summary_line(r.served_model)],
             ["Generated", r.generated_at],
         ],
     )

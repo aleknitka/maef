@@ -213,6 +213,11 @@ MIGRATIONS = [
     );
     CREATE INDEX experiment_reports_experiment ON experiment_reports (experiment_id);
     """,
+    # Served model (maef#426): consistency of what the provider reported across a run's turns, set on settle.
+    """
+    ALTER TABLE runs ADD COLUMN served_consistent BOOLEAN;
+    ALTER TABLE runs ADD COLUMN served_values TEXT;
+    """,
 ]
 
 _MIGRATION_LOCK = 727_001  # pg_advisory_xact_lock key: serialises concurrent first starts

@@ -83,7 +83,13 @@ run, and no model or sandbox is started. The statistics are described in `docs/S
 - `cost`: `spent_usd`, `by_arm_usd`, `ceiling_usd`, `stopped_on_ceiling` and `unpriced_runs`. A run's cost is its
   reported cost when there is one, else its priced tokens. A run with tokens but neither a reported cost nor a known
   price counts as $0, and `unpriced_runs` counts it.
-- `served_model`: a placeholder, `{"status": "not_recorded", "see": "maef#426"}`. The check is not implemented.
+- `served_model`: `{status, by_arm}`. `status` is `recorded` when any arm has a run that reported who served it, else
+  `not_reported`. Each arm has `values` (the distinct `model_id`, `provider`, `system_fingerprint` tuples with `count`
+  turns, summed over the arm's settled runs, most frequent first), `consistent_runs`, `inconsistent_runs` and
+  `unreported_runs` (settled runs in which no turn reported anything). The header row shows `Served model`:
+  `consistent`, `inconsistent in arm X` or `not reported`. See "Served model" below for the rule.
+- Warnings for served models: `arm X: N run(s) were served inconsistently between turns; see served_model`, and
+  `arm X was served by N different models` (or `providers`) when an arm's values name more than one distinct value.
 
 ### Versions
 
@@ -155,7 +161,6 @@ or file error.
 
 ### Not implemented yet
 
-- The served-model check. The report says `not_recorded` (maef#426).
 - Upload to MLflow (maef#458).
 - Using splits for held-out tuning. The report shows splits side by side only (maef#450).
 
@@ -1137,6 +1142,63 @@ Every agent run records the conditions it starts under before its first model ca
 - If the manifest cannot be stored, a `manifest.failed` `{code}` event is written, the model is never called, and the run ends `failed`/`artifact_error` (an infrastructure loss).
 - `bench` grading does not count `run-manifest.json` as a deliverable.
 
+## Served model (implemented, phase 2.2)
+
+Each model call records what the provider said served it, and each run records whether those answers agreed across
+its turns. Code: `models.py` (`ServedModel`, `RunRecord.served_consistent`, `RunRecord.served_values`), `served.py`
+(`served_summary`), the three adapters, `harness.py` (the event and the transcript line), `ledger.py` (`_settle`) and
+`experiments/report.py` (`served_model`).
+
+### What each adapter captures
+
+- `openai-compatible` (also used for Ollama and local servers): `model_id` from the reply's `model`, `provider` from its
+  `provider` field and `system_fingerprint` from `system_fingerprint`. A value is kept only when it is a string, cut to
+  200 characters. `route` is always None: no route field is read from the reply.
+- `anthropic`: `model_id` from the reply's `model`. The other fields stay None.
+- `bedrock-converse`: an empty `ServedModel`. Converse only echoes the requested id, and that id is never copied (see
+  below).
+
+### The event and transcript fields
+
+`model.response` carries `served` when the turn reported at least one field. It is an object with all four keys
+(`model_id`, `provider`, `system_fingerprint`, `route`), with null for each field the provider did not report. When
+nothing was reported, the key is omitted. An `assistant` record in `transcript.jsonl` carries the same object under the
+same rule.
+
+### The consistency rule
+
+`served_summary` (`served.py`) reads the `served` objects of the run's `model.response` events, in order:
+
+- A turn counts only when `model_id`, `provider` or `system_fingerprint` is set. A turn that reported only `route` does
+  not count.
+- Only `model_id`, `provider` and `system_fingerprint` are compared. `route` is stored but never compared.
+- A field is compared only when every counting turn reported it. A field missing on some counting turns is not
+  compared, so a missing field never counts as disagreement.
+- `served_consistent` is true when every compared field has one value across the counting turns, false when one of them
+  has two or more, and null when no turn counts.
+
+Four cases:
+
+- Consistent: turns 1 and 2 both report `model_id: "m-a"`, `provider: "p"`. Result: `served_consistent: true`.
+- Inconsistent: turn 1 reports `model_id: "m-a"`, turn 2 reports `model_id: "m-b"`. Result: `false`.
+- Partial: turn 1 reports `model_id: "m-a"` and `provider: "p"`; turn 2 reports only `model_id: "m-a"`. `provider` is not
+  compared, because turn 2 did not report it. Result: `true`.
+- Not reported: no turn reports anything, as with Bedrock. Result: `served_consistent` and `served_values` are null.
+
+### Run columns
+
+`runs.served_consistent` (boolean) and `runs.served_values` (JSON text) are set when the run settles, from its
+`model.response` events. They exist from SQLite migration 16 and PostgreSQL migration 9. `served_values` is a list of
+`{model_id, provider, system_fingerprint, count}`, one entry per distinct tuple, with `count` the number of counting
+turns that had it, most frequent first. A field a turn did not report is null in its entry. A run that has not settled,
+or that reported nothing, has both columns null.
+
+### Why requested ids are never copied
+
+The id a run asked for is not evidence of what answered: a router, an alias or a provider rewrite can serve another
+model. So an adapter writes a field only from the provider's reply. Copying the requested Bedrock id would record what
+was asked for, and every such run would look consistent with the request.
+
 ## Execution (implemented)
 `POST /api/v1/runs` returns 202 `{run_id}` when `MAEF_EXECUTION_ENABLED=1` (otherwise 501) after admitting and queuing the run; a separate worker process (`python -m maef_api.worker`) executes it. A turn loop (see below) over the profile's `max_output_tokens`, timeout and retries. Events: `run.started`, then `manifest.recorded` (see Run manifest below; nothing else runs before it), per turn `model.request` (`turn`, `prompt_bytes`, `tools`), `model.response` (`turn`, `stop_reason`, `tool_calls`, `latency_ms`, and `provider`, `response_id`, `model` when the provider reports them), `usage.recorded` (`turn`, `input_tokens`, `output_tokens`, `total_tokens`, `cache_read_tokens`, `cache_write_tokens`, `reasoning_tokens`, and `cost_usd` when reported; `reasoning_tokens` is the part of `output_tokens` spent on reasoning and `cost_usd` is provider-reported and information only; `input_tokens` counts all prompt tokens including cached reads and writes, and the two cache fields are the parts of it served from or written to the prompt cache; events recorded before these fields existed are read as 0), `tool.call` (`turn`, `name`, `argument_bytes`), `tool.result` (`turn`, `name`, `result_bytes`, `is_error`, `duration_ms`), then `run.output`, `run.manifest`, (with `MAEF_RECORD_TRANSCRIPT=1` on the worker, `transcript.recorded` {`records`, `bytes`, `truncated`} just before `run.manifest`, or `transcript.failed` {`code`}), then the terminal `task.*` event. 
 
@@ -1306,12 +1368,15 @@ Written only when the worker runs with `MAEF_RECORD_TRANSCRIPT=1`. Stored as a `
 {"type":"assistant","turn":n,"t":<seconds since run start>,"latency_ms":int,"stop_reason":str,"text":str,"reasoning":str,
  "tool_calls":[{"id":str,"name":str,"arguments":obj}],
  "usage":{"input_tokens","output_tokens","cache_read_tokens","cache_write_tokens","reasoning_tokens","cost_usd"(float|null)},
- "provider":str|null,"response_id":str|null,"model":str|null}
+ "provider":str|null,"response_id":str|null,"model":str|null,"served":{"model_id","provider","system_fingerprint","route"}}
 {"type":"tool","turn":n,"t":float,"duration_ms":int,"id":str,"name":str,"arguments":obj,"content":str,"is_error":bool}
 {"type":"end","t":float,"status":str,"terminal_reason":str}
 ```
 
 `assistant` and `tool` lines repeat per turn and per tool call. A failed model call writes no `assistant` line; the `end` line is always written. If the file would be larger than the artifact limit, long strings are shortened (head kept, then `…[truncated N chars]`) until it fits, and `transcript.recorded.truncated` is true.
+
+The `served` key on an `assistant` line is the same optional object as on `model.response` (see "Served model"). It is
+absent when the provider reported nothing for that turn.
 
 **Run endings (`endings.py`, plan 1.4):** `RunRecord.ending` is `"agent"` (the agent's own outcome), `"infrastructure"` (a loss: the platform failed the run, so the result says nothing about the agent) or `null` while the run is live. It is derived from `terminal_reason` by its base (the text before the first `:`); an unmapped reason counts as `infrastructure`. Agent: `completed`, `output_truncated`, `tokens_exhausted`, `turns_exhausted`, `duration_exhausted`, `cancelled_by_user`, `malformed_response`, `unsupported_stop_reason:<x>`, `invalid_decision`, `output_rejected:<code>`, `network_not_permitted`. Infrastructure: `worker_lost`, `provider_error`, `sandbox_error`, `artifact_error`, `internal_error`, `sandbox_unavailable`, `mcp_unavailable:<server>`, `credential_missing:<ENV>`, `setup_error:<Class>`, `definition_mismatch`, plus the eval-runner reasons `api_error:<code>` and `eval_timeout`. A model endpoint that still fails after the adapter's retries ends `failed`/`provider_error` (the old `model_error:<Class>[:http_<n>]` text is now the `code` of a `model.error` event, `{turn, code}`); an unexpected harness exception ends `internal_error` (event `run.internal_error {code}`). An artifact store write failure (disk full) is `507 {code: "store_failed"}` on the worker artifact route and ends the run `artifact_error`. Bench reports carry `ending`; infrastructure losses are listed separately (`report.losses`) and excluded from the hidden-score summary (`report.hidden_summary`).
 

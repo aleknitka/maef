@@ -548,11 +548,46 @@
     "unpriced_runs": 0
   },
   "served_model": {
-    "status": "not_recorded",
-    "see": "maef#426"
+    "status": "recorded",
+    "by_arm": {
+      "a": {
+        "values": [
+          {
+            "model_id": "model-a",
+            "provider": null,
+            "system_fingerprint": "fp-1",
+            "count": 32
+          }
+        ],
+        "consistent_runs": 16,
+        "inconsistent_runs": 0,
+        "unreported_runs": 0
+      },
+      "b": {
+        "values": [
+          {
+            "model_id": "model-b",
+            "provider": "Alpha",
+            "system_fingerprint": null,
+            "count": 31
+          },
+          {
+            "model_id": "model-b",
+            "provider": "Beta",
+            "system_fingerprint": null,
+            "count": 1
+          }
+        ],
+        "consistent_runs": 15,
+        "inconsistent_runs": 1,
+        "unreported_runs": 0
+      }
+    }
   },
   "warnings": [
     "split dev: fewer than 6 instances: no comparison can be significant at 95%; see docs/STATISTICS.md",
-    "split test: fewer than 6 instances: no comparison can be significant at 95%; see docs/STATISTICS.md"
+    "split test: fewer than 6 instances: no comparison can be significant at 95%; see docs/STATISTICS.md",
+    "arm b: 1 run(s) were served inconsistently between turns; see served_model",
+    "arm b was served by 2 different providers; see served_model"
   ]
 }

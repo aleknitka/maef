@@ -6,6 +6,8 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
+from ..models import ServedModel
+
 
 @dataclass(frozen=True)
 class ToolSpec:
@@ -56,6 +58,8 @@ class ModelResponse:
     provider: str | None = None
     response_id: str | None = None
     model: str | None = None
+    # What the provider reported about who served the call; only fields it sent, never the requested id.
+    served: ServedModel | None = None
     reasoning: str = ""  # reasoning text if the provider returns it; only stored in the opt-in transcript
 
 
