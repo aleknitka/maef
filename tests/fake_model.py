@@ -85,6 +85,7 @@ class _Handler(BaseHTTPRequestHandler):
         except json.JSONDecodeError:
             self._send(400, {"error": {"message": "invalid JSON"}})
             return
+        self.server.requests.append(body)
         time.sleep(_latency())
         self._send(200, _completion(body, next(_counter), self.server.served))
 
@@ -102,6 +103,10 @@ class FakeModelServer(ThreadingHTTPServer):
     request_queue_size = 256
     # Served-model fields to report (see _served_fields): a dict, or a list of dicts for one per turn.
     served: dict | list[dict] | None = None
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.requests: list[dict] = []  # every request body received, in order
 
 
 def make_server(port: int = 0, host: str = "127.0.0.1", served: dict | list[dict] | None = None) -> FakeModelServer:

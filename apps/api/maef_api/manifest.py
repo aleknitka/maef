@@ -88,6 +88,9 @@ class ModelConditions(_Strict):
     credential_ref: str
     timeout_seconds: int
     max_retries: int
+    # The provider pin ({order, allow_fallbacks}); None when the profile sets none.
+    # Added in 2.3. Omitted when unset (absent means no pin), so manifests stored before it keep their digest.
+    provider_pin: dict | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class PromptConditions(_Strict):
@@ -344,6 +347,7 @@ def build_conditions(
             credential_ref=profile.credential_ref,
             timeout_seconds=profile.timeout_seconds,
             max_retries=profile.max_retries,
+            provider_pin=profile.provider_pin.model_dump(mode="json") if profile.provider_pin else None,
         ),
         settings=request_settings(pinned),
         prompt=PromptConditions(system=pinned.instructions, first_message=instruction),

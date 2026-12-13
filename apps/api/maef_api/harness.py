@@ -95,6 +95,18 @@ def _prompt_bytes(system: str, messages: list[Message], specs: list[ToolSpec]) -
     return total
 
 
+def _pin_miss(profile, served) -> dict | None:
+    """{expected, served} when a provider-pinned call was served by a provider not in the pin's order
+    (case-insensitive, exact name); None when unpinned, matched, or no provider was reported."""
+    pin = profile.provider_pin
+    name = served.provider if served else None
+    if pin is None or not name:
+        return None
+    if name.casefold() in {p.casefold() for p in pin.order}:
+        return None
+    return {"expected": list(pin.order), "served": name}
+
+
 def _invoke(tools: ToolSet, call: ToolCall) -> ToolResult:
     if call.parse_error:
         return ToolResult(call.parse_error, True)
@@ -288,6 +300,8 @@ def execute(sink: RunSink, run: PreparedRun, adapter: ModelAdapter, clock=time.m
             }
             # All four keys when anything was reported (null = not reported); omitted when nothing was.
             served = response.served.model_dump() if response.served and response.served.reported() else {}
+            pin_miss = _pin_miss(profile, response.served)
+            fallbacks = bool(profile.provider_pin and profile.provider_pin.allow_fallbacks)
             sink.append(
                 "model.response",
                 {
@@ -297,6 +311,8 @@ def execute(sink: RunSink, run: PreparedRun, adapter: ModelAdapter, clock=time.m
                     "latency_ms": latency_ms,
                     **ids,
                     **({"served": served} if served else {}),
+                    # A fallback pin lets the router use other providers: noted, never a failure.
+                    **({"provider_pin_warning": pin_miss} if pin_miss and fallbacks else {}),
                 },
             )
             sink.append(
@@ -340,6 +356,11 @@ def execute(sink: RunSink, run: PreparedRun, adapter: ModelAdapter, clock=time.m
                     }
                 )
             messages.append(Message("assistant", response.text, response.tool_calls))
+            if pin_miss and not fallbacks:
+                # Served outside the pin: an infrastructure loss (not scored), with what was expected and served.
+                sink.append("model.error", {"turn": turn, "code": "provider_mismatch", **pin_miss})
+                status, reason = "failed", "provider_mismatch"
+                break
 
             if response.stop_reason == "tool_use":
                 if not response.tool_calls:

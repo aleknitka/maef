@@ -90,6 +90,30 @@ and `credential_ref: env:ANTHROPIC_API_KEY`.
 Optional profile fields: `timeout_seconds` (default 300), `max_retries` (2), `max_output_tokens` (4096, caps each
 model reply and therefore the worst-case budget).
 
+### Pinning the serving provider (OpenRouter)
+
+OpenRouter can serve one model from several upstream providers, and they may run different hardware or
+quantisations. If two arms of an experiment are served by different providers, the difference may come from the
+provider rather than the agent. A profile can name the providers the router may use:
+
+```yaml
+provider_pin:
+  order: [DeepInfra, Together]   # sent as the request's provider.order; at least one name
+  allow_fallbacks: false         # default: the router may not use a provider outside the list
+```
+
+MAEF checks each reply. The provider it reports must be in `order` (exact name, case-insensitive), or the turn counts
+as a mismatch:
+
+- **`allow_fallbacks: false` (default):** the run ends `failed` with reason `provider_mismatch`. The event
+  `model.error` records `expected` and `served`. This is an infrastructure loss, so it is not scored and an experiment
+  retries the slot. The turn's tokens are still charged, and its tool calls are not run.
+- **`allow_fallbacks: true`:** the run continues. The turn's `model.response` event carries
+  `provider_pin_warning: {expected, served}`.
+
+A reply that reports no provider is not checked. `maef lint` warns when a profile sets `provider_pin` but its
+`base_url` host is not `openrouter.ai`: the request still carries the pin, but only OpenRouter honours it.
+
 ## 3. Access keys (tokens)
 
 Every `/api/v1/*` request needs a bearer token. Tokens are created locally, straight in the database, and printed

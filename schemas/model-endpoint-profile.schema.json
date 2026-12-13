@@ -248,6 +248,30 @@
       "title": "Pricing",
       "type": "object"
     },
+    "ProviderPin": {
+      "additionalProperties": false,
+      "description": "Which upstream providers a router (OpenRouter) may use, sent as the request's `provider` object.",
+      "properties": {
+        "allow_fallbacks": {
+          "default": false,
+          "title": "Allow Fallbacks",
+          "type": "boolean"
+        },
+        "order": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Order",
+          "type": "array"
+        }
+      },
+      "required": [
+        "order"
+      ],
+      "title": "ProviderPin",
+      "type": "object"
+    },
     "WorkersAiEndpoint": {
       "additionalProperties": false,
       "description": "Cloudflare Workers AI decision models (Clef): POST /accounts/{account_id}/ai/run/{model_id}.",
@@ -368,6 +392,17 @@
       "anyOf": [
         {
           "$ref": "#/$defs/Pricing"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "provider_pin": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ProviderPin"
         },
         {
           "type": "null"

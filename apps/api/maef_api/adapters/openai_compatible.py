@@ -80,6 +80,9 @@ class OpenAICompatibleAdapter:
         }
         if ep.reasoning_effort:
             body["reasoning_effort"] = ep.reasoning_effort
+        if self.profile.provider_pin:
+            pin = self.profile.provider_pin
+            body["provider"] = {"order": list(pin.order), "allow_fallbacks": pin.allow_fallbacks}
         if tools:  # some local servers reject an empty list
             body["tools"] = [
                 {
