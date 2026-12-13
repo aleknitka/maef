@@ -14,6 +14,15 @@ endpoint:
   # `reasoning_effort`.
   model_id: openai/gpt-oss-20b
   reasoning_effort: medium   # minimal | low | medium | high; sent as top-level reasoning_effort
+# Both arms are served by one provider at one precision: unpinned, the pilot's turns went to 5 providers serving
+# fp4, fp8 and bf16, which confounds the comparison. A turn served elsewhere is the infrastructure loss
+# provider_mismatch (not scored, retried).
+provider_pin:
+  order: [deepinfra]
+  allow_fallbacks: false
+# Room for medium reasoning: at the default 4096 every medium pilot run ended output_truncated (reasoning tokens
+# count against this cap). The same for both arms, so the cap is not a factor.
+max_output_tokens: 16384
 credential_ref: env:OPENROUTER_API_KEY
 capabilities:
   input_modalities: [text]
@@ -23,7 +32,7 @@ max_retries: 2
 # US dollars per million tokens, from the OpenRouter models API on 2026-12-13.
 pricing:
   input_usd_per_mtok: 0.03
-  output_usd_per_mtok: 0.13
+  output_usd_per_mtok: 0.14   # DeepInfra bf16, the pinned provider
   cache_read_usd_per_mtok: 0.03
   source: https://openrouter.ai/openai/gpt-oss-20b
   as_of: 2026-12-13
