@@ -198,6 +198,47 @@ Order: H.1 → H.2 → H.3 and H.4 in parallel → H.5 → H.6. H.1–H.4 need t
 the budget fixes (1.1, 1.2), because the proxy becomes the budget's enforcement point for external harnesses.
 H.6 needs experiments (phase 3).
 
+## Spike: Claude Code and Codex CLI as harness arms (H.7)
+
+Checked 2026-12-13 against the vendors' docs. Both CLIs can be driven headless and pointed at a custom endpoint,
+but they speak different wire protocols, and MAEF's proxy speaks only one of them today.
+
+### What works per CLI
+
+| | Claude Code | Codex CLI |
+|---|---|---|
+| Package | `@anthropic-ai/claude-code`, or the `@anthropic-ai/claude-agent-sdk` wrapper | `@openai/codex` (also a Rust binary) |
+| Headless mode | `claude -p "<prompt>"` (print mode), `--output-format stream-json`, `--max-turns`, `--model` | `codex exec "<prompt>"`, `--json`, `-C <dir>`, `--model`, `-c key=value` |
+| Base URL | `ANTHROPIC_BASE_URL` (+ `ANTHROPIC_AUTH_TOKEN` as a bearer, `ANTHROPIC_API_KEY`, or an `apiKeyHelper`) | `model_providers.<id>.base_url` in `$CODEX_HOME/config.toml`, with `env_key` naming the key's variable |
+| Wire protocol | Anthropic Messages: `/v1/messages`, optionally `/v1/messages/count_tokens`, with `anthropic-version`/`anthropic-beta` headers | OpenAI: `wire_api = "chat"` (`/chat/completions`) or `"responses"` |
+| Non-interactive permissions | `--dangerously-skip-permissions`, or `--allowedTools`; the container is the real sandbox | `--full-auto`, `--sandbox`, or `--dangerously-bypass-approvals-and-sandbox` |
+| Config injection | `~/.claude/settings.json` (an `env` block), project `.claude/settings.json`, `CLAUDE.md`, plugins from marketplaces, skills folders | `$CODEX_HOME/config.toml`, `AGENTS.md`, `-c` overrides |
+| Telemetry off | env switches (to confirm against current docs) | check `config.toml` options |
+
+### The proxy gap
+
+MAEF's proxy is OpenAI-compatible (`/v1/chat/completions`) only. **Codex works with `wire_api = "chat"` as it
+is. Claude Code does not:** it needs an Anthropic Messages-shaped endpoint. That is a real change to the proxy
+(translate Messages requests and responses onto the same `ModelAdapter`, and record the same events, usage and
+transcript), so it belongs with the proxy work (maef#435), not hidden in a harness.
+
+### Licence and terms
+
+- **Codex CLI** is open source (Apache-2.0), so it can be baked into a pinned image and shipped.
+- **Claude Code** is proprietary, distributed on npm under Anthropic's terms. Do not redistribute it inside an
+  image: install it at build time and have the user supply their own credential. Anthropic documents custom
+  gateways (`ANTHROPIC_BASE_URL`), but using the CLI to drive a non-Anthropic model still has to be checked
+  against the current Commercial Terms before MAEF ships it as an arm.
+
+### Go / no-go
+
+- **Codex CLI: go.** Apache-2.0, OpenAI-compatible config, a clean headless mode. Next: `harnesses/codex/` with
+  `wire_api = "chat"`, `$CODEX_HOME` in the container, `AGENTS.md` from the instruction, and the manifest
+  recording the CLI version, image digest and injected-config digest.
+- **Claude Code: no-go until two things land.** (1) The proxy gets a Messages-shaped endpoint (maef#435);
+  (2) the terms question is answered. Then the same pattern as Codex, with the settings and plugins installed
+  under `~/.claude` inside the container.
+
 ## Open points
 
 - Strands' native Bedrock path skips the proxy. Supported only through the proxy at first, so measurement stays
