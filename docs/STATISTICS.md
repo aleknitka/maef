@@ -345,8 +345,89 @@ family:
   If seeds differ systematically (for example, the first seeds are easier), the intervals do not capture that.
 - There is no correction across separate experiments. Holm applies to one report. Running many experiments and
   reporting the one that looks best is not corrected for.
-- Factorial attribution, which separates the effect of each agent component, is roadmap task 4.6. The comparisons here
-  are each arm against the baseline, and they do not attribute a difference to a single factor.
+- The comparisons here are each arm against the baseline, and they do not attribute a difference to a single factor.
+  To split a difference between factors, use a factorial design and `maef experiment attribute`, described in the
+  next section.
+
+## Which part drives the result: factorial designs and attribution
+
+The comparisons above answer "is arm B better than arm A?". If arm B changes several things at once (a skill, a
+tool, a model), that answer does not say which change did the work. A factorial design answers that question.
+
+**Why not one factor at a time.** The usual approach changes one factor from a base, then another, and so on. This
+needs a separate comparison for each factor, and it cannot show whether one factor's effect depends on another. A
+full factorial runs every combination of the levels. With two factors at two levels there are four arms: the base,
+the first change alone, the second change alone, and both. Every run contributes to the estimate of every factor, so
+the same number of runs gives a more precise answer for each factor than one at a time would.
+
+**Interactions.** An interaction means that one factor's effect depends on the level of another. For example, a
+python skill might help a weaker model a lot and a stronger model not at all. Then "the skill helps" is true for one
+model only. An average over both models would describe neither. MAEF estimates every two-way interaction, so a
+pattern like this shows up as its own term.
+
+**Fractions and aliasing.** A full factorial grows as 2^k arms: seven two-level factors give 128. A fraction runs a
+regular part of the full design, such as one half (`fraction: 1/2`) or one quarter. The price is aliasing: some
+effects are mixed together in the data, so the data cannot tell them apart. Take three two-level factors A, B and C
+and run a half fraction, 2^(3-1), so 4 of the 8 combinations. The generator is C = AB. The defining relation is
+I = ABC, so the column for C is the same as the column for A times B. The effect of C cannot be separated from the
+A:B interaction. The design has resolution III: main effects are mixed only with two-way interactions, never with
+other main effects. Here is what `maef experiment plan` prints for that design (the spec is in `docs/RUNNING.md`):
+
+```text
+fraction 1/2: 2^(3-1) design, 4 arms, resolution III
+factors: A=skill, B=tool, C=profile
+generators: C=AB
+defining relation: I=ABC
+confounded effects (up to 2-way; each line cannot be told apart):
+  profile = skill:tool
+  skill = tool:profile
+  tool = skill:profile
+aliases of order 3 and higher are not listed; the generators are the standard minimum-aberration ones
+```
+
+Fractions use the standard minimum-aberration generators (Box, Hunter and Hunter; Montgomery's tables). They exist for
+up to seven factors, and every factor must have exactly two levels. Factors are lettered A, B, C ... in file order.
+`plan` and `estimate` print the generators, the defining relation, the resolution and the aliases up to two-way.
+
+**The models.** Effects are coded so that they sum to zero. For a two-level factor the coefficient is half the usual
+difference, so the output also reports the full difference (second level minus first) with its interval. A term the
+data cannot separate, because of a fraction or a missing cell, is not estimated. It is listed as `aliased_with`.
+
+- Continuous metric: a linear mixed model (REML) with a random intercept per instance, fitted to each arm's mean on
+  each instance. An instance is a `(seed, noise)` pair, and the arms share instances, so the instance is the unit of
+  noise to model. Intervals are Wald intervals.
+- Binary metric (a pass or fail per run): a logistic GEE with an exchangeable correlation, clustered by instance,
+  fitted to the run rows. Its coefficients are population-averaged log-odds: the effect on the average instance, not
+  on one particular instance. The intervals use the bias-reduced (Mancl-DeRouen) sandwich covariance, which stays
+  sensible when the working correlation is wrong and when there are few instances. A GEE has no variance components,
+  so for a binary metric the variance shares come from a linear mixed model on the 0/1 cell means. The output labels
+  them that way. A Bayesian mixed logistic model was not used because its variational posterior is known to
+  understate uncertainty.
+
+**Reading the output.**
+
+- Each term has an estimate, a 95% interval, a p-value and a verdict. "within noise" means the interval covers zero,
+  so the data do not separate the term from zero. It does not show that the factor has no effect.
+- Variance shares split the variation into the factors and interactions together, the instances, and the residual.
+  A large residual share means the runs are noisy whatever the design. A large instance share means the tasks differ
+  more than the factors do.
+- Each cell shows its runs, instances and mean. `missing cells` lists the arms with no finished scored run.
+  `balanced` is true only when no cell is missing and every cell has the same number of runs.
+- Warnings say when there are fewer than 6 instances (the intervals are then unreliable), when the model did not
+  converge, which terms are aliased, and when the experiment is not finished.
+
+**Coverage check.** The coverage test simulates 200 datasets for each model, with known true effects, and counts how
+often the 95% intervals contain the truth. It is marked `slow` and runs with `pytest -m slow`. It asserts that every
+term is covered at least 90% of the time. The author's recorded coverage is below. The test does not print these
+numbers. Terms are, in order, main effect A, main effect B and the A:B interaction.
+
+- Linear model: 0.975, 0.935, 0.95.
+- Binary model: 0.935, 0.935, 0.93.
+
+**The limit, stated plainly.** `maef experiment run` refuses a factorial spec with `422 overrides_unsupported`. A run
+cannot yet carry the inline overrides that a factorial arm uses, and a follow-up task lifts this limit. Until then,
+factorial experiments cannot be created through the run path, so `maef experiment attribute` has no real factorial
+experiment to read. Validate, plan, estimate and lint work on a factorial spec.
 
 ## How it is checked
 

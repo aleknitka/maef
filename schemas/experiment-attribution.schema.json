@@ -1,0 +1,422 @@
+{
+  "$defs": {
+    "CellOut": {
+      "additionalProperties": false,
+      "properties": {
+        "arm": {
+          "title": "Arm",
+          "type": "string"
+        },
+        "levels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Levels",
+          "type": "object"
+        },
+        "mean": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Mean"
+        },
+        "n_instances": {
+          "title": "N Instances",
+          "type": "integer"
+        },
+        "n_runs": {
+          "title": "N Runs",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "arm",
+        "levels",
+        "n_runs",
+        "n_instances",
+        "mean"
+      ],
+      "title": "CellOut",
+      "type": "object"
+    },
+    "EffectOut": {
+      "additionalProperties": false,
+      "properties": {
+        "aliased_with": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Aliased With",
+          "type": "array"
+        },
+        "ci_high": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ci High"
+        },
+        "ci_low": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ci Low"
+        },
+        "effect_ci_high": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Effect Ci High"
+        },
+        "effect_ci_low": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Effect Ci Low"
+        },
+        "effect_estimate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Effect Estimate"
+        },
+        "estimate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Estimate"
+        },
+        "factors": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Factors",
+          "type": "array"
+        },
+        "kind": {
+          "enum": [
+            "main",
+            "interaction"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "p_value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "P Value"
+        },
+        "se": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Se"
+        },
+        "term": {
+          "title": "Term",
+          "type": "string"
+        },
+        "within_noise": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Within Noise"
+        }
+      },
+      "required": [
+        "term",
+        "kind",
+        "factors",
+        "estimate",
+        "se",
+        "ci_low",
+        "ci_high",
+        "p_value",
+        "within_noise",
+        "effect_estimate",
+        "effect_ci_low",
+        "effect_ci_high",
+        "aliased_with"
+      ],
+      "title": "EffectOut",
+      "type": "object"
+    },
+    "VarianceShares": {
+      "additionalProperties": false,
+      "properties": {
+        "fixed": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Fixed"
+        },
+        "instance": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Instance"
+        },
+        "residual": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Residual"
+        },
+        "scale": {
+          "title": "Scale",
+          "type": "string"
+        },
+        "variance_fixed": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Variance Fixed"
+        },
+        "variance_instance": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Variance Instance"
+        },
+        "variance_residual": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Variance Residual"
+        }
+      },
+      "required": [
+        "scale",
+        "fixed",
+        "instance",
+        "residual",
+        "variance_fixed",
+        "variance_instance",
+        "variance_residual"
+      ],
+      "title": "VarianceShares",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "balanced": {
+      "title": "Balanced",
+      "type": "boolean"
+    },
+    "cells": {
+      "items": {
+        "$ref": "#/$defs/CellOut"
+      },
+      "title": "Cells",
+      "type": "array"
+    },
+    "ci": {
+      "title": "Ci",
+      "type": "number"
+    },
+    "ci_method": {
+      "title": "Ci Method",
+      "type": "string"
+    },
+    "converged": {
+      "title": "Converged",
+      "type": "boolean"
+    },
+    "effects": {
+      "items": {
+        "$ref": "#/$defs/EffectOut"
+      },
+      "title": "Effects",
+      "type": "array"
+    },
+    "experiment_id": {
+      "title": "Experiment Id",
+      "type": "string"
+    },
+    "factors": {
+      "additionalProperties": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "title": "Factors",
+      "type": "object"
+    },
+    "fraction": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Fraction"
+    },
+    "generated_at": {
+      "title": "Generated At",
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "binary",
+        "continuous"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "metric": {
+      "title": "Metric",
+      "type": "string"
+    },
+    "missing_cells": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Missing Cells",
+      "type": "array"
+    },
+    "model": {
+      "title": "Model",
+      "type": "string"
+    },
+    "n_fit": {
+      "title": "N Fit",
+      "type": "integer"
+    },
+    "n_instances": {
+      "title": "N Instances",
+      "type": "integer"
+    },
+    "n_obs": {
+      "title": "N Obs",
+      "type": "integer"
+    },
+    "scale": {
+      "title": "Scale",
+      "type": "string"
+    },
+    "status": {
+      "title": "Status",
+      "type": "string"
+    },
+    "variance": {
+      "$ref": "#/$defs/VarianceShares"
+    },
+    "warnings": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
+    }
+  },
+  "required": [
+    "experiment_id",
+    "metric",
+    "status",
+    "kind",
+    "model",
+    "ci_method",
+    "ci",
+    "scale",
+    "n_obs",
+    "n_fit",
+    "n_instances",
+    "converged",
+    "factors",
+    "fraction",
+    "effects",
+    "variance",
+    "cells",
+    "missing_cells",
+    "balanced",
+    "generated_at",
+    "warnings"
+  ],
+  "title": "AttributionReport",
+  "type": "object"
+}

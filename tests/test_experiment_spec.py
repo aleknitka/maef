@@ -138,8 +138,9 @@ def test_schema_refusals_have_a_path(defs, changes, path):
     assert path in errors_of(spec(**changes), defs)
 
 
-def test_factorial_is_refused_with_the_issue_number(defs):
-    assert "maef#449" in errors_of(spec(design="factorial"), defs)["design"]
+def test_factorial_without_its_fields_is_refused(defs):
+    errs = errors_of(spec(design="factorial", arms=None), defs)
+    assert "base" in errs and "factors" in errs
 
 
 def test_task_refusals(defs):
@@ -259,10 +260,9 @@ def test_all_errors_are_reported_in_one_call(defs):
         arms={"a": {"agent": "ghost"}, "b": {"agent": "tdd-engineer@nope"}},
         fixed=["colour"],
         task={"family": "bowling", "noise_levels": [9], "seeds": [1]},
-        design="factorial",
     )
     paths = set(errors_of(data, defs))
-    assert paths == {"arms.a.agent", "arms.b.agent", "fixed.0", "task.noise_levels.0", "design"}
+    assert paths == {"arms.a.agent", "arms.b.agent", "fixed.0", "task.noise_levels.0"}
 
 
 # --- plan ---

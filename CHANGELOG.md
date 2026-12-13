@@ -93,6 +93,9 @@ Phase 1 of the roadmap: runs you can trust.
 - Harness seam (H.2): `runtime.harness` (`maef` or `stub`) runs an agent in a container whose only route to the
   model is a relay to the worker's model proxy over a Unix socket. Exit 0 is `completed`, 1 `harness_failed`,
   other `harness_error:<code>`. Verified on rootful docker; the rootless paths are not yet run.
+- Factorial designs and attribution (task 4.6): `design: factorial` generates the arms from factors, with two-level
+  fractions for 3 to 7 factors. `maef experiment attribute` fits main effects and two-way interactions, with their
+  variance shares. Running a factorial spec is refused until runs can carry inline overrides.
 - Run endings: every terminal reason is an agent outcome or an infrastructure loss (`ending` on the run record);
   bench reports leave losses out of the score. Model endpoint failures end as `provider_error`.
 - `maef admin account reset` starts a new budget period (audited).

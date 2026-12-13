@@ -513,6 +513,83 @@ paste the output between the markers. Do not edit the table by hand.
   spec metric that is not in the registry. The score route refuses a registry name or alias (422 `registry_metric`),
   and then nothing in that batch is stored. Registry metrics come from grades, not from posted scores.
 
+## Factor attribution (implemented, task 4.6)
+
+`maef experiment attribute ID --metric NAME` says which factor, or pair of factors, moved a metric in a finished
+`design: factorial` experiment. The method is in `docs/STATISTICS.md` ("Which part drives the result"). Code:
+`apps/api/maef_api/experiments/attribution.py` (`build_table` on the server, `fit` and `render_text` on the client).
+The server does not need statsmodels. Only the client does.
+
+### Route
+
+`GET /api/v1/experiments/{id}/attribution-table?metric=NAME` needs `read`. It returns the long table, one row per
+finished scored run:
+
+```json
+{
+  "experiment_id": "tdd-factors",
+  "metric": "success",
+  "binary": true,
+  "status": "finished",
+  "factors": {"skill": ["with-skill", "without-skill"], "tool": ["with-tool", "without-tool"]},
+  "cells": {"skill-with-skill--tool-with-tool": {"skill": "with-skill", "tool": "with-tool"}},
+  "fraction": null,
+  "rows": [
+    {"run_id": "...", "arm": "skill-with-skill--tool-with-tool", "seed": 1, "noise": 0, "repeat": 1,
+     "instance": "1:0", "levels": {"skill": "with-skill", "tool": "with-tool"}, "value": 1.0}
+  ]
+}
+```
+
+- `factors` lists the levels in file order, so the first level is the -1 level. `cells` lists the arms of the design.
+  `fraction` is the fraction object from "Factorial design", or null.
+- `instance` is `<seed>:<noise>`, the unit the arms are paired on.
+- Rows leave out abandoned slots, infrastructure losses and runs with no stored score, as the report does. Runs
+  without the score are scored first (for a registry metric), and only derived score rows are written. No run starts.
+- `binary` is true for a registry metric with unit `1/0`. An external metric is binary when every value is 0 or 1.
+- Errors: 404 for an unknown experiment, 409 `not_factorial` for any other design, and 400 `unknown_metric` when the
+  metric is not in the spec's `metrics`.
+
+### The fit (client side)
+
+The client fits the model with statsmodels after it reads the table. The statistics are in `docs/STATISTICS.md`.
+
+- Continuous: `MixedLM` (REML), random intercept per instance, on the arm-by-instance means. Wald intervals.
+- Binary: `GEE` (Binomial, exchangeable, clustered by instance) on the run rows. Coefficients are population-averaged
+  log-odds. Intervals use the bias-reduced (Mancl-DeRouen) sandwich. Variance shares come from a linear mixed model
+  on the 0/1 cell means, and the report labels them so.
+- Effects are effect coded (sum to zero). Every main effect and every two-way interaction is estimated, unless the
+  data cannot separate it, in which case it is listed with `aliased_with`. For two-level terms the report gives the
+  full difference (`effect_*`), which is twice the coefficient.
+- Fewer than 2 instances, a metric with the same value in every run, or too few observations is an error (exit 1).
+  Fewer than 6 instances is a warning, and so is a model that does not converge.
+
+### CLI
+
+`maef experiment attribute ID --metric NAME [--format text|json]`. The text form is `render_text`. The JSON form is
+the report below. It exits 0 on success and 1 on error. A missing statsmodels prints
+`attribution needs statsmodels; install with: uv pip install 'maef[stats]'` and exits 1. The hint's distribution name
+is wrong: the project is `maef-control-plane`, so the install is `uv pip install 'maef-control-plane[stats]'`, or
+`uv sync --extra stats` in a checkout. The `stats` extra is `statsmodels>=0.14.5,<0.15` in `pyproject.toml`, and the
+`dev` group installs it too.
+
+### Report JSON
+
+The shape is `AttributionReport`, described by `schemas/experiment-attribution.schema.json` (no extra fields).
+
+- Top level: `experiment_id`, `metric`, `status`, `kind` (`binary` or `continuous`), `model`, `ci_method`, `ci`
+  (0.95), `scale`, `n_obs` (runs in the table), `n_fit` (rows fitted), `n_instances`, `converged`, `factors`,
+  `fraction`, `effects`, `variance`, `cells`, `missing_cells`, `balanced`, `generated_at`, `warnings`.
+- `effects[]`: `term` (for example `skill[without-skill]` or `skill[without-skill]:tool[without-tool]`), `kind`
+  (`main` or `interaction`), `factors`, `estimate`, `se`, `ci_low`, `ci_high`, `p_value`, `within_noise` (the
+  interval covers 0), `effect_estimate`, `effect_ci_low`, `effect_ci_high` (both null unless every factor in the
+  term has two levels), and `aliased_with` (empty unless not estimated). Estimates are log-odds for a binary metric
+  and metric units otherwise.
+- `variance`: `scale`, then `fixed`, `instance` and `residual` as shares of their sum, and the raw
+  `variance_fixed`, `variance_instance` and `variance_residual`.
+- `cells[]`: `arm`, `levels`, `n_runs`, `n_instances`, `mean`. `missing_cells` lists arms with no finished scored run.
+  `balanced` is true when there are none and every cell has the same count.
+
 ## Experiment API and CLI (implemented, phase 3.5)
 
 `maef experiment run` takes a spec file to a finished experiment in one command. The scheduler runs on the client,
@@ -565,6 +642,7 @@ The request and response models are `ExperimentCreate`, `ExperimentStatusBody`, 
 | `POST /experiments/{id}/scores` | `experiments:write` | Store metric values for one run of the experiment (see Scores). Body: `run_id`, `scores`, `source`. | 409 `run_not_in_experiment`; 404; 422 `registry_metric` for a registry metric name or alias (the whole batch is refused); 422 for a metric name outside `^[a-z][a-z0-9_]{0,62}$` |
 | `GET /experiments/{id}/report?format=json\|md` | `read` | The statistical report, `json` by default (see "Experiment report") | 404 |
 | `GET /experiments/{id}/reports` | `read` | The stored reports, oldest first | 404 |
+| `GET /experiments/{id}/attribution-table?metric=NAME` | `read` | The long table for factor attribution (see "Factor attribution") | 404; 409 `not_factorial`; 400 `unknown_metric` |
 
 ### Detail
 
@@ -602,6 +680,7 @@ sections, observations, rounding, storage, routes and CLI. The means-only report
 | `maef experiment run [SPEC.yaml] [--resume ID] [--yes] [--concurrency N] [--timeout SECONDS] [--no-grade] [--max-attempts N]` | Create the experiment from a spec, or resume one, and drive it to the end |
 | `maef experiment status ID [--json]` | Progress by arm, spend, ceiling and ETA |
 | `maef experiment report ID [--format md\|json]` | The statistical report (see "Experiment report"). `md` (default) prints Markdown; `json` prints the JSON. Replaces `--json` |
+| `maef experiment attribute ID --metric NAME [--format text\|json]` | Which factor, or pair of factors, moved a metric in a factorial experiment (see "Factor attribution"). The client fits the model and needs the `stats` extra |
 | `maef experiment list [--json]` | Stored experiments, newest first |
 | `maef experiment stop ID [--reason TEXT]` | Set the status to `stopped` (`POST .../stop`). The default reason is `stopped_by_user`. Prints `<id>: stopped (<reason>)` and exits 0. A running driver submits nothing more and can be resumed |
 
@@ -1070,7 +1149,11 @@ ceiling_usd: 2.0
 - `budget_per_run` (optional): a budget with `max_tokens`, `max_turns` or `max_duration_seconds`. It can only
   tighten each arm's budget, as in a run request. Example: `{max_tokens: 300000, max_turns: 30}`.
 - `ceiling_usd` (optional): a number above 0, the dollar ceiling for the whole experiment. See Experiment cost guard.
-- `design` (optional, default `one_factor`): `one_factor` or `factorial`. `factorial` is refused for now (see below).
+- `design` (optional, default `arms`): `arms`, `one_factor` (the old name of `arms`, same meaning) or `factorial`.
+  Under `arms` and `one_factor`, `arms` is required with at least two entries. Under `factorial`, the arms are
+  generated and `arms` must be absent. See "Factorial design" below.
+- `base`, `base_overrides`, `factors`, `fraction` (optional): only with `design: factorial`. Any of them under `arms`
+  is refused, as `<fields> only apply to design: factorial`.
 - `splits` (optional): a map of split name to a list of seeds. Split names match the arm name pattern. The plan
   shows each seed's split. Nothing uses splits yet.
 
@@ -1099,9 +1182,10 @@ That line lists every factor whose value differs between arms, in the order abov
 - Shape first. The spec is checked against the models (field types, patterns, unique lists, seed ranges, disjoint
   splits). If this pass fails, the checks below do not run, so fix those errors first.
 - Task. `task.family` must be a known family. Each noise level must be supported and listed once.
-- Design. `design: factorial` is refused with the message `factorial designs are not implemented yet`. The
-  schema accepts it so that files can be written before the feature exists. Factorial design is planned for task
-  4.6.
+- Design. Under `design: factorial`, the shape is checked first (`base`, at least two factors, each with at least two
+  levels, slug names, no `--` in a name). Then the arms are generated and the overlays must touch disjoint fields
+  (see "Factorial design"). Under `arms` or `one_factor`, `base`, `base_overrides`, `factors` and `fraction` are
+  refused.
 - Arms must resolve. Each `agent` must name an existing agent or variant, and its profiles must exist. An arm with
   an `overrides` block must not widen the base agent, using the same rule as `agents/<agent>/agent.yaml` variants.
   An override that widens is reported at `arms.<name>.overrides`.
@@ -1135,6 +1219,55 @@ the execution order, later.
 
 Example for the example spec: 5 seeds times 3 noise levels times 3 repeats times 2 arms gives 90 runs.
 
+### Factorial design (implemented, task 4.6)
+
+`design: factorial` generates the arms from factors. The code is `apps/api/maef_api/experiments/factorial.py`, and
+`spec.py` checks it.
+
+- `base` (required): an agent reference, `<agent>` or `<agent>@<variant>`. Every arm starts from it.
+- `base_overrides` (optional): one variant overlay that every arm shares.
+- `factors` (required, at least two): a map of factor name to levels. Each factor needs at least two levels, and each
+  level is an inline variant overlay with the same fields and envelope rule as `arms.<name>.overrides`.
+  Factor and level names match `^[a-z][a-z0-9]*(-[a-z0-9]+)*$` and must not contain `--`.
+- `fraction` (optional): `1/2`, `1/4`, `1/8` and so on (a power of two). Every factor must have exactly two levels.
+  The number of factors and the fraction must have standard generators: `(k, p)` is one of `(3,1)`, `(4,1)`,
+  `(5,1)`, `(5,2)`, `(6,1)` to `(6,3)`, `(7,1)` to `(7,4)`, where `k` is the factor count and `p` the power of
+  the fraction. So fractions work for 3 to 7 factors. Factors are lettered A, B, C ... in file order.
+- `arms`: must be absent. It is generated.
+
+**Arms.** Without `fraction`, the arms are every combination of levels, with the first factor varying slowest. With
+`fraction`, they are the rows of the fraction. An arm's name is `<factor>-<level>` for each factor, joined with `--`,
+for example `skill-with-skill--tool-without-tool`. A name longer than 63 characters is refused. An arm's overlay is
+`base_overrides` merged with its chosen levels' overlays. A `description` is not part of an arm. A cell whose levels
+overlay nothing runs the base unchanged.
+
+**Refusals.** Each is an `invalid_spec` problem with a dotted path.
+
+- Two overlays that set the same field, when they belong to different factors or to a factor and `base_overrides`.
+  Two levels of one factor may set the same field. A list edit (`skills`, `tools`, `mcp_servers`) is one field, and
+  a map (`runtime`, `permissions`, `budget`) is walked to its leaves. A field clashes with another when one path is a
+  prefix of the other. The message is `... sets X and ... sets Y ...`.
+- Two factors that change the same `FACTORS` key (see the Factors table). Each level is resolved alone on top of the
+  base, and the changed keys are compared. The message is `factors f and g both change ...`. This is checked at
+  `factors.<g>`.
+- An arm that differs from the base in a factor none of its levels change, at `arms.<name>`.
+- Identical arms, and arms with different budgets. The existing rules apply to generated arms too.
+- `fixed` still applies: a factor named there must not differ between arms, so it cannot name a factor the design
+  changes.
+
+**Output.** `plan` and `estimate` print `design: factorial` and one `  factor <name>: <levels>` line per factor. Then
+either `full factorial: every combination of levels`, or the fraction block: the fraction, the factor letters, the
+generators, the defining relation, the resolution (`III`, `IV` and so on), the confounded effects up to two-way (one
+line each, joined with ` = `), and the effects clear of each other. Aliases of order 3 and higher are not listed.
+`plan --json` and `estimate --json` add a `design` object: `{design, factors, cells, fraction}`. `cells` maps each
+arm to its `{factor: level}`. `fraction` is null for a full factorial, or the fraction object (`fraction`, `k`, `p`,
+`arms`, `letters`, `generators`, `defining_relation`, `resolution`, `alias_sets`, `clear_effects`, `note`).
+
+**Limit (not implemented yet).** A generated arm carries inline overrides, and runs cannot carry them yet.
+`POST /experiments` therefore refuses a factorial spec with 422 `overrides_unsupported`, and `maef experiment run`
+refuses it the same way. A follow-up task lifts the limit. Until then no factorial experiment can be stored, so
+`attribute` has no data. Validate, plan, estimate and lint work on a factorial spec.
+
 ### CLI
 
 Both commands read the project folder, not the spec's folder. The project is `MAEF_HOME`, else the nearest parent
@@ -1147,6 +1280,7 @@ folder with `maef.toml`, else the source checkout. The spec file can be anywhere
     split shows `-`.
   - `--json` prints one object with `id`, `question`, `arms` (name to agent reference), `differing_factors`,
     `runs` (each `{arm, seed, noise, repeat, split}`, with `split` set to `null` when there is none) and `count`.
+    A factorial spec adds `design` (see "Factorial design").
 
 Exit codes:
 
@@ -1170,7 +1304,6 @@ warnings.
 - Saving a plan. `maef experiment plan` only prints. Experiments are created by `maef experiment run` (task 3.5).
 - The metric name registry check. Metric names are only checked for shape (task 4.1).
 - Use of `splits`. It is validated, but nothing reads it.
-- Factorial design (task 4.6).
 
 ## Agent variants (implemented, phase 2.6)
 
@@ -1619,7 +1752,7 @@ Client: `MaefClient.draft_create/draft_list/draft_write/draft_review/draft_publi
 | `POST /api/v1/runs`, `POST runs/{id}/cancel`, `POST runs/{id}/grades` | `runs:write` (audited) |
 | `POST /api/v1/scoring/rescore` | `experiments:write` (audited) |
 | `POST /api/v1/decisions` | `decisions:write` (audited) |
-| `GET /api/v1/experiments[/{id}[/spec|/arms|/spend|/report]]` | `read` |
+| `GET /api/v1/experiments[/{id}[/spec|/arms|/spend|/report|/attribution-table]]` | `read` |
 | `POST /api/v1/experiments` (create), `POST experiments/{id}/status|stop|ceiling|scores`, `POST experiments/{id}/slots/attempt|abandon` | `experiments:write` (audited) |
 | `/api/v1/drafts` (list, review: GET; create, file write, publish, discard: audited) | `authoring` |
 | `GET /api/v1/audit?after=&limit=` | `admin` |

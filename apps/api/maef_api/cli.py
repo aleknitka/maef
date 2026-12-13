@@ -172,6 +172,13 @@ def _parser() -> argparse.ArgumentParser:
     s = exp_sub.add_parser("report", help="the statistical report: paired comparisons, intervals, losses, cost")
     s.add_argument("id")
     s.add_argument("--format", choices=("md", "json"), default="md", help="markdown (default) or JSON")
+    s = exp_sub.add_parser(
+        "attribute",
+        help="which factor moved a metric: effects, interactions, variance shares (needs the stats extra)",
+    )
+    s.add_argument("id")
+    s.add_argument("--metric", required=True, metavar="NAME")
+    s.add_argument("--format", choices=("text", "json"), default="text")
     s = exp_sub.add_parser("list", help="stored experiments, newest first")
     s.add_argument("--json", action="store_true")
     m = sub.add_parser("metrics", help="the metric registry: list metrics, rescore runs").add_subparsers(
@@ -483,6 +490,8 @@ def _experiment(args) -> int:
             ],
             "count": len(runs),
         }
+        if spec.design == "factorial":
+            value["design"] = _factorial_json(spec)
         print(json.dumps(value, indent=2))
         return EXIT_OK
     print(f"experiment: {spec.id}")
@@ -491,11 +500,31 @@ def _experiment(args) -> int:
     for name, agent in arms.items():
         print(f"  {name}: {agent}")
     print(f"factors under test: {', '.join(differing) or 'none'}")
+    if spec.design == "factorial":
+        print(_factorial_text(spec))
     print(f"runs: {len(runs)}")
     print("arm seed noise repeat split")
     for r in runs:
         print(f"{r.arm} {r.seed} {r.noise} {r.repeat} {r.split or '-'}")
     return EXIT_OK
+
+
+def _factorial_json(spec) -> dict:
+    info = spec.fraction_info()
+    return {
+        "design": "factorial",
+        "factors": {f: list(levels) for f, levels in (spec.factors or {}).items()},
+        "cells": spec.factorial_cells(),
+        "fraction": info.to_dict() if info is not None else None,
+    }
+
+
+def _factorial_text(spec) -> str:
+    lines = ["design: factorial"]
+    lines += [f"  factor {f}: {', '.join(levels)}" for f, levels in (spec.factors or {}).items()]
+    info = spec.fraction_info()
+    lines.append(info.render() if info is not None else "full factorial: every combination of levels")
+    return "\n".join(lines)
 
 
 def _history_lookup():
@@ -522,8 +551,13 @@ def _experiment_estimate(args, spec, arms) -> int:
     profiles = {a.name: definitions.resolve(a.agent_ref).profile for a in arms}
     result = estimate(spec, arms, profiles, _history_lookup())
     if args.json:
-        print(json.dumps(result.to_dict(), indent=2))
+        value = result.to_dict()
+        if spec.design == "factorial":
+            value["design"] = _factorial_json(spec)
+        print(json.dumps(value, indent=2))
     else:
+        if spec.design == "factorial":
+            print(_factorial_text(spec))
         print(render(result))
     return EXIT_OK
 
@@ -598,6 +632,24 @@ def _experiment_status_text(d: dict) -> str:
     return "\n".join(lines)
 
 
+def _experiment_attribute(client: MaefClient, args) -> int:
+    """The model is fitted here, from the server's long table: statsmodels is needed by the client only."""
+    from .experiments import attribution
+
+    try:
+        attribution.require_statsmodels()
+        table = attribution.AttributionTable.model_validate(client.experiment_attribution_table(args.id, args.metric))
+        report = attribution.fit(table)
+    except attribution.AttributionError as exc:
+        _err(f"error: {exc}")
+        return EXIT_FAILURE
+    if args.format == "json":
+        print(json.dumps(report.model_dump(mode="json"), indent=2, ensure_ascii=False))
+    else:
+        print(attribution.render_text(report))
+    return EXIT_OK
+
+
 def _experiment_remote(client: MaefClient, args) -> int:
     """The experiment commands that talk to the API."""
     cmd = args.experiment_cmd
@@ -633,6 +685,8 @@ def _experiment_remote(client: MaefClient, args) -> int:
             print(json.dumps(client.experiment_report(args.id), indent=2, ensure_ascii=False))
         else:
             print(client.experiment_report_markdown(args.id), end="")
+    elif cmd == "attribute":
+        return _experiment_attribute(client, args)
     elif cmd == "list":
         records = client.experiment_list()
         _out(

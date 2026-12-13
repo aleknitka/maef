@@ -23,6 +23,7 @@ uv sync                       # base install plus the dev group: everything loca
 uv sync --extra bedrock       # + AWS Bedrock models
 uv sync --extra s3            # + S3 artifact storage
 uv sync --extra postgres      # + Postgres database
+uv sync --extra stats         # + statsmodels, for `maef experiment attribute`
 uv sync --all-extras          # all of the above
 uv run maef init              # local model profile, results folder, SQLite database
 uv tool install .             # optional: a global `maef` command (then drop `uv run`)
@@ -393,6 +394,109 @@ provider's page and fill in `source` and `as_of`. Without the block, the arm's c
 A profile on `none:local` is free, and so is a remote profile with every price at 0 (labelled "priced at $0").
 An arm with inline `overrides` is not estimated and shows as unknown. `examples/model-profiles/openrouter-inkling.yaml`
 has a commented example. A spec's `ceiling_usd` stops the experiment before it would pass that many dollars.
+
+### Factorial designs and attribution
+
+A factorial spec sets `design: factorial` and names a base agent and factors instead of arms. Each factor has two or
+more levels, and each level is an inline overlay with the same fields as a variant. The arms are generated, one per
+combination of levels, so you do not write `arms`. An arm name joins the factor and level names with `--`, for
+example `skill-with-skill--tool-without-tool`. Save this as `tdd-factors.yaml`:
+
+```yaml
+schema_version: maef.dev/v1alpha1
+id: tdd-factors
+question: Which part of the TDD engineer drives the hidden pass rate, the python skill or the file-reading tool?
+base: tdd-engineer
+factors:
+  skill:
+    with-skill:
+      description: The python-sandbox skill is loaded.
+    without-skill:
+      description: The python-sandbox skill is removed.
+      skills: {remove: [skills/python-sandbox.md]}
+  tool:
+    with-tool:
+      description: The agent can read its own files.
+    without-tool:
+      description: The read_agent_file tool is removed.
+      tools: {remove: [read_agent_file]}
+design: factorial
+task:
+  family: bowling
+  noise_levels: [0, 1, 2]
+  seeds: {start: 1, count: 5}
+repeats: 3
+metrics: [success, hidden_pass_rate]
+budget_per_run: {max_tokens: 300000, max_turns: 30}
+```
+
+Check it and list its runs. Nothing is run. The base profile `local-default` must exist, as for the other specs:
+
+```bash
+maef experiment validate tdd-factors.yaml
+maef experiment plan tdd-factors.yaml
+```
+
+`plan` shows the generated arms, the factors and the run count, here 4 arms times 3 noise levels, 5 seeds and 3
+repeats, which is 180 runs:
+
+```text
+experiment: tdd-factors
+question: Which part of the TDD engineer drives the hidden pass rate, the python skill or the file-reading tool?
+arms:
+  skill-with-skill--tool-with-tool: tdd-engineer
+  skill-with-skill--tool-without-tool: tdd-engineer
+  skill-without-skill--tool-with-tool: tdd-engineer
+  skill-without-skill--tool-without-tool: tdd-engineer
+factors under test: skills, tools
+design: factorial
+  factor skill: with-skill, without-skill
+  factor tool: with-tool, without-tool
+full factorial: every combination of levels
+runs: 180
+arm seed noise repeat split
+```
+
+The rules, in short:
+
+- Two factors must not change the same field. A list edit such as `skills` or `tools` counts as one field. A factor
+  and `base_overrides` (an overlay shared by every arm) are checked the same way.
+- `fixed` still applies. A factor you name there must not be one that the factors change.
+- A fraction, `fraction: 1/2` (or `1/4` and so on), runs part of the full design. Every factor needs exactly two
+  levels, and up to seven factors are supported. The plan prints the generators, the defining relation, the
+  resolution and which effects are aliased with each other. See
+  [docs/STATISTICS.md](STATISTICS.md#which-part-drives-the-result-factorial-designs-and-attribution) for what
+  aliasing means.
+
+After a factorial experiment has finished, `attribute` says which factor, or pair of factors, moved a metric:
+
+```bash
+maef experiment attribute <id> --metric success --format text
+```
+
+The metric must be one of the spec's `metrics`. The command fits the model on your machine from the table the
+server returns, so the server does not need statsmodels. It needs the `stats` extra: `uv sync --extra stats` in a
+checkout, or `uv pip install 'maef-control-plane[stats]'` for an installed copy. Without it the command prints the
+install hint and exits 1. `--format json` prints the whole report. The text report has this shape (the values are
+elided here):
+
+```text
+experiment: <id>
+metric: success (binary; log-odds (population averaged))
+model: logistic GEE, exchangeable correlation clustered by instance
+intervals: 95% Wald interval from the bias-reduced (Mancl-DeRouen) sandwich covariance
+observations: ... runs over ... instances
+
+effects (effect coded; the first level of each factor is the -1 level):
+  ...
+variance shares (0/1 outcome (linear mixed model on cell means)): factors ..., instance ..., residual ...
+cells:
+  ...
+```
+
+**Limitation.** `maef experiment run` refuses a factorial spec today, with `422 overrides_unsupported`, because a run
+cannot yet carry inline overrides. Validate, plan, estimate and lint work on a factorial spec. Because no factorial
+experiment can be created yet, `attribute` has no real data to read. A follow-up task lifts this limit.
 
 ### Run an experiment
 
