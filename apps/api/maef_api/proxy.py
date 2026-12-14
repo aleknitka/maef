@@ -20,6 +20,8 @@ Choices:
 - The adapters do not stream upstream yet: `stream: true` is answered from the complete adapter response, as
   `chat.completion.chunk` events followed by `data: [DONE]` (usage rides on the final chunk).
 - A tool call whose arguments the model sent as invalid JSON reaches the client as `{}` (the original text is not kept).
+- The OpenAI Responses shape (`POST /v1/responses`, for Codex; function tools only) is translated in
+  responses_api.py onto the same adapter, accounting and transcript.
 - The Anthropic Messages shape (`POST /v1/messages`, for Claude Code and other Anthropic SDK clients) is
   translated onto the same adapter, accounting and transcript; `POST /v1/messages/count_tokens` is a character
   estimate and never calls the model. Errors on those routes are Anthropic-shaped.
@@ -463,6 +465,19 @@ class ProxySession:
             )
         return JSONResponse(completion_body(response, fallback, call_id, created))
 
+    def handle_responses(self, body: Any) -> Response:
+        """Translate, account and answer one OpenAI Responses request (blocking; run it in a worker thread)."""
+        from . import responses_api  # it imports BadRequest from here
+
+        result = self._call(responses_api.translate_responses_request, body, _error)
+        if isinstance(result, Response):
+            return result
+        response, stream = result
+        args = (response, self.model_id, response.response_id or f"resp_{uuid.uuid4().hex}", int(time.time()))
+        if stream:
+            return StreamingResponse(responses_api.responses_events(*args), media_type="text/event-stream")
+        return JSONResponse(responses_api.responses_body(*args))
+
     def handle_messages(self, body: Any) -> Response:
         """Translate, account and answer one Anthropic Messages request (blocking; run it in a worker thread)."""
         result = self._call(translate_messages_request, body, _anthropic_error)
@@ -596,6 +611,15 @@ def make_proxy_app(registry: ProxyRegistry) -> Starlette:
             return _error(413, "The request is too large.", "invalid_request_error", "request_too_large")
         return await run_in_threadpool(session.handle_mcp, request.path_params["server_id"], parse_body(raw))
 
+    async def responses(request: Request) -> Response:
+        session = _session_for(registry, request)
+        if isinstance(session, JSONResponse):
+            return session
+        body, error = await _read_body(request, _error)
+        if error is not None:
+            return error
+        return await run_in_threadpool(session.handle_responses, body)
+
     async def messages(request: Request) -> Response:
         session = _session_for(registry, request, _anthropic_error)
         if isinstance(session, JSONResponse):
@@ -626,6 +650,7 @@ def make_proxy_app(registry: ProxyRegistry) -> Starlette:
     return Starlette(
         routes=[
             Route("/v1/chat/completions", chat_completions, methods=["POST"]),
+            Route("/v1/responses", responses, methods=["POST"]),
             Route("/v1/messages", messages, methods=["POST"]),
             Route("/v1/messages/count_tokens", count_tokens, methods=["POST"]),
             Route("/v1/models", models, methods=["GET"]),

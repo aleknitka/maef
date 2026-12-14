@@ -8,11 +8,11 @@ of [PLAN_OF_ACTION.md](PLAN_OF_ACTION.md).
 ## Status
 
 - **H.1, the model proxy: implemented** (`apps/api/maef_api/proxy.py`, with the accounting in `model_call.py`).
-  An OpenAI-compatible `/v1/chat/completions` over the run's `ModelAdapter`. The harness holds a run-scoped bearer
-  key that works only while the run is attached and is revoked at run end. Every call goes through
-  `ModelAccountant.call`, the same code as the built-in loop, so events, usage, transcript and budget match a
-  direct run. A golden test shows a proxied run gives the same events, tokens, transcript and upstream request
-  bodies as a direct run. Details are in `packages/contracts/CONTRACTS.md`, "Model proxy".
+  An OpenAI-compatible `/v1/chat/completions` and `/v1/responses` (maef#513) over the run's `ModelAdapter`.
+  The harness holds a run-scoped bearer key that works only while the run is attached and is revoked at run end.
+  Every call goes through `ModelAccountant.call`, the same code as the built-in loop, so events, usage, transcript
+  and budget match a direct run. A golden test shows a proxied run gives the same events, tokens, transcript and
+  upstream request bodies as a direct run. Details are in `packages/contracts/CONTRACTS.md`, "Model proxy".
 - **H.2, the harness seam: implemented.** `runtime.harness` and `runtime.harness_options`
   (`apps/api/maef_api/harnesses.py`), the external launcher in `worker.py` and `harness_run.py`, the relay in
   `model_relay.py`, and the stub harness in
@@ -226,7 +226,7 @@ which is an infrastructure ending (`harness_error:3`).
 
 | # | Package | Work | Size | Closed when |
 |---|---|---|---|---|
-| H.1 | Model proxy | OpenAI-compatible `/v1/chat/completions` (streaming and not) over `ModelAdapter`, run-scoped key, budget enforcement, transcript and token events like the MAEF loop; reachable only on the run's internal network | M | MAEF's own loop can run through the proxy with identical events and token counts (tested with the fake model) |
+| H.1 | Model proxy | OpenAI-compatible `/v1/chat/completions` and `/v1/responses`, and Anthropic `/v1/messages` (streaming and not), over `ModelAdapter`, run-scoped key, budget enforcement, transcript and token events like the MAEF loop; reachable only on the run's internal network | M | MAEF's own loop can run through the proxy with identical events and token counts (tested with the fake model) |
 | H.2 | Harness seam | `runtime.harness` and `harness_options` in the schema and lint; the worker provisions a harness container, writes `/maef/run.json`, mounts skills read-only, collects outputs, maps exit status; manifest fields | M | a stub harness image (a 20-line script calling the proxy) completes a run end to end |
 | H.3 | Deep Agents adapter | `harnesses/deepagents/`: locked dependencies, image pinned by digest, `maef-harness-run` mapping the table above | M | `tdd-engineer` with `harness: deepagents` runs on the fake model; the TDD trace reads its transcript |
 | H.4 | Strands adapter | `harnesses/strands/`: same for `strands-agents[openai]` | M | same check with `harness: strands` |
@@ -273,10 +273,9 @@ but they speak different wire protocols, and MAEF's proxy speaks only one of the
 
 ### The proxy gap
 
-MAEF's proxy is OpenAI-compatible (`/v1/chat/completions`) only. **Codex works with `wire_api = "chat"` as it
-is. Claude Code does not:** it needs an Anthropic Messages-shaped endpoint. That is a real change to the proxy
-(translate Messages requests and responses onto the same `ModelAdapter`, and record the same events, usage and
-transcript), so it belongs with the proxy work (maef#435), not hidden in a harness.
+MAEF's proxy speaks `/v1/chat/completions`, `/v1/responses` (maef#513) and `/v1/messages` (maef#514), all over the
+same accounting path, so both CLIs can be pointed at it. Codex needs `wire_api = "responses"`, since current Codex
+no longer supports `"chat"`. The chat route stays for other clients.
 
 ### Licence and terms
 
@@ -289,8 +288,8 @@ transcript), so it belongs with the proxy work (maef#435), not hidden in a harne
 ### Go / no-go
 
 - **Codex CLI: go.** Apache-2.0, OpenAI-compatible config, a clean headless mode. Next: `harnesses/codex/` with
-  `wire_api = "chat"`, `$CODEX_HOME` in the container, `AGENTS.md` from the instruction, and the manifest
-  recording the CLI version, image digest and injected-config digest.
+  `wire_api = "responses"` (the Codex arm is maef#515), `$CODEX_HOME` in the container, `AGENTS.md` from the
+  instruction, and the manifest recording the CLI version, image digest and injected-config digest.
 - **Claude Code: the Messages endpoint landed** (maef#514) and the harness is implemented (maef#516, see Status).
   What remains is the owner's terms check before it ships as an arm, and MCP support if it should have it.
 

@@ -32,6 +32,8 @@ Phase 1 of the roadmap: runs you can trust.
   agent's skills under `~/.claude/skills`, writes the system prompt to `CLAUDE.md` and runs `claude -p` headless
   with permissions skipped (the container is the sandbox). Registered as `runtime.harness: claude-code`; an OCI test
   runs it on the fake model through the proxy.
+- Model proxy: an OpenAI Responses endpoint `POST /v1/responses` (streaming and not) over the same adapter and
+  accounting path as `/v1/chat/completions`, so Codex can use `wire_api = "responses"` (maef#513).
 - Auth hardening (6.4, maef#460): API tokens can expire (`maef admin token create --ttl 30d|12h|90m`; `expires_at` is
   shown by `token list`; migrations SQLite 19, PostgreSQL 12). Per-token rate limits (`MAEF_RATE_LIMIT_PER_MINUTE`,
   default 600) and per-address failed-authentication limits (`MAEF_AUTH_FAIL_LIMIT_PER_MINUTE`, default 30) return 429

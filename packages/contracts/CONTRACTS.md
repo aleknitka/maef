@@ -1683,7 +1683,8 @@ sandbox can reach the model without holding the provider credential, the model c
 goes through `ModelAccountant.call` (`model_call.py`), the same code as the built-in loop. The worker starts it, for
 external-harness runs only (see "Harness seam"); the CLI and API do not start it.
 
-**Endpoints.** `POST /v1/chat/completions`, `POST /v1/messages`, `POST /v1/messages/count_tokens` and `GET /v1/models`.
+**Endpoints.** `POST /v1/chat/completions`, `POST /v1/responses`, `POST /v1/messages`,
+`POST /v1/messages/count_tokens` and `GET /v1/models`.
 `/v1/models` lists the run's one model id. For external harnesses the app also serves `POST /mcp/<server id>` (H.5, see
 "MCP servers for external harnesses").
 
@@ -1691,6 +1692,15 @@ external-harness runs only (see "Harness seam"); the CLI and API do not start it
 `x-api-key`. A key is `secrets.token_urlsafe(32)`, compared with `hmac.compare_digest`, and is never logged or put in an
 event. It works only between `attach` and `detach`, so the run's end revokes it. A missing, wrong or revoked key gets
 401 `invalid_api_key` and no adapter call.
+
+**OpenAI Responses.** `POST /v1/responses` takes the Responses request shape (`instructions`, `input` as a string or
+items `message`, `function_call` and `function_call_output`, flat function `tools`, `max_output_tokens`, `stream`) and
+answers with a `response` object (`output` items `message` and `function_call`, `usage` with `input_tokens`,
+`output_tokens`, `total_tokens` and the detail counts). A length stop gives `status` `incomplete` with
+`incomplete_details.reason` `max_output_tokens`. A stream is the SSE sequence `response.created`,
+`response.in_progress`, the output item events, then `response.completed` or `response.incomplete`, each with a
+`sequence_number`. Built-in tools are 400, and `reasoning` input items are dropped. It goes through the same
+accountant, so events, usage, transcript and budget match a chat-completions call. Errors are OpenAI-shaped.
 
 **Anthropic Messages.** `POST /v1/messages` takes the Messages request shape (`system`, `messages` with text,
 `tool_use` and `tool_result` blocks, `tools` with `input_schema`, the required `max_tokens`, `stream`) and answers in
