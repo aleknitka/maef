@@ -27,6 +27,12 @@ Phase 1 of the roadmap: runs you can trust.
 
 ### Added
 
+- Auth hardening (6.4, maef#460): API tokens can expire (`maef admin token create --ttl 30d|12h|90m`; `expires_at` is
+  shown by `token list`; migrations SQLite 19, PostgreSQL 12). Per-token rate limits (`MAEF_RATE_LIMIT_PER_MINUTE`,
+  default 600) and per-address failed-authentication limits (`MAEF_AUTH_FAIL_LIMIT_PER_MINUTE`, default 30) return 429
+  with `Retry-After`. Rejected requests are audited in bounded rows. Event streams re-check their token every
+  `MAEF_SSE_RECHECK_SECONDS` (default 30) and close when it is revoked or expired. `maef api` gains `--ssl-certfile`
+  and `--ssl-keyfile`. `scripts/mutate-auth.sh` runs mutation testing on `auth.py` (248 of 296 mutants killed, 83.8%).
 - Index search (5.4, maef#453): `GET /api/v1/experiments` and `GET /api/v1/runs` take filters (agent, model, family,
   metric, date, and for runs arm, experiment and ending) with `limit` and `offset`. `maef experiment list` takes the
   same filters, and `maef runs search` is new. The `maef experiment list` text output changed: each line now adds
@@ -172,6 +178,11 @@ Phase 1 of the roadmap: runs you can trust.
 - The experiment report route and CLI replaced the means-only report. `maef experiment report --json` became
   `maef experiment report --format json`, and `GET /api/v1/experiments/{id}/report` returns the statistical report
   (`format=json` by default, or `format=md`).
+- **Breaking for some setups:** API `Authorization` headers must be exactly `Bearer <token>`. A lowercase scheme, extra
+  whitespace or a malformed token now gets 401 (see Added). Check any script or proxy that rewrites the header.
+- **Breaking for some setups:** `maef api --host` on a non-loopback address refuses to start unless `--ssl-certfile` and
+  `--ssl-keyfile` are given, or `MAEF_ALLOW_INSECURE_BIND=1` is set for a TLS-terminating proxy. Existing deployments
+  that bind a LAN address without TLS must add one of these.
 
 ## [0.1.0] - 2026-11-26
 

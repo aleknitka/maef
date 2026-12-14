@@ -95,6 +95,8 @@ def _parser() -> argparse.ArgumentParser:
     s = sub.add_parser("api", help="run the API server for this project (set MAEF_EXECUTION_ENABLED=1 to allow runs)")
     s.add_argument("--host", default="127.0.0.1")
     s.add_argument("--port", type=int, default=8000)
+    s.add_argument("--ssl-certfile", help="serve https with this certificate (a non-loopback --host needs TLS)")
+    s.add_argument("--ssl-keyfile", help="private key for --ssl-certfile")
     sub.add_parser("worker", help="run a worker (needs MAEF_WORKER_CREDENTIAL; see `maef admin worker create`)")
     o = sub.add_parser("otel", help="OpenTelemetry export of finished runs").add_subparsers(
         dest="otel_cmd", required=True
@@ -140,6 +142,7 @@ def _parser() -> argparse.ArgumentParser:
     t = admin_sub.add_parser("token", help="API tokens").add_subparsers(dest="action", required=True)
     s = t.add_parser("create", help="print a new API token once")
     s.add_argument("--name", required=True)
+    s.add_argument("--ttl", metavar="30d|12h|90m", help="token expires after this long (default: never)")
     s.add_argument(
         "--scopes",
         required=True,
@@ -1032,8 +1035,21 @@ def _has_changes(p: dict) -> bool:
 def _serve_api(args) -> int:
     import uvicorn
 
+    from .auth import AuthError, check_bind
+
+    try:
+        check_bind(args.host, tls=bool(args.ssl_certfile))
+    except AuthError as exc:
+        _err(f"error: {exc}")
+        return EXIT_FAILURE
     project_root()  # fail with a clear message before the app imports
-    uvicorn.run("maef_api.main:app", host=args.host, port=args.port)
+    uvicorn.run(
+        "maef_api.main:app",
+        host=args.host,
+        port=args.port,
+        ssl_certfile=args.ssl_certfile,
+        ssl_keyfile=args.ssl_keyfile,
+    )
     return EXIT_OK
 
 
@@ -1083,6 +1099,7 @@ def _admin(args) -> int:
         issue_worker_credential,
         local_ledger,
         parse_scopes,
+        parse_ttl,
     )
 
     ledger = local_ledger()
@@ -1099,7 +1116,8 @@ def _admin(args) -> int:
             _err(f"reset account {args.id}: cleared {cleared} spent tokens")
         elif kind == "token" and action == "create":
             scopes = parse_scopes(args.scopes)
-            token_id, token = issue_api_token(ledger, args.name, scopes)
+            ttl = parse_ttl(args.ttl) if args.ttl is not None else None
+            token_id, token = issue_api_token(ledger, args.name, scopes, ttl)
             ledger.audit(who, "token.create", f"token:{token_id}", "ok", "local")
             _err(f"created token {token_id} ({args.name}; scopes {','.join(scopes)}); it is shown once")
             print(token)
@@ -1107,7 +1125,8 @@ def _admin(args) -> int:
             for t in ledger.list_api_tokens():
                 print(
                     f"{t['id']}\t{t['name']}\t{','.join(t['scopes'])}\t{t['created_at']}\t"
-                    f"{'revoked ' + t['revoked_at'] if t['revoked_at'] else 'active'}"
+                    f"{'revoked ' + t['revoked_at'] if t['revoked_at'] else 'active'}\t"
+                    f"{'expires ' + t['expires_at'] if t['expires_at'] else 'no expiry'}"
                 )
         elif kind == "token":
             ok = ledger.revoke_api_token(args.id)

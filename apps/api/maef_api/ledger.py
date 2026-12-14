@@ -1225,21 +1225,26 @@ class Ledger:
 
     # --- principals and audit (only token hashes are stored; see auth.py) ---
 
-    def register_api_token(self, name: str, scopes: "tuple[str, ...]", token_hash: str) -> str:
-        """Store the hash of a new API token and return its id. Idempotent for an existing hash."""
+    def register_api_token(
+        self, name: str, scopes: "tuple[str, ...]", token_hash: str, expires_at: str | None = None
+    ) -> str:
+        """Store the hash of a new API token and return its id. Idempotent for an existing hash.
+        `expires_at` (ISO, UTC) is optional; without it the token never expires."""
         with self._transaction() as conn:
             conn.execute(
-                "INSERT INTO api_tokens (id, name, token_hash, scopes, created_at) VALUES (?, ?, ?, ?, ?) "
-                "ON CONFLICT(token_hash) DO NOTHING",
-                (uuid.uuid4().hex[:12], name, token_hash, ",".join(scopes), now()),
+                "INSERT INTO api_tokens (id, name, token_hash, scopes, created_at, expires_at) "
+                "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(token_hash) DO NOTHING",
+                (uuid.uuid4().hex[:12], name, token_hash, ",".join(scopes), now(), expires_at),
             )
             return conn.execute("SELECT id FROM api_tokens WHERE token_hash=?", (token_hash,)).fetchone()["id"]
 
     def api_token_by_hash(self, token_hash: str) -> dict | None:
-        """The live (not revoked) token with this hash as {id, name, scopes, token_hash}, or None."""
+        """The live (not revoked) token with this hash as {id, name, scopes, token_hash, expires_at}, or None.
+        Expiry is judged by the caller (auth.verify_api_token)."""
         with self.connect() as conn:
             row = conn.execute(
-                "SELECT id, name, scopes, token_hash FROM api_tokens WHERE token_hash=? AND revoked_at IS NULL",
+                "SELECT id, name, scopes, token_hash, expires_at FROM api_tokens "
+                "WHERE token_hash=? AND revoked_at IS NULL",
                 (token_hash,),
             ).fetchone()
         return None if row is None else {**dict(row), "scopes": tuple(s for s in row["scopes"].split(",") if s)}
@@ -1247,7 +1252,7 @@ class Ledger:
     def list_api_tokens(self) -> builtins.list[dict]:
         with self.connect() as conn:
             rows = conn.execute(
-                f"SELECT id, name, scopes, created_at, revoked_at FROM api_tokens "
+                f"SELECT id, name, scopes, created_at, revoked_at, expires_at FROM api_tokens "
                 f"ORDER BY created_at, {self.d.order_col}"
             ).fetchall()
         return [{**dict(r), "scopes": [s for s in r["scopes"].split(",") if s]} for r in rows]

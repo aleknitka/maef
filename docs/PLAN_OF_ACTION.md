@@ -133,7 +133,7 @@ Status: R1, R2, R3, R4 and R7 are recorded as fixed under CHANGELOG [Unreleased]
 | 6.1 | Promote | `maef agent promote <experiment> <arm>`: writes the arm as the agent's released revision, git tag, link to the experiment record | `cli.py`, `drafts.py`, `gitrepo.py` | M | tag points at the arm's digest; release notes link the record |
 | 6.2 | Specialist bundle | Package a released agent (definition, skills, pinned profiles and image digests) and run it on another install | new `bundle.py`, `cli.py` | M | bundle runs from a clean `uv tool install` |
 | 6.3 | Regression gate | A new revision must not do worse than the released one on its experiment's metrics (within intervals) | `experiments/`, `cli.py` | M | a deliberately worse revision is refused |
-| 6.4 | Unattended hardening (R8) | Token expiry and rate limits; re-check tokens on open event streams; bounded audit rows for rejected requests; strict Bearer parsing; https away from localhost | `auth.py`, `main.py`, `ledger.py` | M | auth mutation score at least 80%; the flood PoC stays bounded |
+| 6.4 | Unattended hardening (R8, done, maef#460) | Token expiry and rate limits; re-check tokens on open event streams; bounded audit rows for rejected requests; strict Bearer parsing; https away from localhost | `auth.py`, `main.py`, `ledger.py` | M | auth mutation score at least 80%; the flood PoC stays bounded |
 
 ## Later (not scheduled)
 

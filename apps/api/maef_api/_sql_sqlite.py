@@ -269,6 +269,7 @@ MIGRATIONS = [
     );
     CREATE INDEX experiment_index_value ON experiment_index (kind, value);
     """,
+    "ALTER TABLE api_tokens ADD COLUMN expires_at TEXT;",
 ]
 
 

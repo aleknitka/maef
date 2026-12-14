@@ -40,7 +40,9 @@ from .auth import (
     SCOPE_RUNS,
     SCOPES,
     Principal,
+    WindowLimiter,
     bearer,
+    env_positive_int,
     verify_api_token,
     verify_worker_token,
 )
@@ -242,6 +244,34 @@ def _audit(principal: str, request: Request, outcome: str, *, required: bool) ->
             raise HTTPException(status_code=500, detail="Audit log unavailable; request refused.") from None
 
 
+# Per-process limits (a second API process has its own counters). Tests shrink `.limit` or call `.reset()`.
+token_limiter = WindowLimiter(env_positive_int("MAEF_RATE_LIMIT_PER_MINUTE", 600))
+auth_fail_limiter = WindowLimiter(env_positive_int("MAEF_AUTH_FAIL_LIMIT_PER_MINUTE", 30))
+
+
+def _flush_rate_audit() -> None:
+    """One `rate_limited:<count>` row per key per closed window; never one row per rejected request."""
+    for limiter, action in ((token_limiter, "rate_limited"), (auth_fail_limiter, "auth_failures_rate_limited")):
+        for key, count in limiter.drain():
+            try:
+                ledger.audit(key if limiter is token_limiter else ANONYMOUS, action, key, f"rate_limited:{count}", key)
+            except Exception as exc:  # noqa: BLE001
+                _log.error("audit write failed: %s", type(exc).__name__)
+
+
+def _too_many(retry_after: int) -> HTTPException:
+    return HTTPException(status_code=429, detail="Too many requests.", headers={"Retry-After": str(retry_after)})
+
+
+def _count_failure(host: str) -> None:
+    """A failed authentication from `host`: counted, and once the address is over its limit it gets 429
+    (unaudited per request) instead of 401. Requests whose credential verifies never reach this."""
+    retry_after = auth_fail_limiter.blocked(host)
+    if retry_after is not None:
+        raise _too_many(retry_after)
+    auth_fail_limiter.hit(host)
+
+
 def _deny(request: Request, principal: str, status: int, detail: str) -> HTTPException:
     _audit(principal, request, f"denied:{status}", required=False)
     return HTTPException(
@@ -255,6 +285,7 @@ def authorize(scope: str, *, audit: bool = False):
 
     def dependency(request: Request) -> Principal:
         host = _client_host(request)
+        _flush_rate_audit()
         header = request.headers.get("authorization")
         principal = verify_api_token(ledger, bearer(header))
         # The dev hatch covers only requests with NO credentials: anything presented must be valid.
@@ -263,11 +294,17 @@ def authorize(scope: str, *, audit: bool = False):
                 # Never admin: audit and token management always need a real admin token.
                 principal = Principal(DEV_PRINCIPAL, frozenset(s for s in SCOPES if s != SCOPE_ADMIN))
             else:
+                _count_failure(host)
                 raise _deny(
                     request, ANONYMOUS, 403, "MAEF_AUTH_DISABLED only applies to loopback clients; send a valid token."
                 )
         if principal is None:
+            _count_failure(host)
             raise _deny(request, ANONYMOUS, 401, "Missing, invalid or revoked API token.")
+        retry_after = token_limiter.hit(principal.name)
+        if retry_after is not None:
+            raise _too_many(retry_after)
+        request.state.principal = principal
         if not principal.allows(scope):
             raise _deny(request, principal.name, 403, f"Token lacks the required scope: {scope}.")
         if audit:
@@ -521,6 +558,7 @@ class SseSettings:
     keepalive_seconds: float = 15.0
     max_seconds: float = 3600.0
     batch: int = 500
+    reauth_seconds: float = float(env_positive_int("MAEF_SSE_RECHECK_SECONDS", 30))
 
 
 sse = SseSettings()
@@ -551,13 +589,25 @@ async def stream_run_events(
     if await run_in_threadpool(runs.status, run_id) is None:
         raise HTTPException(status_code=404, detail="Run not found")
     cursor = int(last_event_id) if last_event_id and last_event_id.strip().isdigit() else after
+    header = request.headers.get("authorization")
+    principal = getattr(request.state, "principal", None)
+
+    def token_still_valid() -> bool:
+        if principal is None or principal.name == DEV_PRINCIPAL:
+            return True  # the loopback dev hatch has no token to re-check
+        current = verify_api_token(ledger, bearer(header))
+        return current is not None and current.allows(SCOPE_READ)
 
     async def generate():
         nonlocal cursor
-        started = last_write = time.monotonic()
+        started = last_write = last_auth = time.monotonic()
         while time.monotonic() - started < sse.max_seconds:
             if await request.is_disconnected():
                 return
+            if time.monotonic() - last_auth >= sse.reauth_seconds:
+                last_auth = time.monotonic()
+                if not await run_in_threadpool(token_still_valid):
+                    return  # revoked, expired or no longer allowed to read: close the stream
             events, terminal = await run_in_threadpool(_poll_events, run_id, cursor)
             for event in events:
                 yield _frame(event)
@@ -945,8 +995,11 @@ def lease_seconds() -> float:
 
 def worker_auth(*, audit: bool = False):
     def dependency(request: Request) -> str:
+        host = _client_host(request)
+        _flush_rate_audit()
         worker_id = verify_worker_token(ledger, bearer(request.headers.get("authorization")))
         if worker_id is None:
+            _count_failure(host)
             raise _deny(request, ANONYMOUS, 401, "Invalid worker credentials.")
         if audit:
             _audit(f"worker:{worker_id}", request, "authorized", required=True)

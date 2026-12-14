@@ -463,3 +463,15 @@ def s3_store(s3_server):
     import uuid
 
     return s3_server.store(f"test-{uuid.uuid4().hex[:12]}/")
+
+
+@pytest.fixture(autouse=True)
+def _reset_auth_limiters():
+    """Rate-limit counters are process-wide; no test should inherit another's (or the suite's) traffic."""
+    from maef_api import main
+
+    main.token_limiter.reset()
+    main.auth_fail_limiter.reset()
+    yield
+    main.token_limiter.reset()
+    main.auth_fail_limiter.reset()

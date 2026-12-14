@@ -128,10 +128,15 @@ Every `/api/v1/*` request needs a bearer token. Tokens are created locally, stra
 ```bash
 export MAEF_API_TOKEN=$(maef admin token create --name me --scopes admin)   # admin = every scope
 maef admin token create --name ci --scopes read,runs:write
-maef admin token list
+maef admin token create --name nightly --scopes read --ttl 30d   # expires after 30 days (--ttl 12h or 90m also work)
+maef admin token list                                            # shows each token's expiry, or "no expiry"
 maef admin token revoke <id>
 export MAEF_WORKER_CREDENTIAL=$(maef admin worker create --id worker-1)      # one per worker
 ```
+
+Without `--ttl` a token never expires. An expired token gets the same 401 as a revoked one. Worker credentials do not
+expire, so revoke them with `maef admin worker revoke` when a worker is retired. Send the token as exactly
+`Authorization: Bearer <token>`; other forms of the header are refused with 401.
 
 | Scope | Allows |
 |---|---|
@@ -152,6 +157,12 @@ MAEF_EXECUTION_ENABLED=1 make api    # terminal 1, http://127.0.0.1:8000 (docs a
 make worker                          # terminal 2, with MAEF_WORKER_CREDENTIAL exported
 ```
 
+- `maef api --host` refuses a non-loopback `--host` such as `0.0.0.0` unless TLS is configured with
+  `--ssl-certfile` and `--ssl-keyfile`. For a reverse proxy that terminates TLS, set `MAEF_ALLOW_INSECURE_BIND=1`
+  instead. Starting `uvicorn maef_api.main:app` directly skips this check.
+- Rate limits are per API process: `MAEF_RATE_LIMIT_PER_MINUTE` (default 600) per token and
+  `MAEF_AUTH_FAIL_LIMIT_PER_MINUTE` (default 30) failed authentications per client address. Over a limit the API answers 429 with
+  a `Retry-After` header. Worker credentials that verify have no request limit.
 - Without `MAEF_EXECUTION_ENABLED=1` the API only previews runs (useful for browsing).
 - Runs pin the agent's Git revision. With uncommitted changes in `agents/` the API refuses the run unless
   `MAEF_ALLOW_DIRTY=1` (fine for development; the run is marked `dirty`).
@@ -982,6 +993,10 @@ More: [BUDGETS_OBSERVABILITY.md](BUDGETS_OBSERVABILITY.md).
 | `MAEF_ACCOUNT_LIMIT_TOKENS` | API | 5,000,000 | total token cap |
 | `MAEF_LEASE_SECONDS` | API | 60 | how long a silent worker keeps its run |
 | `MAEF_AUTH_DISABLED` | API | off | skip token checks for local requests |
+| `MAEF_ALLOW_INSECURE_BIND` | API | off | allow `maef api --host` on a non-loopback address without TLS (use behind a TLS proxy) |
+| `MAEF_RATE_LIMIT_PER_MINUTE` | API | 600 | requests per API token per minute, then 429 |
+| `MAEF_AUTH_FAIL_LIMIT_PER_MINUTE` | API | 30 | failed authentications per client address per minute, then 429 |
+| `MAEF_SSE_RECHECK_SECONDS` | API | 30 | how often an open event stream re-checks its token |
 | `MAEF_AUTHORING_ENABLED` | API | off | allow agent drafts |
 | `MAEF_AUTHORING_NAME`, `MAEF_AUTHORING_EMAIL` | API | MAEF Authoring | author of draft commits |
 | `MAEF_OTLP_ENDPOINT`, `MAEF_OTLP_HEADERS_REF`, `MAEF_OTLP_ALLOW_PRIVATE` | API | unset | automatic trace export |

@@ -83,6 +83,7 @@ class Transport(Protocol):
 
 def _bearer(token: str | None) -> dict:
     token = token if token is not None else os.environ.get("MAEF_API_TOKEN")
+    token = token.strip() if token else token  # the server accepts exactly `Bearer <token>`
     return {"Authorization": f"Bearer {token}"} if token else {}
 
 
