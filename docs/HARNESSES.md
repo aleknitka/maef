@@ -36,8 +36,11 @@ of [PLAN_OF_ACTION.md](PLAN_OF_ACTION.md).
   files to the prompt), a read-only `read_agent_file` tool over `/maef`. It writes `/workspace/out/output.md`.
   The same OCI test covers it: run succeeds, every call counted, TDD trace reads the transcript, manifest records
   the framework and version. Its image is built locally too (`MAEF_ALLOW_UNPINNED_IMAGES=1`).
-- **H.5 and H.6 (MCP for external harnesses, fair comparison): not done.** Until H.5,
-  a harness other than `maef` refuses `mcp_servers`.
+- **H.5, MCP for external harnesses: implemented** (maef#452). `deepagents` and `strands` use the run's MCP servers
+  through the worker's `/mcp/<id>` endpoint on the model proxy; see "MCP servers" below. An OCI test covers both
+  harnesses with a stdlib test MCP server. The live `research-analyst` fetch run is not done (it needs internet and a
+  model).
+- **H.6 (fair comparison): not done.**
 
 ## Why
 
@@ -101,6 +104,8 @@ no provider credential. The keys are:
 - `harness_options`: the agent's `runtime.harness_options`;
 - `limits`: `max_tokens`, `max_duration_seconds`, `max_turns`, `max_output_tokens`, `exec_timeout_seconds`,
   `max_tool_result_bytes`;
+- `mcp_servers`: the run's MCP servers, each `{id, transport, tools}` with the tool names as the built-in loop shows
+  them (H.5, see "MCP servers"). Always present, empty when the run has none;
 - `output_dir`: `/workspace/out`.
 
 Example (the values are illustrative; the keys are in the order the file has them):
@@ -117,6 +122,7 @@ Example (the values are illustrative; the keys are in the order the file has the
     "max_tool_result_bytes": 65536,
     "max_turns": 20
   },
+  "mcp_servers": [],
   "model_settings": {
     "temperature": {"status": "sent", "value": 0.2, "wire_name": "temperature"}
   },
@@ -132,7 +138,7 @@ Example (the values are illustrative; the keys are in the order the file has the
 ```
 
 The entry point gets its environment from the worker, not from the file: `OPENAI_BASE_URL` (the relay URL),
-`OPENAI_API_KEY` (the run key) and `MAEF_RUN_JSON` (`/maef/run.json`). The stub's entry point is
+`OPENAI_API_KEY` (the run key) and `MAEF_RUN_JSON` (`/maef/run.json`). A run with MCP servers also gets `MAEF_MCP_SERVERS` (see "MCP servers"). The stub's entry point is
 `python /opt/maef-harness/entry.py`. The `maef-harness-run` name above is the planned entry point for the shipped
 images (H.3, H.4).
 
@@ -173,7 +179,7 @@ runtime:
 | skills | `read_agent_file` | native `skills` (SKILL.md folders, read through its filesystem) | a read-only file tool over the skills folder (or inline, with `skills_mode`) |
 | `run_command` | sandbox exec | `execute` via a shell backend rooted at `/workspace` | a `shell` tool restricted to `/workspace` |
 | `read_agent_file` | built-in | filesystem tools with read-only permissions on `/maef/agent` | file-read tool on `/maef/agent` |
-| MCP servers | MAEF MCP containers | `langchain-mcp-adapters` to the same containers | `MCPClient` to the same containers |
+| MCP servers | MAEF MCP containers | `langchain-mcp-adapters` to the worker's endpoint for each server | `MCPClient` to the worker's endpoint for each server |
 | model settings | adapter | `ChatOpenAI(base_url=proxy, ...)` | `OpenAIModel(client_args={"base_url": proxy}, params=...)` |
 | budget | budget guard | proxy (tokens, turns as model calls, time) | proxy |
 | outputs | `/workspace/out/*` | same | same |
@@ -183,6 +189,28 @@ skill paths, tool grants, model settings, harness options), builds the framework
 `/workspace/out/output.md`, and exits with a status the worker maps to a run ending. The worker records the harness
 name, image digest and framework version in the run manifest.
 
+## MCP servers
+
+MCP servers in MAEF are stdio-only, and the harness container has no network, so an external harness cannot reach a
+server directly. The worker mediates instead. It starts each server as it does for the built-in loop, then offers the
+server's tool set at `POST /mcp/<server id>` on the model proxy. That is the one route the harness already reaches,
+through the same relay and run key. The harness reads its endpoints from `MAEF_MCP_SERVERS` and loads the tools with
+its framework's MCP client: `langchain-mcp-adapters` in Deep Agents, `MCPClient` in Strands.
+
+Why mediation:
+
+- **Containment is unchanged.** The MCP containers are the ones the built-in loop uses, with the same manifest and
+  secret checks and the same egress allowlist. The harness container gets no route to them and no secret. A denied
+  fetch is blocked by the egress proxy and counted in the server's `egress.summary`.
+- **Events are identical.** Every call goes through the worker's tool set, so the budget, the output cap and the
+  refusal of unknown tools apply, and the worker writes the native `tool.call` and `tool.result` events (with
+  `server`). An external run and a built-in run therefore record the same events for the same tool calls.
+- **No new route out.** The endpoints sit behind the relay and the run key that already carry the model calls.
+
+The wire contract (endpoints, status codes, `MAEF_MCP_SERVERS`, `run.json` `mcp_servers`, exit code 3) is in
+`packages/contracts/CONTRACTS.md`, "MCP servers for external harnesses". A harness that cannot reach a server exits 3,
+which is an infrastructure ending (`harness_error:3`).
+
 ## Packages
 
 | # | Package | Work | Size | Closed when |
@@ -191,7 +219,7 @@ name, image digest and framework version in the run manifest.
 | H.2 | Harness seam | `runtime.harness` and `harness_options` in the schema and lint; the worker provisions a harness container, writes `/maef/run.json`, mounts skills read-only, collects outputs, maps exit status; manifest fields | M | a stub harness image (a 20-line script calling the proxy) completes a run end to end |
 | H.3 | Deep Agents adapter | `harnesses/deepagents/`: locked dependencies, image pinned by digest, `maef-harness-run` mapping the table above | M | `tdd-engineer` with `harness: deepagents` runs on the fake model; the TDD trace reads its transcript |
 | H.4 | Strands adapter | `harnesses/strands/`: same for `strands-agents[openai]` | M | same check with `harness: strands` |
-| H.5 | MCP for external harnesses | connect both adapters to MAEF's MCP containers on the internal network | S | `research-analyst` runs under each harness with the fetch MCP behind the allowlist |
+| H.5 | MCP for external harnesses (done, maef#452) | connect both adapters to MAEF's MCP containers, through the worker's endpoint for each server (see "MCP servers") | S | `research-analyst` runs under each harness with the fetch MCP behind the allowlist. The OCI test covers both harnesses on a stdlib test server; the live run is not done |
 | H.6 | Fair comparison | an experiment spec with three arms (maef, deepagents, strands), same model and seeds; report per harness | S | the spec lints and runs on the fake model; the paid run needs your go-ahead (about $1–2 on Inkling 2 mini) |
 
 Order: H.1 → H.2 → H.3 and H.4 in parallel → H.5 → H.6. H.1–H.4 need the run manifest (2.1) and are safest after

@@ -4,9 +4,15 @@ Reads the run document the worker mounts at /maef/run.json, builds an agent with
 proxy, the system prompt, a shell tool rooted at /workspace and a read-only file tool over /maef (or the skills
 inlined into the prompt with `skills_mode: inline`), runs it once and writes /workspace/out/output.md.
 
-Exit codes: 0 done, 1 the agent ran but did not finish, 2 unusable input (no run.json or environment).
+MCP servers (H.5): `MAEF_MCP_SERVERS` lists the run's MCP endpoints (id, URL). They are the worker's endpoints
+behind the same relay as the model, authenticated with the run key; Strands' MCPClient connects over streamable
+HTTP and the agent gets their tools, so every call is recorded by the worker.
+
+Exit codes: 0 done, 1 the agent ran but did not finish, 2 unusable input (no run.json or environment), 3 an MCP
+server could not be reached (the harness, not the agent, failed).
 """
 
+import contextlib
 import json
 import os
 import subprocess
@@ -35,11 +41,14 @@ def main() -> int:
         options = run.get("harness_options") or {}
         skills = run.get("skills") or []
         exec_timeout = float((run.get("limits") or {}).get("exec_timeout_seconds") or 60)
-    except (OSError, KeyError, ValueError):
+        mcp_servers = json.loads(os.environ.get("MAEF_MCP_SERVERS") or "[]")
+        mcp_urls = [(m["id"], m["url"]) for m in mcp_servers]
+    except (OSError, KeyError, TypeError, ValueError):
         return 2
 
     from strands import Agent
     from strands.models.openai import OpenAIModel
+    from strands.tools.mcp import MCPClient
 
     def run_command(argv: list[str], stdin: str | None = None) -> dict:
         """Run a command in the workspace and return its exit code, stdout and stderr."""
@@ -72,13 +81,22 @@ def main() -> int:
                 continue
     else:
         tools.append(read_agent_file)
-    agent = Agent(
-        model=OpenAIModel(client_args={"base_url": base_url, "api_key": key}, model_id="maef", params={}),
-        system_prompt=system,
-        tools=tools,
-    )
+    clients = [MCPClient(url=url, headers={"Authorization": f"Bearer {key}"}) for _, url in mcp_urls]
     try:
-        result = agent(run["instruction"])
+        with contextlib.ExitStack() as stack:
+            try:
+                for client in clients:
+                    stack.enter_context(client)
+                    tools.extend(client.list_tools_sync())
+            except Exception as exc:  # noqa: BLE001  # a server that cannot be reached is the harness failing
+                print(f"strands harness: MCP servers unreachable: {type(exc).__name__}", file=sys.stderr)
+                return 3
+            agent = Agent(
+                model=OpenAIModel(client_args={"base_url": base_url, "api_key": key}, model_id="maef", params={}),
+                system_prompt=system,
+                tools=tools,
+            )
+            result = agent(run["instruction"])
     except Exception as exc:  # noqa: BLE001  # any framework failure means the task did not finish
         print(f"strands harness: the run failed: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1

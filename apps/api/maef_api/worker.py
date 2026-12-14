@@ -55,6 +55,7 @@ from .harness_run import (
 )
 from .leases import ChannelError, FencingError, Lease, SequenceGap
 from .mcp import CompositeToolSet, McpError, McpToolSet, sandbox_profile_for
+from .mcp_bridge import McpBridge
 from .models import McpServerManifest, ModelEndpointProfile, is_pinned_image
 from .outputs import collect_outputs
 from .sandbox import EgressSpec, Sandbox, SandboxError, Session, detect_sandbox
@@ -242,6 +243,63 @@ class _McpHandle:
 def _report_egress(sink, handle: _McpHandle) -> None:
     if handle.manifest.network == "allowlist" and handle.egress is not None:
         sink.append("egress.summary", {"server": handle.manifest.id, **handle.egress})
+
+
+def _announce_mcp(sink, sandbox: Sandbox, pinned, handles: list["_McpHandle"]) -> None:
+    """The events that say which MCP servers started and how they are fenced (shared by both kinds of harness)."""
+    network_open = pinned.agent.permissions.network_open
+    for handle in handles:
+        manifest = handle.manifest
+        handle_tools = handle.tools
+        if handle_tools is None:  # a started server has a tool set
+            raise RuntimeError("mcp server started without a sandbox or tool set")
+        sink.append(
+            "sandbox.provisioned",
+            {
+                **sandbox.info(),
+                "profile": manifest.id,
+                "server": manifest.id,
+                "network": manifest.network,
+                "network_open": network_open,
+                "unpinned_image_allowed": not is_pinned_image(manifest.image),
+            },
+        )
+        sink.append(
+            "mcp.started",
+            {
+                "server": manifest.id,
+                "version": manifest.version,
+                "tool_count": len(handle_tools.specs()),
+                "network": manifest.network,
+            },
+        )
+        if manifest.network == "allowlist":
+            sink.append(
+                "egress.proxy_started",
+                {
+                    "server": manifest.id,
+                    "allowed_hosts": len(manifest.allowed_hosts),
+                    "any_public_host": "*" in manifest.allowed_hosts,
+                    "ports": manifest.allowed_ports,
+                },
+            )
+        if handle_tools.truncated:
+            sink.append(
+                "mcp.tools_truncated",
+                {"server": manifest.id, "listed": handle_tools.listed, "max_tools": manifest.max_tools},
+            )
+
+
+def _mcp_teardown_steps(handles: list["_McpHandle"]) -> list[Callable[[ChannelSink], object]]:
+    """Stop each server, then record `mcp.stopped` and its egress summary (the blocked and allowed hosts)."""
+    return [
+        lambda s, h=handle: (
+            h.stop(),
+            s.append("mcp.stopped", {"server": h.manifest.id}),
+            _report_egress(s, h),
+        )
+        for handle in handles
+    ]
 
 
 class _Heartbeat(threading.Thread):
@@ -445,55 +503,9 @@ class Worker:
                         "unpinned_image_allowed": not is_pinned_image(sandbox_profile.image),
                     },
                 )
-            for handle in mcp:
-                manifest = handle.manifest
-                handle_tools = handle.tools
-                if sandbox is None or handle_tools is None:  # a started server has a sandbox and a tool set
-                    raise RuntimeError("mcp server started without a sandbox or tool set")
-                sink.append(
-                    "sandbox.provisioned",
-                    {
-                        **sandbox.info(),
-                        "profile": manifest.id,
-                        "server": manifest.id,
-                        "network": manifest.network,
-                        "network_open": network_open,
-                        "unpinned_image_allowed": not is_pinned_image(manifest.image),
-                    },
-                )
-                sink.append(
-                    "mcp.started",
-                    {
-                        "server": manifest.id,
-                        "version": manifest.version,
-                        "tool_count": len(handle_tools.specs()),
-                        "network": manifest.network,
-                    },
-                )
-                if manifest.network == "allowlist":
-                    sink.append(
-                        "egress.proxy_started",
-                        {
-                            "server": manifest.id,
-                            "allowed_hosts": len(manifest.allowed_hosts),
-                            "any_public_host": "*" in manifest.allowed_hosts,
-                            "ports": manifest.allowed_ports,
-                        },
-                    )
-                if handle_tools.truncated:
-                    sink.append(
-                        "mcp.tools_truncated",
-                        {"server": manifest.id, "listed": handle_tools.listed, "max_tools": manifest.max_tools},
-                    )
-            steps: list[Callable[[ChannelSink], object]] = []
-            for handle in mcp:
-                steps.append(
-                    lambda s, h=handle: (
-                        h.stop(),
-                        s.append("mcp.stopped", {"server": h.manifest.id}),
-                        _report_egress(s, h),
-                    )
-                )
+            if mcp and sandbox is not None:  # a started server has a sandbox
+                _announce_mcp(sink, sandbox, pinned, mcp)
+            steps = _mcp_teardown_steps(mcp)
             if session is not None and sandbox_profile is not None:
                 profile_id = sandbox_profile.id
                 steps.append(lambda s: (session.teardown(), s.append("sandbox.torn_down", {"profile": profile_id})))
@@ -539,6 +551,8 @@ class Worker:
             container=sandbox.info(),
         )
         session = proxy = staged = None
+        mcp: list[_McpHandle] = []
+        deadline = self._clock() + task.budget.max_duration_seconds
         try:
             try:
                 adapter = self._adapter_factory(pinned.profile)
@@ -548,7 +562,18 @@ class Worker:
                     return reject("model_proxy_unavailable")
                 proxy = self._model_proxy.registry.open(lease.run_id, adapter)
                 specs = builtin_tool_specs(prepared)
-                staged = stage_run_files(prepared, build_run_json(prepared, specs))
+                # H.5: the run's MCP servers are the same containers the built-in loop would use, started after the same
+                # manifest and secret checks; the harness reaches them only through the worker (see mcp_bridge.py).
+                try:
+                    mcp_sets = self._start_mcp(lease, pinned, mcp, lambda: deadline - self._clock())
+                except _StartupFailure as failure:
+                    return reject(failure.reason, **failure.detail)
+                mcp_tools = {t.name: [s.name for s in t.specs()] for t in mcp_sets}
+                if mcp_sets:
+                    proxy.attach_mcp(McpBridge({t.name: t for t in mcp_sets}))
+                server_of = CompositeToolSet(list(mcp_sets)).server_of
+                manifest_specs = [*specs, *(s for t in mcp_sets for s in t.specs())]
+                staged = stage_run_files(prepared, build_run_json(prepared, specs, mcp_tools))
                 session = sandbox.provision(
                     profile.model_copy(update={"image": entry.image}),
                     lease.run_id,
@@ -571,13 +596,15 @@ class Worker:
                     "harness": entry.name,
                 },
             )
+            if mcp:
+                _announce_mcp(sink, sandbox, pinned, mcp)
             started = session
 
             def teardown(s: ChannelSink) -> None:
                 started.teardown()
                 s.append("sandbox.torn_down", {"profile": profile.id})
 
-            run_sink = _TeardownSink(sink, [teardown])
+            run_sink = _TeardownSink(sink, [*_mcp_teardown_steps(mcp), teardown])
             run = PreparedRun(
                 lease.run_id,
                 pinned,
@@ -590,10 +617,22 @@ class Worker:
                 record_transcript=prepared.record_transcript,
                 container=prepared.container,
             )
-            run_external_harness(run_sink, run, entry, session, proxy, specs, self._clock)
+            run_external_harness(
+                run_sink,
+                run,
+                entry,
+                session,
+                proxy,
+                manifest_specs,
+                self._clock,
+                server_of=server_of,
+                mcp_servers=list(mcp_tools),
+            )
         finally:
             if proxy is not None:
                 proxy.detach()  # idempotent: the key is revoked on every path
+            for handle in mcp:
+                handle.stop()  # idempotent; covers abandoned runs, startup failures and exceptions
             if session is not None:
                 session.teardown()
             if staged is not None:

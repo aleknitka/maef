@@ -27,6 +27,11 @@ Phase 1 of the roadmap: runs you can trust.
 
 ### Added
 
+- MCP servers for external harnesses (H.5, maef#452): `deepagents` and `strands` use the run's MCP servers, through
+  the worker's `POST /mcp/<server id>` endpoint on the model proxy. The servers are the same containers, egress proxy
+  and secret rule as the built-in loop, and each call is recorded as the native `tool.call` and `tool.result` events
+  (with `server`). The harness container keeps no network. A harness that cannot reach a server exits 3. An OCI test
+  per harness uses a stdlib test MCP server; a live `research-analyst` fetch run is not done yet.
 - Held-out seed splits (4.8, maef#450): every seed of a task family is `dev`, `validation` or `test` by a global hash
   rule, which an experiment spec can override with `splits:`. `split:` runs one or more splits, and the test split
   needs `--use-test-split --reason` (or the API's acknowledgement) and is audited. The report adds `by_split` and

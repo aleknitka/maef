@@ -1607,7 +1607,7 @@ sandbox can reach the model without holding the provider credential, the model c
 goes through `ModelAccountant.call` (`model_call.py`), the same code as the built-in loop. The worker starts it, for
 external-harness runs only (see "Harness seam"); the CLI and API do not start it.
 
-**Endpoints.** `POST /v1/chat/completions` and `GET /v1/models`. `/v1/models` lists the run's one model id.
+**Endpoints.** `POST /v1/chat/completions` and `GET /v1/models`. `/v1/models` lists the run's one model id. For external harnesses the app also serves `POST /mcp/<server id>` (H.5, see "MCP servers for external harnesses").
 
 **Auth.** `Authorization: Bearer <key>`. A key is `secrets.token_urlsafe(32)`, compared with `hmac.compare_digest`,
 and is never logged or put in an event. It works only between `attach` and `detach`, so the run's end revokes it.
@@ -1681,7 +1681,7 @@ worker's `ModelProxyHost`), `model_relay.py` (the relay), `proxy.py` (`serve_pro
 `AgentDefinition.runtime`. A variant's `runtime.harness` replaces the base's, and its `harness_options` replaces the
 base's as a whole (`{}` clears them). `harnesses.problems` checks both when a definition loads and when a variant is
 built. It refuses an unknown harness name, options that fail the entry's options model (`extra="forbid"`), and
-`mcp_servers` on a harness whose entry has `supports_mcp: false`, which is every harness except `maef` until H.5.
+`mcp_servers` on a harness whose entry has `supports_mcp: false`. Only the stub refuses them; `maef`, `deepagents` and `strands` accept them (H.5, see "MCP servers for external harnesses").
 
 **Registry.** `REGISTRY` in `harnesses.py`, by name:
 - `maef`: no image (the built-in loop runs in the worker); no options; MCP allowed.
@@ -1754,6 +1754,50 @@ built-in run's digest is unchanged.
 
 **Status.** Verified end to end on rootful docker. The rootless podman and rootless docker paths are implemented but
 not yet run.
+
+## MCP servers for external harnesses (implemented, H.5)
+
+Code: `apps/api/maef_api/mcp_bridge.py` (the JSON-RPC bridge), `proxy.py` (`POST /mcp/<server id>`), `harness_run.py`
+(`mcp_endpoints`, `MAEF_MCP_SERVERS`, `run.json`), `worker.py` (`_start_mcp`), and the entry points in
+`harnesses/deepagents/` and `harnesses/strands/`. The design is in `docs/HARNESSES.md`, "MCP servers".
+
+**Which servers.** `deepagents` and `strands` have `supports_mcp: true`. Their MCP servers are the run's own MCP
+containers, started by the same `_start_mcp` as the built-in loop, with the same manifest match, egress proxy and
+secret rule. Secrets reach only the MCP container. The harness container is unchanged: no network, and only the relay
+to the model proxy.
+
+**Endpoint.** The worker offers each server at `POST /mcp/<server id>` on the model proxy app, behind the same relay
+and the run key (`Authorization: Bearer`). It is stateless streamable HTTP: one JSON answer per request, no session,
+no server-initiated stream.
+
+| Case | HTTP | `code` |
+|---|---|---|
+| message answered | 200 | |
+| notification (no `id`) | 202, no body | |
+| body is not JSON | 400 | `parse_error` (a JSON-RPC error body) |
+| body over `MAX_BODY_BYTES` (16 MiB) | 413 | `request_too_large` |
+| key missing, wrong or revoked | 401 | `invalid_api_key` |
+| run cancelled or ended | 403 | `run_not_active` |
+| server id not in the run | 404 | `unknown_server` |
+| `GET` or `DELETE` | 405 (`Allow: POST`) | |
+
+A JSON body that is not a valid JSON-RPC message gets a JSON-RPC error inside a 200 answer (`-32600` invalid request,
+`-32602` invalid params). The methods are `initialize`, `ping`, `tools/list` and `tools/call`; any other method gets
+`-32601`.
+
+**Calls.** `tools/call` runs through `McpToolSet.invoke`, the path the built-in loop uses. Unknown tools are refused,
+the run's duration budget and the output cap apply, and calls to one server are serialised.
+
+**Events.** Each call writes `tool.call` and `tool.result` with `turn`, `name`, `server` and the same fields as a
+built-in MCP call. Arguments and results are never logged. With the transcript on, each call also writes a `tool`
+record. A server's denied egress requests are counted in its `egress.summary`, so `network_attempts` sees them.
+
+**Harness inputs.** `MAEF_MCP_SERVERS` is a JSON list of `{id, transport: "streamable-http", url}`, where each url is
+`<relay>/mcp/<id>`. `run.json` gains `mcp_servers`: `[{id, transport, tools}]`, with the tool names as the built-in
+loop shows them. The urls are not in `run.json`.
+
+**Exit code 3.** A harness that cannot reach an MCP server exits 3. `harness_ending` maps it to `failed` with
+`harness_error:3`, an infrastructure ending.
 
 ## Execution (implemented)
 `POST /api/v1/runs` returns 202 `{run_id}` when `MAEF_EXECUTION_ENABLED=1` (otherwise 501) after admitting and queuing the run; a separate worker process (`python -m maef_api.worker`) executes it. A turn loop (see below) over the profile's `max_output_tokens`, timeout and retries. Events: `run.started`, then `manifest.recorded` (see Run manifest below; nothing else runs before it), per turn `model.request` (`turn`, `prompt_bytes`, `tools`, and `client_params_ignored` when a proxied call sent parameters the proxy does not forward), `model.response` (`turn`, `stop_reason`, `tool_calls`, `latency_ms`, and `provider`, `response_id`, `model` when the provider reports them), `usage.recorded` (`turn`, `input_tokens`, `output_tokens`, `total_tokens`, `cache_read_tokens`, `cache_write_tokens`, `reasoning_tokens`, and `cost_usd` when reported; `reasoning_tokens` is the part of `output_tokens` spent on reasoning and `cost_usd` is provider-reported and information only; `input_tokens` counts all prompt tokens including cached reads and writes, and the two cache fields are the parts of it served from or written to the prompt cache; events recorded before these fields existed are read as 0), `tool.call` (`turn`, `name`, `argument_bytes`), `tool.result` (`turn`, `name`, `result_bytes`, `is_error`, `duration_ms`), then `run.output`, `run.manifest`, (with `MAEF_RECORD_TRANSCRIPT=1` on the worker, `transcript.recorded` {`records`, `bytes`, `truncated`} just before `run.manifest`, or `transcript.failed` {`code`}), then the terminal `task.*` event. A call the model proxy refuses writes `model.refused` (`turn`, `code`, `stop`) and no `model.request` (see "Model proxy"). 

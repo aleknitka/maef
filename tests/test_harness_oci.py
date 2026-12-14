@@ -17,16 +17,18 @@ import pytest
 
 from helpers import repin
 from maef_api import harnesses
-from maef_api.adapters.base import ModelResponse
+from maef_api.adapters.base import ModelResponse, ToolCall
 from maef_api.artifacts import LocalArtifactStore
 from maef_api.bench import trace
 from maef_api.channel import LocalChannel
 from maef_api.ledger import Ledger
-from maef_api.models import AgentDefinition, Budget
+from maef_api.mcp import ADMISSION_ALLOWANCE_BYTES
+from maef_api.models import AgentDefinition, Budget, McpServerManifest
 from maef_api.proxy import ProxyRegistry, make_proxy_app, serve_proxy_unix
 from maef_api.registry import SandboxProfileRegistry
-from maef_api.sandbox import RELAY_SOCKET_DIR, ModelRelaySpec, detect_sandbox
+from maef_api.sandbox import EGRESS_PROXY_IMAGE, RELAY_SOCKET_DIR, ModelRelaySpec, detect_sandbox
 from maef_api.worker import Worker
+from test_mcp import mcp_pinned
 from test_run_execution import definition
 
 SANDBOX = detect_sandbox()
@@ -205,3 +207,113 @@ def test_relay_reaches_the_proxy_socket_and_only_the_relay_has_the_socket_direct
         server.stop()
         shutil.rmtree(directory, ignore_errors=True)
     assert _labelled(run_id) == []
+
+
+# --- H.5: the run's MCP servers, reached through the worker, behind the same egress proxy as the built-in loop ---
+
+# A minimal stdio MCP server: `echo` returns its text; `fetch` opens a URL through the container's proxy settings
+# (HTTPS_PROXY is set on an allowlist network) and reports the failure class. Kept under the 1 KiB argument cap.
+LAB_SERVER = (
+    "import json,sys,urllib.request as u\n"
+    "T=[{'name':n,'description':n,'inputSchema':{'type':'object','properties':{'text':{'type':'string'},"
+    "'url':{'type':'string'}}}} for n in('echo','fetch')]\n"
+    "for l in sys.stdin:\n"
+    " m=json.loads(l)\n"
+    " if 'id' not in m:continue\n"
+    " k,p=m['method'],m.get('params',{});r={}\n"
+    " if k=='initialize':r={'protocolVersion':p['protocolVersion'],'capabilities':{'tools':{}},"
+    "'serverInfo':{'name':'lab','version':'1'}}\n"
+    " elif k=='tools/list':r={'tools':T}\n"
+    " elif k=='tools/call':\n"
+    "  a=p['arguments']\n"
+    "  try:s='echo:'+a['text'] if p['name']=='echo' else u.urlopen(a['url'],timeout=10).read(100).decode()\n"
+    "  except Exception as e:s='blocked:'+type(e).__name__\n"
+    "  r={'content':[{'type':'text','text':s}]}\n"
+    " print(json.dumps({'jsonrpc':'2.0','id':m['id'],'result':r}),flush=True)\n"
+)
+BLOCKED_HOST = "evil.example.test"
+
+
+class McpScriptedModel:
+    """Calls the MCP `echo` tool, then `fetch` on a host outside the allowlist, then answers."""
+
+    def __init__(self):
+        self.calls = 0
+
+    def converse(self, **kw):
+        self.calls += 1
+        if self.calls == 1:
+            call = ToolCall("c1", "mcp__lab__echo", {"text": "hi"})
+        elif self.calls == 2:
+            call = ToolCall("c2", "mcp__lab__fetch", {"url": f"https://{BLOCKED_HOST}/"})
+        else:
+            return ModelResponse(text=ANSWER, tool_calls=(), stop_reason="end_turn", input_tokens=11, output_tokens=6)
+        return ModelResponse(text="", tool_calls=(call,), stop_reason="tool_use", input_tokens=11, output_tokens=6)
+
+
+def test_external_harness_uses_the_mcp_container_and_the_egress_proxy_blocks_an_off_list_fetch(
+    tmp_path, framework_image, monkeypatch
+):
+    harness, _image = framework_image
+    monkeypatch.setenv("MAEF_RECORD_TRANSCRIPT", "1")
+    manifest = McpServerManifest(
+        schema_version="maef.dev/v1alpha1",
+        id="lab",
+        version="1",
+        transport="stdio",
+        image=EGRESS_PROXY_IMAGE,
+        command=["python", "-u", "-c", LAB_SERVER],
+        network="allowlist",
+        allowed_hosts=["docs.python.org"],
+        permission="read-only",
+    )
+    store = Ledger(tmp_path / "oci.db")
+    store.ensure_account("default", 1_000_000)
+    base = mcp_pinned(manifest)
+    agent = AgentDefinition(
+        **{**base.agent.model_dump(), "runtime": {**base.agent.runtime.model_dump(), "harness": harness}}
+    )
+    pinned = repin(base, agent, sandbox=profile())
+    run_id = store.admit(
+        pinned,
+        Budget(max_tokens=500_000, max_turns=10),
+        prompt_bytes=28 + ADMISSION_ALLOWANCE_BYTES,
+        instruction="fetch things",
+    )
+    channel = LocalChannel(store, artifacts=LocalArtifactStore(tmp_path / "blobs"))
+    model = McpScriptedModel()
+    worker = Worker(channel, lambda p: model, worker_id="w1", sandbox=SANDBOX)
+    try:
+        assert worker.run_once() is True
+    finally:
+        worker.close()
+    detail = store.get(run_id)
+    assert (detail.status, detail.terminal_reason) == ("succeeded", "completed"), [e.type for e in detail.events]
+    types = [e.type for e in detail.events]
+    tool_events = [
+        (e.type, e.payload["name"], e.payload["server"]) for e in detail.events if e.type.startswith("tool.")
+    ]
+    assert tool_events == [
+        ("tool.call", "mcp__lab__echo", "lab"),
+        ("tool.result", "mcp__lab__echo", "lab"),
+        ("tool.call", "mcp__lab__fetch", "lab"),
+        ("tool.result", "mcp__lab__fetch", "lab"),
+    ]
+    assert types.index("mcp.started") < types.index("harness.started") < types.index("tool.call")
+    # the blocked fetch: recorded as the same egress summary the built-in loop records, naming the host (and only that)
+    summary = next(e.payload for e in detail.events if e.type == "egress.summary")
+    assert summary["server"] == "lab" and summary["hosts"][BLOCKED_HOST] == {"deny": 1}
+    assert summary["decisions"].get("allow", 0) == 0
+
+    digest = next(
+        e.payload["digest"]
+        for e in detail.events
+        if e.type == "artifact.stored" and e.payload["name"] == "transcript.jsonl"
+    )
+    rows = trace.load(channel.artifacts.read(digest).decode("utf-8", errors="replace"))
+    tools = {r["name"]: r for r in rows if r.get("type") == "tool"}
+    assert tools["mcp__lab__echo"]["content"] == "echo:hi" and tools["mcp__lab__echo"]["is_error"] is False
+    assert tools["mcp__lab__fetch"]["content"].startswith("blocked:")
+    assert _labelled(run_id) == [] and not [
+        n for n in _rt("ps", "-a", "--format", "{{.Names}}").stdout.split() if run_id[:12] in n
+    ]
