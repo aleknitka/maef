@@ -196,6 +196,11 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("id")
     s.add_argument("--metric", required=True, metavar="NAME")
     s.add_argument("--format", choices=("text", "json"), default="text")
+    s = exp_sub.add_parser("export", help="write a self-contained bundle of an experiment (folder or .tar.gz)")
+    s.add_argument("id")
+    s.add_argument("-o", "--output", required=True, metavar="DIR|FILE.tar.gz")
+    s.add_argument("--allow-running", action="store_true", help="export an experiment that is still running")
+    s.add_argument("--redact", action="store_true", help="replace secret values found in runs with [REDACTED]")
     s = exp_sub.add_parser("list", help="stored experiments, newest first")
     s.add_argument("--json", action="store_true")
     m = sub.add_parser("metrics", help="the metric registry: list metrics, rescore runs").add_subparsers(
@@ -831,6 +836,8 @@ def _experiment_remote(client: MaefClient, args) -> int:
             print(client.experiment_report_markdown(args.id), end="")
     elif cmd == "attribute":
         return _experiment_attribute(client, args)
+    elif cmd == "export":
+        return _experiment_export(client, args)
     elif cmd == "list":
         records = client.experiment_list()
         _out(
@@ -838,6 +845,39 @@ def _experiment_remote(client: MaefClient, args) -> int:
             records,
             "\n".join(f"{r['id']}\t{r['status']}\t{r['created_at']}\t{r['question']}" for r in records),
         )
+    return EXIT_OK
+
+
+def _experiment_export(client: MaefClient, args) -> int:
+    """Write the export bundle: a `.tar.gz` file as the server built it, or its contents unpacked into a new or
+    empty folder. A refusal that is about the request (never run, still running) exits 2."""
+    import io
+    import tarfile
+
+    out = Path(args.output)
+    as_file = out.name.endswith((".tar.gz", ".tgz"))
+    if not as_file and out.exists() and (not out.is_dir() or any(out.iterdir())):
+        _err(f"error: {out} exists and is not an empty folder")
+        return EXIT_USAGE
+    try:
+        data = client.experiment_export(args.id, allow_running=args.allow_running, redact=args.redact)
+    except MaefClientError as exc:
+        if exc.code in ("experiment_not_run", "experiment_running"):
+            _err(f"error: {exc}")
+            return EXIT_USAGE
+        raise
+    if as_file:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(data)
+    else:
+        out.mkdir(parents=True, exist_ok=True)
+        with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
+            for member in tar.getmembers():
+                member.name = member.name.partition("/")[2]  # drop the bundle's top folder
+            tar.extractall(
+                out, members=[m for m in tar.getmembers() if m.name], filter="data"
+            )  # our own bytes, "data" filter
+    _err(f"wrote {out}")
     return EXIT_OK
 
 

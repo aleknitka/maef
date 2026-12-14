@@ -351,6 +351,13 @@ class Ledger:
             ]
         return RunDetail.model_validate({**_record(self.d, row), "events": events})
 
+    def run_task(self, run_id: str) -> TaskPayload | None:
+        """The task stored at admission (the pinned definition, instruction and budget), or None when the run is
+        unknown or has none (a legacy run). Never carries credentials."""
+        with self.connect() as conn:
+            row = conn.execute("SELECT task FROM runs WHERE id=?", (run_id,)).fetchone()
+        return TaskPayload.model_validate_json(row["task"]) if row and row["task"] else None
+
     def status(self, run_id: str) -> str | None:
         """The run's status, or None for an unknown run. Cheap: one indexed read."""
         with self.connect() as conn:
