@@ -48,7 +48,7 @@ from .auth import (
 )
 from .definitions import Definitions
 from .drafts import MAX_FILE_BYTES, DraftNotFound, DraftRejected, Drafts
-from .experiments import attribution
+from .experiments import attribution, crate
 from .experiments import export as export_service
 from .experiments import report as report_service
 from .experiments import service as experiments_service
@@ -865,13 +865,30 @@ def get_experiment_report(experiment_id: str, format: Literal["json", "md"] = "j
 
 
 @app.get("/api/v1/experiments/{experiment_id}/export", response_class=Response, dependencies=[read_access])
-def export_experiment(experiment_id: str, allow_running: bool = False, redact: bool = False):
+def export_experiment(
+    experiment_id: str,
+    allow_running: bool = False,
+    redact: bool = False,
+    author_name: str | None = None,
+    author_orcid: str | None = None,
+    author_affiliation: str | None = None,
+    license: str | None = None,  # the query parameter's name
+):
     """The experiment as a deterministic `.tar.gz` bundle in open formats (see experiments/export.py). 409
     `experiment_not_run`, `experiment_running` (unless `allow_running`) and `export_contains_secret` (unless
-    `redact`). Like the report, a missing report is built from stored data, which may score runs."""
+    `redact`). `author_*` (all optional) name the person in the RO-Crate and CITATION.cff, `license` an SPDX id or URL
+    (default: the project's); nothing is read from the environment. Like the report, a missing report is built from
+    stored data, which may score runs."""
     try:
         data = export_service.export_tar_gz(
-            ledger, artifacts, runs, experiment_id, allow_running=allow_running, redact=redact
+            ledger,
+            artifacts,
+            runs,
+            experiment_id,
+            allow_running=allow_running,
+            redact=redact,
+            author=crate.make_author(author_name, author_orcid, author_affiliation),
+            license_id=license,
         )
     except experiments_service.ExperimentError as exc:
         raise _experiment_error(exc) from exc

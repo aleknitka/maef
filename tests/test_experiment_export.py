@@ -16,7 +16,7 @@ from maef_api.experiments import export as exp_export
 from test_experiment_cli import fake  # noqa: F401  # the fixture
 
 PLANTED = "sk-or-PLANTED0123456789abcdef"
-OPEN_SUFFIXES = (".md", ".json", ".jsonl", ".csv", ".yaml", ".yml", "SHA256SUMS")
+OPEN_SUFFIXES = (".md", ".json", ".jsonl", ".csv", ".yaml", ".yml", ".cff", "SHA256SUMS")
 
 
 @pytest.fixture

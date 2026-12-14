@@ -2099,34 +2099,40 @@ exited with any code but 0 or 1, was killed, or passed its output cap), `model_p
 
 `tool_calls` and `tool_results` come from the transcript when it exists (`arguments`, `exit_code`, `stdout`, `stderr`), and from the events otherwise (`argument_bytes`, `result_bytes`). `running` is the cumulative total through that turn; `totals` is the last one.
 
-## Experiment export (implemented, phase 5.1, maef#465)
+## Experiment export (implemented, phases 5.1 and 5.2, maef#465 and maef#469)
 
 A bundle of one experiment that opens without MAEF: plain files in open formats, and run artifacts as their original
-bytes. Code: `experiments/export.py` (`build_bundle`, `to_tar_gz`, `verify_checksums`, `known_secrets`), `main.py` (the
-route), `client.py` (`experiment_export`) and `cli.py` (`maef experiment export`).
+bytes. Code: `experiments/export.py` (`build_bundle`, `to_tar_gz`, `verify_checksums`, `known_secrets`),
+`experiments/crate.py` (the RO-Crate and CITATION.cff, see below), `main.py` (the route), `client.py`
+(`experiment_export`) and `cli.py` (`maef experiment export`).
 
 ### Route
 
 | Method and path | Scope | Purpose | Errors |
 |---|---|---|---|
-| `GET /api/v1/experiments/{id}/export?allow_running=&redact=` | `read` | The bundle as a deterministic `.tar.gz`, with one top folder named after the experiment id. `allow_running` and `redact` are `true` or `false` (both default to `false`). | 404 for an unknown experiment; 409 `experiment_not_run`; 409 `experiment_running` (unless `allow_running`); 409 `export_contains_secret` (unless `redact`); 409 `export_unsafe_name` |
+| `GET /api/v1/experiments/{id}/export?allow_running=&redact=&author_name=&author_orcid=&author_affiliation=&license=` | `read` | The bundle as a deterministic `.tar.gz`, with one top folder named after the experiment id. `allow_running` and `redact` are `true` or `false` (both default to `false`). `author_name`, `author_orcid` and `author_affiliation` are optional and name the person in the RO-Crate and CITATION.cff. `license` is an SPDX id or an http(s) URL (default: the project's licence). | 404 for an unknown experiment; 409 `experiment_not_run`; 409 `experiment_running` (unless `allow_running`); 409 `export_contains_secret` (unless `redact`); 409 `export_unsafe_name`; 422 `export_bad_author`; 422 `export_bad_license` |
 
 - `experiment_not_run`: the experiment is still `planned` or has no runs.
 - `export_unsafe_name`: a stored name (a profile id, a digest, or a pinned file path) is not safe as a file name in a
   bundle. Nothing is written.
 - `export_contains_secret`: the error names the files that hold a secret value, never the value. Nothing is written.
+- `export_bad_author`: an ORCID or an affiliation is given without `author_name`; the ORCID is not an iD such as
+  `0000-0002-1825-0097` (or its `https://orcid.org/` URL); a field is longer than 200 characters or has control
+  characters. Nothing is written.
+- `export_bad_license`: `license` is neither an SPDX id nor an http(s) URL of at most 300 characters. Nothing is written.
 
 ### CLI and client
 
 | Command or method | Purpose |
 |---|---|
-| `maef experiment export ID -o DIR\|FILE.tar.gz [--allow-running] [--redact]` | Writes the bundle. A path ending in `.tar.gz` or `.tgz` is written as the server built it. Any other path is unpacked into a new or empty folder, without the top folder; a non-empty folder is refused. Exit 2 for `experiment_not_run` and `experiment_running`, and for a non-empty folder. Exit 1 for any other API error (for example a secret refusal). Needs `MAEF_API_URL` and a token with `read`. |
-| `MaefClient.experiment_export(id, *, allow_running=False, redact=False) -> bytes` | Returns the bytes of the `.tar.gz`. Raises `MaefClientError` on an error response. |
+| `maef experiment export ID -o DIR\|FILE.tar.gz [--allow-running] [--redact] [--author-name NAME] [--author-orcid ID] [--author-affiliation ORG] [--license SPDX\|URL]` | Writes the bundle. A path ending in `.tar.gz` or `.tgz` is written as the server built it. Any other path is unpacked into a new or empty folder, without the top folder; a non-empty folder is refused. Exit 2 for `experiment_not_run`, `experiment_running`, `export_bad_author`, `export_bad_license`, and for a non-empty folder. Exit 1 for any other API error (for example a secret refusal). Needs `MAEF_API_URL` and a token with `read`. |
+| `MaefClient.experiment_export(id, *, allow_running=False, redact=False, author_name=None, author_orcid=None, author_affiliation=None, license=None) -> bytes` | Returns the bytes of the `.tar.gz`. Raises `MaefClientError` on an error response. |
 
 ### Layout
 
 ```
 README.md  spec.yaml  experiment.json  scores.csv  report.md  report.json  SHA256SUMS
+ro-crate-metadata.json  CITATION.cff
 definitions/<definition digest>/{agent.yaml, definition.json, files/..., mcp/<id>.yaml, overlay.json?}
 profiles/models/<id>.yaml   profiles/sandboxes/<id>.yaml
 runs/<run id>/{manifest.json, events.jsonl, transcript.jsonl?, artifacts.json, artifacts/<NN>-<name>}
@@ -2145,7 +2151,62 @@ runs/<run id>/{manifest.json, events.jsonl, transcript.jsonl?, artifacts.json, a
 - `report.md` and `report.json` are the stored report when one exists. Otherwise a report is built from the stored data
   and is not stored. It is dated by the end of the experiment's last run, so the bundle does not depend on the time of
   export.
-- `SHA256SUMS` lists the sha256 of every other file. It is checked with `sha256sum -c SHA256SUMS`, from the folder.
+- `SHA256SUMS` lists the sha256 of every other file, including `ro-crate-metadata.json` and `CITATION.cff`. It is
+  checked with `sha256sum -c SHA256SUMS`, from the folder.
+
+### RO-Crate, CITATION.cff and provenance (5.2, maef#469)
+
+Every bundle also holds two files at its root.
+
+- `ro-crate-metadata.json` is an RO-Crate 1.1 description (`conformsTo` `https://w3id.org/ro/crate/1.1`). Its `@graph`
+  is the descriptor, then the root `./`, then every other entity sorted by `@id`. Every file is a `File` with
+  `encodingFormat`, `contentSize` and `sha256`. Every folder is a `Dataset` with `hasPart`. The root carries `name`,
+  `description`, `identifier`, `datePublished`, `license`, `citation` (the CITATION.cff), `author` when a person is
+  given, and `mentions` (the actions).
+- `CITATION.cff` is Citation File Format 1.2.0, with `type: dataset`, a title made of the experiment id and question,
+  `date-released`, `authors`, and a licence (`license` for an SPDX id, `license-url` for a URL).
+- `datePublished` and the CFF `date-released` are the latest run's `finished_at`, or the experiment's `created_at`
+  when no run has finished. The clock is never read, so the bundle stays byte-identical.
+
+Provenance follows the Process Run Crate pattern, with W3C PROV-O terms (`prov:wasInformedBy`) where RO-Crate has none:
+
+- One `CreateAction` per run (`#run-<run id>`). Its `agent` is `#maef` and the person, when given. Its `instrument` is
+  `#maef` and the run's model profile (`#model-…`, a `SoftwareApplication` with `subjectOf` the profile file and
+  `version` the model name). Its `object` is `spec.yaml`, and the definition's `agent.yaml` and `definition.json`. Its
+  `result` is every file under `runs/<run id>/`. It has `startTime`, `endTime` and `actionStatus` (succeeded or failed).
+- `#scoring` is a `CreateAction` with `prov:wasInformedBy` every run action. Its `object` is the run folders, and its
+  `result` is `scores.csv`.
+- `#reporting` is a `CreateAction` with `prov:wasInformedBy` `#scoring`. Its `object` is `scores.csv` and `spec.yaml`,
+  and its `result` is `report.json` and `report.md`.
+
+Person:
+
+- The person comes only from `author_name`, `author_orcid` and `author_affiliation` (CLI flags or the query parameters
+  of the route). Nothing is read from git config, the OS user or the environment.
+- With a name, the crate has a `Person` entity. Its `@id` is the ORCID URL when an ORCID is given, otherwise
+  `#person-<first 12 hex digits of the sha256 of the name>`. The CFF lists the author with `family-names`,
+  `given-names` (split at the last space), `orcid` and `affiliation`.
+- Without a name, no `Person` is written, and CITATION.cff names the team from pyproject's `authors` (`The MAEF
+  Authors`).
+
+Licence:
+
+- `license` (CLI `--license`, query `license=`) is an SPDX id such as `MIT`, or an http(s) URL.
+- The default is the project's `license` in pyproject (`Apache-2.0` in this checkout), then the installed package's
+  `License-Expression`. If neither gives an id, the bundle states no licence.
+- An SPDX id becomes a `CreativeWork` at `https://spdx.org/licenses/<id>.html`, referenced by the root. A URL is used
+  as the licence's `@id`, and CFF gets `license-url` instead of `license`.
+
+Hashes:
+
+- The crate lists every file of the bundle, including `CITATION.cff`, except itself and `SHA256SUMS`. The descriptor
+  `ro-crate-metadata.json` is not a data entity, because the crate cannot contain its own hash.
+- `SHA256SUMS` is computed last. It covers `ro-crate-metadata.json` and `CITATION.cff`.
+- The secret scan covers the new files too.
+
+Validation: the `dev` group pins `roc-validator==0.14.0` (which also pins `rich` to 14.3.4). A test runs it at profile
+`ro-crate-1.1` and level `REQUIRED` (38 checks pass), and is skipped when it is not installed. The structural tests
+always run.
 
 ### Determinism
 
@@ -2166,4 +2227,4 @@ no time and no file name. Folder mode and tarball mode produce the same files.
 
 ### Not implemented yet
 
-- RO-Crate and PROV metadata (5.2). `maef experiment rerun` (5.5).
+- `maef experiment rerun` (5.5).

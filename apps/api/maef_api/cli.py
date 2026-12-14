@@ -216,6 +216,10 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("-o", "--output", required=True, metavar="DIR|FILE.tar.gz")
     s.add_argument("--allow-running", action="store_true", help="export an experiment that is still running")
     s.add_argument("--redact", action="store_true", help="replace secret values found in runs with [REDACTED]")
+    s.add_argument("--author-name", metavar="NAME", help="name the person in ro-crate-metadata.json and CITATION.cff")
+    s.add_argument("--author-orcid", metavar="ID", help="the author's ORCID iD (needs --author-name)")
+    s.add_argument("--author-affiliation", metavar="ORG", help="the author's affiliation (needs --author-name)")
+    s.add_argument("--license", metavar="SPDX|URL", help="licence of the bundle (default: the project's licence)")
     s = exp_sub.add_parser("list", help="stored experiments, newest first (filters combine with AND)")
     _search_args(s)
     s.add_argument("--json", action="store_true")
@@ -921,9 +925,17 @@ def _experiment_export(client: MaefClient, args) -> int:
         _err(f"error: {out} exists and is not an empty folder")
         return EXIT_USAGE
     try:
-        data = client.experiment_export(args.id, allow_running=args.allow_running, redact=args.redact)
+        data = client.experiment_export(
+            args.id,
+            allow_running=args.allow_running,
+            redact=args.redact,
+            author_name=args.author_name,
+            author_orcid=args.author_orcid,
+            author_affiliation=args.author_affiliation,
+            license=args.license,
+        )
     except MaefClientError as exc:
-        if exc.code in ("experiment_not_run", "experiment_running"):
+        if exc.code in ("experiment_not_run", "experiment_running", "export_bad_author", "export_bad_license"):
             _err(f"error: {exc}")
             return EXIT_USAGE
         raise
