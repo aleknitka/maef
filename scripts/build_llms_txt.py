@@ -20,10 +20,29 @@ FULL = DOCS / "llms-full.txt"
 HEADER = "# MAEF documentation"
 
 
+def excluded() -> set[str]:
+    """The documents mkdocs.yml keeps out of the published site; the bundle follows the same rule."""
+    names: set[str] = set()
+    inside = False
+    for line in (ROOT / "mkdocs.yml").read_text(encoding="utf-8").splitlines():
+        if line.startswith("exclude_docs:"):
+            inside = True
+        elif inside and line.startswith(" "):
+            names.add(line.strip())
+        elif inside:
+            break
+    return names
+
+
 def sources() -> list[Path]:
-    """Every document, in the order the bundle keeps them."""
+    """Every published document, in the order the bundle keeps them."""
+    skip = excluded()
     manual = DOCS / "MANUAL.md"
-    others = sorted(p for p in DOCS.glob("*.md") if p != manual)
+
+    def published(path: Path) -> bool:
+        return not any(path.relative_to(DOCS).as_posix().startswith(s) for s in skip)
+
+    others = sorted(p for p in DOCS.glob("*.md") if p != manual and published(p))
     return [ROOT / "README.md", manual, *others, CONTRACTS]
 
 

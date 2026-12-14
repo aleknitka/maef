@@ -18,19 +18,40 @@ def test_committed_bundles_are_current():
     assert done.returncode == 0, done.stdout + done.stderr
 
 
-def test_every_document_is_in_the_bundle():
+# Mirrors `exclude_docs` in mkdocs.yml: internal plans and design notes are not published, nor bundled.
+UNPUBLISHED = {
+    "AGENTS_AS_CODE.md",
+    "BACKEND_PLAN.md",
+    "ENTERPRISE_SDLC_REPORT.md",
+    "HARNESS_SENSITIVITY.md",
+    "HER_BENCH.md",
+    "M1_PLAN.md",
+    "PLAN_OF_ACTION.md",
+    "PRODUCT.md",
+    "ROADMAP.md",
+    "TRACKING.md",
+    "USE_CASES.md",
+}
+
+
+def test_every_published_document_is_in_the_bundle():
     full = (ROOT / "docs" / "llms-full.txt").read_text(encoding="utf-8")
     for path in sorted((ROOT / "docs").glob("*.md")):
-        assert f"# Source: docs/{path.name}" in full
+        marker = f"# Source: docs/{path.name}"
+        if path.name in UNPUBLISHED:
+            assert marker not in full, f"{path.name} is internal and must not be published"
+        else:
+            assert marker in full
     assert "# Source: README.md" in full
     assert "# Source: packages/contracts/CONTRACTS.md" in full
     assert full.index("# Source: README.md") < full.index("# Source: docs/MANUAL.md")
 
 
-def test_the_index_lists_every_document():
+def test_the_index_lists_every_published_document():
     index = (ROOT / "docs" / "llms.txt").read_text(encoding="utf-8")
     for path in sorted((ROOT / "docs").glob("*.md")):
-        assert f"(docs/{path.name})" in index
+        if path.name not in UNPUBLISHED:
+            assert f"(docs/{path.name})" in index
 
 
 def test_the_site_nav_lists_every_document():

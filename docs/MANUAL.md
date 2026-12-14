@@ -205,7 +205,4 @@ The API and worker print to their terminals; a run's own events are in the ledge
 | [STATISTICS.md](STATISTICS.md) | How arms are compared, and power |
 | [BENCHMARKS.md](BENCHMARKS.md) | Task families, hidden grading and the TDD trace |
 | [HARNESSES.md](HARNESSES.md) | Running other agent frameworks inside MAEF |
-| [USE_CASES.md](USE_CASES.md) | What MAEF is used for |
-| [ROADMAP.md](ROADMAP.md) | What MAEF is for and what comes next |
-| [PRODUCT.md](PRODUCT.md) | The product requirements |
 | [../packages/contracts/CONTRACTS.md](../packages/contracts/CONTRACTS.md) | Exact file and API formats |

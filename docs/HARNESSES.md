@@ -8,7 +8,7 @@ of [PLAN_OF_ACTION.md](PLAN_OF_ACTION.md).
 ## Status
 
 - **H.1, the model proxy: implemented** (`apps/api/maef_api/proxy.py`, with the accounting in `model_call.py`).
-  An OpenAI-compatible `/v1/chat/completions` and `/v1/responses` (maef#513) over the run's `ModelAdapter`.
+  An OpenAI-compatible `/v1/chat/completions` and `/v1/responses` over the run's `ModelAdapter`.
   The harness holds a run-scoped bearer key that works only while the run is attached and is revoked at run end.
   Every call goes through `ModelAccountant.call`, the same code as the built-in loop, so events, usage, transcript
   and budget match a direct run. A golden test shows a proxied run gives the same events, tokens, transcript and
@@ -36,17 +36,17 @@ of [PLAN_OF_ACTION.md](PLAN_OF_ACTION.md).
   files to the prompt), a read-only `read_agent_file` tool over `/maef`. It writes `/workspace/out/output.md`.
   The same OCI test covers it: run succeeds, every call counted, TDD trace reads the transcript, manifest records
   the framework and version. Its image is built locally too (`MAEF_ALLOW_UNPINNED_IMAGES=1`).
-- **H.5, MCP for external harnesses: implemented** (maef#452). `deepagents` and `strands` use the run's MCP servers
+- **H.5, MCP for external harnesses: implemented**. `deepagents` and `strands` use the run's MCP servers
   through the worker's `/mcp/<id>` endpoint on the model proxy; see "MCP servers" below. An OCI test covers both
   harnesses with a stdlib test MCP server. The live `research-analyst` fetch run is not done (it needs internet and a
   model).
-- **H.7, the Claude Code arm: implemented** (maef#516; `harnesses/claude-code/`: the `Containerfile` installing
+- **H.7, the Claude Code arm: implemented** (`harnesses/claude-code/`: the `Containerfile` installing
   `@anthropic-ai/claude-code` 2.1.346 at build time - proprietary, never redistributed - and `entry.js` behind
   `maef-harness-run`). It maps the run's proxy URL and key to `ANTHROPIC_BASE_URL` / `ANTHROPIC_AUTH_TOKEN`
   (stripping the OpenAI-style `/v1`), installs the skills under `~/.claude/skills`, writes the system prompt to
   `~/.claude/CLAUDE.md` and runs `claude -p <instruction> --dangerously-skip-permissions` (the container is the
   sandbox). The OCI test runs it on the fake model through the proxy. The terms question is still the owner's call before this ships.
-- **H.7, the Codex CLI arm: implemented** (maef#515; `harnesses/codex/`: the `Containerfile` installing
+- **H.7, the Codex CLI arm: implemented** (`harnesses/codex/`: the `Containerfile` installing
   `@openai/codex` 0.177.4 on the pinned Debian node image, since the npm package ships glibc binaries, and `entry.js`
   behind `maef-harness-run`). It writes `$CODEX_HOME/config.toml` with `model_provider = "maef"` and a
   `[model_providers.maef]` block (`base_url` = the run's proxy URL, `env_key = "OPENAI_API_KEY"`, `wire_api =
@@ -57,7 +57,7 @@ of [PLAN_OF_ACTION.md](PLAN_OF_ACTION.md).
   `codex-config.toml` artifact. Codex sends `namespace` and `web_search` tools on every call; the proxy drops them and
   names them in the ignored parameters. MCP servers are refused. The OCI test runs it on the fake model through the
   proxy.
-- **H.6 (fair comparison): spec and fake-model run done (maef#467); the paid run is pending the owner's approval.**
+- **H.6 (fair comparison): spec and fake-model run done; the paid run is pending the owner's approval.**
   The spec is `experiments/examples/harness-comparison.yaml` (135 runs), with a 9-run pilot in
   `harness-comparison-pilot.yaml`. The arms differ only in `runtime.harness`. The fake-model OCI test runs all three
   harnesses, and their manifests are equal apart from `harness` and the agent digest, which covers the overlay. The
@@ -240,8 +240,8 @@ which is an infrastructure ending (`harness_error:3`).
 | H.2 | Harness seam | `runtime.harness` and `harness_options` in the schema and lint; the worker provisions a harness container, writes `/maef/run.json`, mounts skills read-only, collects outputs, maps exit status; manifest fields | M | a stub harness image (a 20-line script calling the proxy) completes a run end to end |
 | H.3 | Deep Agents adapter | `harnesses/deepagents/`: locked dependencies, image pinned by digest, `maef-harness-run` mapping the table above | M | `tdd-engineer` with `harness: deepagents` runs on the fake model; the TDD trace reads its transcript |
 | H.4 | Strands adapter | `harnesses/strands/`: same for `strands-agents[openai]` | M | same check with `harness: strands` |
-| H.5 | MCP for external harnesses (done, maef#452) | connect both adapters to MAEF's MCP containers, through the worker's endpoint for each server (see "MCP servers") | S | `research-analyst` runs under each harness with the fetch MCP behind the allowlist. The OCI test covers both harnesses on a stdlib test server; the live run is not done |
-| H.6 | Fair comparison (spec and fake run done, maef#467) | an experiment spec with three arms (maef, deepagents, strands), same model and seeds; report per harness | S | the spec lints and runs on the fake model: done. The paid run is pending the owner's approval of the model (worst case $0.25 for the pilot and $3.78 for the full run; expected about $0.03 and $0.45) |
+| H.5 | MCP for external harnesses (done) | connect both adapters to MAEF's MCP containers, through the worker's endpoint for each server (see "MCP servers") | S | `research-analyst` runs under each harness with the fetch MCP behind the allowlist. The OCI test covers both harnesses on a stdlib test server; the live run is not done |
+| H.6 | Fair comparison (spec and fake run done) | an experiment spec with three arms (maef, deepagents, strands), same model and seeds; report per harness | S | the spec lints and runs on the fake model: done. The paid run is pending the owner's approval of the model (worst case $0.25 for the pilot and $3.78 for the full run; expected about $0.03 and $0.45) |
 
 Order: H.1 → H.2 → H.3 and H.4 in parallel → H.5 → H.6. H.1–H.4 need the run manifest (2.1) and are safest after
 the budget fixes (1.1, 1.2), because the proxy becomes the budget's enforcement point for external harnesses.
@@ -283,7 +283,7 @@ but they speak different wire protocols, and MAEF's proxy speaks only one of the
 
 ### The proxy gap
 
-MAEF's proxy speaks `/v1/chat/completions`, `/v1/responses` (maef#513) and `/v1/messages` (maef#514), all over the
+MAEF's proxy speaks `/v1/chat/completions`, `/v1/responses` and `/v1/messages`, all over the
 same accounting path, so both CLIs can be pointed at it. Codex needs `wire_api = "responses"`, since current Codex
 no longer supports `"chat"`. The chat route stays for other clients.
 
@@ -297,9 +297,9 @@ no longer supports `"chat"`. The chat route stays for other clients.
 
 ### Go / no-go
 
-- **Codex CLI: go, and implemented** (maef#515, see Status). Apache-2.0, OpenAI-compatible config, a clean headless
+- **Codex CLI: go, and implemented** (see Status). Apache-2.0, OpenAI-compatible config, a clean headless
   mode. The manifest records the CLI version; the injected config is an artifact. MCP support is not wired.
-- **Claude Code: the Messages endpoint landed** (maef#514) and the harness is implemented (maef#516, see Status).
+- **Claude Code: the Messages endpoint landed** and the harness is implemented (see Status).
   What remains is the owner's terms check before it ships as an arm, and MCP support if it should have it.
 
 ## Open points

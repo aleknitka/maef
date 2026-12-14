@@ -303,7 +303,7 @@ or file error.
 
 ### Not implemented yet
 
-- Upload to MLflow (maef#458).
+- Upload to MLflow.
 
 ## Metric registry (implemented, phase 4.1; four groups and version 2 of the outcome metrics, phase 4.2)
 
@@ -597,7 +597,7 @@ The shape is `AttributionReport`, described by `schemas/experiment-attribution.s
 - `cells[]`: `arm`, `levels`, `n_runs`, `n_instances`, `mean`. `missing_cells` lists arms with no finished scored run.
   `balanced` is true when there are none and every cell has the same count.
 
-## Held-out seed splits (implemented, maef#450)
+## Held-out seed splits (implemented)
 
 Tuning an agent on the same seeds it is then judged on overfits those seeds. Every seed of a task family belongs to
 one of three splits: `dev` (tune on it), `validation` (choose between candidates on it) and `test` (report final
@@ -642,7 +642,7 @@ Each acknowledged create writes one row to `experiment_test_uses` (`agents`, `fa
 `acknowledged`, `principal`, `client`) and one audit row, `experiment.test_split_use`, whose outcome holds the reason,
 the agents and the family. A resume (`--resume`) is not a new use, because it creates nothing.
 
-A legacy spec (neither `split` nor `splits`) is not guarded, since it ran every seed before maef#450. If its plan has
+A legacy spec (neither `split` nor `splits`) is not guarded, since it ran every seed before held-out splits existed. If its plan has
 hash-rule test seeds, the use is still counted and recorded with `acknowledged` false. The audit outcome starts with
 `unacknowledged`. The CLI prints this warning before the run:
 
@@ -666,13 +666,13 @@ The Markdown shows the headline under `## Arms (validation and test only)`, and 
 ### The optimiser hook
 
 `splits.scores_visible_to_optimiser(slots, scores)` returns only the scores of `dev` slots. The agent optimiser
-(maef#459) must read run scores through it, so that validation and test scores never shape the next candidate.
+The improvement loop must read run scores through it, so that validation and test scores never shape the next candidate.
 
 ### Migrations
 
 Stored splits and the `experiment_test_uses` table are SQLite migration 17 and PostgreSQL migration 10.
 
-## Index search (implemented, maef#453, task 5.4)
+## Index search (implemented, task 5.4)
 
 `GET /api/v1/experiments` and `GET /api/v1/runs` take filter query parameters. There are no new routes. The same
 filters drive `maef experiment list` and `maef runs search`. Code: `search.py` (the filters and the SQL they become;
@@ -1328,7 +1328,7 @@ In the example, `with-skill` and `without-skill` differ only in `skills`. The pl
 That line lists every factor whose value differs between arms, in the order above. A spec that compares harnesses
 (`harness-comparison.yaml`) prints `factors under test: harness`.
 
-`harness` and `runtime_settings` were added with the harness comparison (H.6, maef#467). Before them, a spec could not
+`harness` and `runtime_settings` were added with the harness comparison (H.6). Before them, a spec could not
 declare a model setting, `skills_mode` or a harness as fixed, so an arm could change one without the lint noticing.
 A factorial spec whose factor changes `skills_mode` lists `runtime_settings` among its factors.
 
@@ -1902,7 +1902,7 @@ loop shows them. The urls are not in `run.json`.
 
 **Run lifecycle:** `admitted` (queued, claimable) -> `leased` -> `running` -> `succeeded` | `failed` | `cancelled`. Queued runs survive an API restart.
 
-**Worker protocol (`/api/v1/worker/`, `Authorization: Bearer $MAEF_WORKER_CREDENTIAL`, a per-worker credential; 401 if missing, wrong or revoked):** `POST claim` {} -> 200 Lease | 204 (a `worker_id` in the body is ignored: the lease binds to the credential's worker); `POST runs/{id}/heartbeat` {fencing_token}; `POST runs/{id}/events` {fencing_token, wseq, type, payload, status} -> {appended}; `POST runs/{id}/finish` {fencing_token, tokens_used, status, terminal_reason}. Conflicts are 409 `{detail: {code: "fencing" | "sequence_gap"}}`. `wseq` is the worker's own gapless counter from 1: a repeat is ignored (`appended: false`), a gap is refused. Workers may only set status `running` and may not write `task.*` or `lease.*` events. The ledger adds `lease.granted` and `lease.expired`. A lease that is not renewed within `MAEF_LEASE_SECONDS` (default 60) is swept (startup and every 10 s): the run fails as `worker_lost` and its whole reservation is charged. Before running, the worker recomputes the definition digest from the bytes in the lease, and re-derives the agent it will run from `agent.yaml` bytes, the variant and any overlay (`definitions.derive_agent`), comparing it with the lease's parsed `agent` (maef#483; detail `agent_unreadable` or `agent_mismatch`). Either failure finishes the run `failed`/`definition_mismatch` with 0 tokens, no sandbox and no model call. In-process execution (the ADR-0002 interim exception) is gone.
+**Worker protocol (`/api/v1/worker/`, `Authorization: Bearer $MAEF_WORKER_CREDENTIAL`, a per-worker credential; 401 if missing, wrong or revoked):** `POST claim` {} -> 200 Lease | 204 (a `worker_id` in the body is ignored: the lease binds to the credential's worker); `POST runs/{id}/heartbeat` {fencing_token}; `POST runs/{id}/events` {fencing_token, wseq, type, payload, status} -> {appended}; `POST runs/{id}/finish` {fencing_token, tokens_used, status, terminal_reason}. Conflicts are 409 `{detail: {code: "fencing" | "sequence_gap"}}`. `wseq` is the worker's own gapless counter from 1: a repeat is ignored (`appended: false`), a gap is refused. Workers may only set status `running` and may not write `task.*` or `lease.*` events. The ledger adds `lease.granted` and `lease.expired`. A lease that is not renewed within `MAEF_LEASE_SECONDS` (default 60) is swept (startup and every 10 s): the run fails as `worker_lost` and its whole reservation is charged. Before running, the worker recomputes the definition digest from the bytes in the lease, and re-derives the agent it will run from `agent.yaml` bytes, the variant and any overlay (`definitions.derive_agent`), comparing it with the lease's parsed `agent` (detail `agent_unreadable` or `agent_mismatch`). Either failure finishes the run `failed`/`definition_mismatch` with 0 tokens, no sandbox and no model call. In-process execution (the ADR-0002 interim exception) is gone.
 
 ## Endpoint kinds (implemented)
 `endpoint.kind`: `amazon-bedrock`, `openai-compatible` (OpenAI or any local chat/completions server; `base_url`, `token_param`) and `anthropic` (Messages API). `api_dialect` must match the kind. `base_url` must be https, or http on loopback only, with no embedded credentials. `credential_ref` is `aws:default-chain`, `none:local` or `env:NAME`; the key is read from the environment at call time and never stored or logged. HTTP errors record status and class only, never bodies. A missing `usage` block fails the call, since the budget cannot be metered. Other endpoint kinds plug in by adding a kind and an adapter.
@@ -2020,7 +2020,7 @@ Client: `MaefClient.draft_create/draft_list/draft_write/draft_review/draft_publi
 
 **Audit:** `audit_log(seq, ts, principal, action, target, outcome, client)`, append-only (UPDATE/DELETE triggers). `principal` is `token:<id>`, `worker:<id>`, `dev-unauthenticated`, `anonymous` or `local-cli` (bootstrap CLI). `action` is `METHOD /route/{template}` (CLI: `token.create|revoke`, `worker.create|revoke`); `target` the concrete path or `token:<id>`/`worker:<id>`; `outcome` `allowed`, `denied:401`, `denied:403`, `rate_limited:<count>` or `ok`/`not_found` (CLI). Recorded: every run submit/cancel, decision, experiment create and write, draft create/write/publish/discard, worker lease grant and finish, every 401/403 (up to the bounds in "Rate limits and token expiry"), and the CLI admin actions. Not recorded: bodies, tokens, idle claims, heartbeats, worker events (those are run events). `GET /api/v1/audit` returns rows after `seq`, oldest first (limit 1-1000). A mutating request whose audit row cannot be written is refused (500).
 
-**Rate limits and token expiry (6.4, maef#460).** Limits are in memory and per API process: a second process has its own counters. Each is a fixed one-minute window.
+**Rate limits and token expiry (6.4).** Limits are in memory and per API process: a second process has its own counters. Each is a fixed one-minute window.
 - **Token expiry.** `api_tokens.expires_at` (ISO 8601 with timezone; SQLite migration 19, PostgreSQL migration 12) is nullable; `NULL` means never, so existing tokens keep working. A token whose `expires_at` has passed, or whose value does not parse or has no timezone, is treated as unknown: the same 401 as a revoked token. Worker credentials have no expiry.
 - **Per token.** `MAEF_RATE_LIMIT_PER_MINUTE` (default 600) counts the requests of each verified API token. Over the limit: 429 with `Retry-After` (whole seconds to the window end), before the scope check. Audit rows: one `rate_limited:<count>` row per token per window (principal = the token), written by the next request after the window ends.
 - **Per client address (failed authentication).** `MAEF_AUTH_FAIL_LIMIT_PER_MINUTE` (default 30) counts failed authentications per socket address on API and worker routes. Once an address has used its failures, a further failing attempt gets 429 (not 401) until the window ends; it is not audited per request. The first failures of a window are audited as `denied:401` (principal `anonymous`), and the window's total is one `auth_failures_rate_limited` row, `rate_limited:<count>`.
@@ -2091,8 +2091,8 @@ Written only when the worker runs with `MAEF_RECORD_TRANSCRIPT=1`. Stored as a `
 The `served` key on an `assistant` line is the same optional object as on `model.response` (see "Served model"). It is
 absent when the provider reported nothing for that turn.
 
-**Run endings (`endings.py`, plan 1.4, maef#491):** `RunRecord.ending` is `"agent"` (the agent's own outcome), `"infrastructure"` (a loss: the platform failed the run, so the result says nothing about the agent), `"configuration"` (a loss of a different kind: the run was rejected by a deterministic fault in its setup, the provider or the definition, so it says nothing about the agent either) or `null` while the run is live. It is derived from `terminal_reason` by its base (the text before the first `:`); an unmapped reason counts as `infrastructure`. **API change:** `configuration` is a new value. Clients that switch on `ending` must handle it. Before maef#491 a configuration fault was reported as `infrastructure`. Agent: `completed`, `output_truncated`, `tokens_exhausted`, `turns_exhausted`, `duration_exhausted`, `cancelled_by_user`, `malformed_response`, `unsupported_stop_reason:<x>`, `invalid_decision`, `output_rejected:<code>`, `harness_failed` (an external harness exited 1). Infrastructure: `worker_lost`, `provider_error`, `provider_mismatch` (a provider-pinned call served outside its `order`, see Served model), `sandbox_error`, `artifact_error`, `internal_error`, `mcp_unavailable:<server>`, `credential_missing:<ENV>`, `credential_not_allowed:<ENV>`, `mcp_manifest_mismatch:<server>`, `harness_error:<code>` (an external harness
-exited with any code but 0 or 1, was killed, or passed its output cap), `model_proxy_unavailable`, plus the eval-runner reasons `api_error:<code>` and `eval_timeout`. Configuration (`CONFIGURATION_REASONS`): `setting_rejected` (a provider refused a non-optional model setting), `sandbox_unavailable`, `definition_mismatch`, `network_not_permitted` (the agent asks for network it may not have; it was an agent ending before maef#491), `setup_error:<Class>` and `provider_auth_failed`. These repeat on every attempt, so the scheduler never retries them (see Experiment scheduler). `provider_auth_failed` is set on HTTP 401 or 403 on any turn, or on HTTP 400 on turn 1 with no tokens used. That covers a request rejected outright (for example an unsupported parameter) and a malformed key. `CONFIGURATION_HINTS` gives a one-line hint for each of these reasons. A model endpoint that still fails after the adapter's retries ends `failed`/`provider_error` (the old `model_error:<Class>[:http_<n>]` text is now the `code` of a `model.error` event, `{turn, code}`); an unexpected harness exception ends `internal_error` (event `run.internal_error {code}`). An artifact store write failure (disk full) is `507 {code: "store_failed"}` on the worker artifact route and ends the run `artifact_error`. Bench reports carry `ending`; infrastructure and configuration losses are listed separately (`report.losses`) and excluded from the hidden-score summary (`report.hidden_summary`).
+**Run endings (`endings.py`, plan 1.4):** `RunRecord.ending` is `"agent"` (the agent's own outcome), `"infrastructure"` (a loss: the platform failed the run, so the result says nothing about the agent), `"configuration"` (a loss of a different kind: the run was rejected by a deterministic fault in its setup, the provider or the definition, so it says nothing about the agent either) or `null` while the run is live. It is derived from `terminal_reason` by its base (the text before the first `:`); an unmapped reason counts as `infrastructure`. **API change:** `configuration` is a new value. Clients that switch on `ending` must handle it. Before that, a configuration fault was reported as `infrastructure`. Agent: `completed`, `output_truncated`, `tokens_exhausted`, `turns_exhausted`, `duration_exhausted`, `cancelled_by_user`, `malformed_response`, `unsupported_stop_reason:<x>`, `invalid_decision`, `output_rejected:<code>`, `harness_failed` (an external harness exited 1). Infrastructure: `worker_lost`, `provider_error`, `provider_mismatch` (a provider-pinned call served outside its `order`, see Served model), `sandbox_error`, `artifact_error`, `internal_error`, `mcp_unavailable:<server>`, `credential_missing:<ENV>`, `credential_not_allowed:<ENV>`, `mcp_manifest_mismatch:<server>`, `harness_error:<code>` (an external harness
+exited with any code but 0 or 1, was killed, or passed its output cap), `model_proxy_unavailable`, plus the eval-runner reasons `api_error:<code>` and `eval_timeout`. Configuration (`CONFIGURATION_REASONS`): `setting_rejected` (a provider refused a non-optional model setting), `sandbox_unavailable`, `definition_mismatch`, `network_not_permitted` (the agent asks for network it may not have; it was an agent ending before, `setup_error:<Class>` and `provider_auth_failed`. These repeat on every attempt, so the scheduler never retries them (see Experiment scheduler). `provider_auth_failed` is set on HTTP 401 or 403 on any turn, or on HTTP 400 on turn 1 with no tokens used. That covers a request rejected outright (for example an unsupported parameter) and a malformed key. `CONFIGURATION_HINTS` gives a one-line hint for each of these reasons. A model endpoint that still fails after the adapter's retries ends `failed`/`provider_error` (the old `model_error:<Class>[:http_<n>]` text is now the `code` of a `model.error` event, `{turn, code}`); an unexpected harness exception ends `internal_error` (event `run.internal_error {code}`). An artifact store write failure (disk full) is `507 {code: "store_failed"}` on the worker artifact route and ends the run `artifact_error`. Bench reports carry `ending`; infrastructure and configuration losses are listed separately (`report.losses`) and excluded from the hidden-score summary (`report.hidden_summary`).
 
 **Worker retries (plan 1.2):** a worker retries a failed channel call with capped exponential backoff (1 s doubling to 8 s, jittered 0.5 to 1.0) until the lease deadline less 3 s; only a successful heartbeat extends the lease (a failed one is retried after 2 s, not a full interval). It gives up at once on a fencing or sequence-gap 409 or any 4xx other than 408 and 429; otherwise only when the lease is spent, and the sweep then settles the run `worker_lost` charging recorded usage.
 
@@ -2121,7 +2121,7 @@ exited with any code but 0 or 1, was killed, or passed its output cap), `model_p
 
 `tool_calls` and `tool_results` come from the transcript when it exists (`arguments`, `exit_code`, `stdout`, `stderr`), and from the events otherwise (`argument_bytes`, `result_bytes`). `running` is the cumulative total through that turn; `totals` is the last one.
 
-## Experiment export (implemented, phases 5.1 and 5.2, maef#465 and maef#469)
+## Experiment export (implemented, phases 5.1 and 5.2)
 
 A bundle of one experiment that opens without MAEF: plain files in open formats, and run artifacts as their original
 bytes. Code: `experiments/export.py` (`build_bundle`, `to_tar_gz`, `verify_checksums`, `known_secrets`),
@@ -2176,7 +2176,7 @@ runs/<run id>/{manifest.json, events.jsonl, transcript.jsonl?, artifacts.json, a
 - `SHA256SUMS` lists the sha256 of every other file, including `ro-crate-metadata.json` and `CITATION.cff`. It is
   checked with `sha256sum -c SHA256SUMS`, from the folder.
 
-### RO-Crate, CITATION.cff and provenance (5.2, maef#469)
+### RO-Crate, CITATION.cff and provenance (5.2)
 
 Every bundle also holds two files at its root.
 

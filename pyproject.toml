@@ -57,6 +57,7 @@ dev = [
     "roc-validator==0.14.0",
 ]
 docs = [
+    "mkdocs-glightbox>=0.5.3",
     "mkdocs-include-markdown-plugin>=7.3.2",
     "mkdocs-material>=9.8.2",
 ]

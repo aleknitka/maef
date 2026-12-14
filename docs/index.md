@@ -17,7 +17,6 @@ everyday workflows.
 | know what is protected and what is not | [SECURITY.md](SECURITY.md) |
 | run another agent framework inside MAEF | [HARNESSES.md](HARNESSES.md) |
 | check an exact file or API format | [Contracts](contracts.md) |
-| see where the project is going | [ROADMAP.md](ROADMAP.md) and [PLAN_OF_ACTION.md](PLAN_OF_ACTION.md) |
 
 ## For agents
 

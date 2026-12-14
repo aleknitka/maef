@@ -16,6 +16,7 @@ theme:
     - search.highlight
     - content.code.copy
 
+
 markdown_extensions:
   - admonition
   - tables
@@ -27,6 +28,22 @@ markdown_extensions:
 plugins:
   - search
   - include-markdown
+  - glightbox
+
+# Not published: plans, design notes, decision records and status reports. They stay in the repository.
+exclude_docs: |
+  AGENTS_AS_CODE.md
+  BACKEND_PLAN.md
+  ENTERPRISE_SDLC_REPORT.md
+  HARNESS_SENSITIVITY.md
+  HER_BENCH.md
+  M1_PLAN.md
+  PLAN_OF_ACTION.md
+  PRODUCT.md
+  ROADMAP.md
+  TRACKING.md
+  USE_CASES.md
+  adr/
 
 # Some documents link to files outside docs/ (agents/, packages/contracts/): they work on GitHub but
 # cannot resolve inside the site, so those links are reported as info, not warnings.
@@ -35,36 +52,17 @@ validation:
     not_found: info
     unrecognized_links: info
 
+# Only what a user can use today: no plans, design notes, decision records or status reports.
 nav:
   - Home: index.md
   - User manual: MANUAL.md
-  - Concepts:
-      - Architecture: ARCHITECTURE.md
-      - Product requirements: PRODUCT.md
-      - Agents as code: AGENTS_AS_CODE.md
-  - Using MAEF:
-      - Running MAEF: RUNNING.md
-      - Harnesses: HARNESSES.md
-      - Tracking (MLflow): TRACKING.md
-      - Decision models: DECISION_MODELS.md
-      - Statistics: STATISTICS.md
-      - Benchmarks: BENCHMARKS.md
-      - Budgets and observability: BUDGETS_OBSERVABILITY.md
+  - Running MAEF: RUNNING.md
+  - Harnesses: HARNESSES.md
+  - Decision models: DECISION_MODELS.md
+  - Statistics: STATISTICS.md
+  - Benchmarks: BENCHMARKS.md
+  - Budgets and observability: BUDGETS_OBSERVABILITY.md
+  - Architecture: ARCHITECTURE.md
   - Security: SECURITY.md
-  - Plans:
-      - Roadmap: ROADMAP.md
-      - Plan of action: PLAN_OF_ACTION.md
-      - M1 plan: M1_PLAN.md
-      - Backend plan: BACKEND_PLAN.md
-      - Use cases: USE_CASES.md
-  - Reports:
-      - Harness sensitivity: HARNESS_SENSITIVITY.md
-      - Her bench: HER_BENCH.md
-      - Enterprise SDLC report: ENTERPRISE_SDLC_REPORT.md
   - Reference:
       - Contracts: contracts.md
-  - Decisions:
-      - "0001: Language and monorepo": adr/0001-language-and-monorepo.md
-      - "0002: Local-first worker": adr/0002-local-first-worker.md
-      - "0003: Git as source of truth": adr/0003-git-as-source-of-truth.md
-      - "0004: Budget enforcement": adr/0004-budget-enforcement.md
