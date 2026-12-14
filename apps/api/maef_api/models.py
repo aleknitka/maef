@@ -445,6 +445,9 @@ class AgentDefinition(BaseModel):
     outputs: list[str] = Field(default_factory=list)
     # Named overlays selected with `<id>@<name>`; each pins to its own digest. See Variant.
     variants: dict[str, Variant] = Field(default_factory=dict)
+    # Components (A.1): `kind/name@1.2.3`, `kind/name@^1.2.3`, `kind/name@~1.2.3`, `kind/name@sha256:<hex>`, or a
+    # project-relative path to a component folder. Omitted when empty, so existing definitions are unchanged.
+    components: list[str] = Field(default_factory=list, exclude_if=lambda v: not v)
 
     @field_validator("variants")
     @classmethod

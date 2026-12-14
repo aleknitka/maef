@@ -6,6 +6,13 @@
         "budget": {
           "$ref": "#/$defs/Budget"
         },
+        "components": {
+          "items": {
+            "$ref": "#/$defs/ComponentConditions"
+          },
+          "title": "Components",
+          "type": "array"
+        },
         "definition_digest": {
           "title": "Definition Digest",
           "type": "string"
@@ -114,6 +121,53 @@
         }
       },
       "title": "Budget",
+      "type": "object"
+    },
+    "ComponentConditions": {
+      "additionalProperties": false,
+      "description": "A component the agent uses (A.1): its identity is `digest`; `source` is the reference as written in agent.yaml\nand `path` the project-relative folder it was read from (a local component).",
+      "properties": {
+        "digest": {
+          "title": "Digest",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "name",
+        "version",
+        "digest",
+        "source"
+      ],
+      "title": "ComponentConditions",
       "type": "object"
     },
     "Conditions": {

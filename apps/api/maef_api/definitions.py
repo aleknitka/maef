@@ -6,12 +6,19 @@ Every file is read once; the same bytes are digested and used, so what ran is wh
 import contextlib
 import hashlib
 import subprocess
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from .components import (
+    ComponentError,
+    ComponentSet,
+    ResolvedComponent,
+    apply_components,
+    resolve_components,
+)
 from .gitrepo import GitError, GitRepo, safe_relpath
 from .model_settings import settings_problems
 from .models import (
@@ -77,6 +84,9 @@ class PinnedDefinition(BaseModel):
     # (digested, so a worker can re-verify them).
     mcp_servers: list[McpServerManifest] = Field(default_factory=list)
     mcp_bytes: dict[str, bytes] = Field(default_factory=dict)
+    # The components agent.yaml lists (`components:`), resolved and pinned (A.1); empty for an agent that lists none.
+    # Their files are in `files` under `components/<kind>/<name>/`, and the effective `agent` already includes them.
+    components: list[ResolvedComponent] = Field(default_factory=list)
 
     def system_prompt(self) -> str:
         """The system prompt a run sends, per `agent.runtime.skills_mode`.
@@ -153,11 +163,16 @@ def compute_definition_digest(
     return _digest([("agent.yaml", agent_yaml), *files.items(), *mcp, *tail])
 
 
-def derive_agent(agent_yaml: bytes, variant: str | None, overlay: bytes = b"") -> AgentDefinition:
-    """The effective agent from (agent.yaml bytes, variant, canonical overlay JSON): validate, apply the
-    variant, then the overlay. `resolve` pins exactly this (it validates the same file and applies the same
-    two steps), so a worker can re-derive it. Raises ValueError (pydantic, VariantError) or yaml.YAMLError."""
+def derive_agent(
+    agent_yaml: bytes, variant: str | None, overlay: bytes = b"", components: Iterable[ResolvedComponent] = ()
+) -> AgentDefinition:
+    """The effective agent from (agent.yaml bytes, components, variant, canonical overlay JSON): validate, apply
+    the components, then the variant, then the overlay. `resolve` pins exactly this (it validates the same file and
+    applies the same steps), so a worker can re-derive it. Raises ValueError (pydantic, VariantError) or
+    yaml.YAMLError."""
     base = AgentDefinition.model_validate(yaml.safe_load(agent_yaml))
+    if base.components:
+        base = apply_components(base, components)
     return apply_overrides(apply_variant(base, variant), parse_overrides(overlay) if overlay else None)
 
 
@@ -166,7 +181,7 @@ def agent_problem(pinned: "PinnedDefinition") -> str | None:
     The digest already covers every byte; this catches an `agent` swapped for one the bytes do not produce,
     for base, variant and overlay runs alike."""
     try:
-        effective = derive_agent(pinned.definition_bytes, pinned.variant, pinned.overrides_bytes)
+        effective = derive_agent(pinned.definition_bytes, pinned.variant, pinned.overrides_bytes, pinned.components)
     except (yaml.YAMLError, ValueError):  # pydantic's errors and VariantError are ValueErrors
         return "agent_unreadable"
     if effective.model_dump(mode="json") != pinned.agent.model_dump(mode="json"):
@@ -225,6 +240,10 @@ class _GitSource:
             raise ResolveError(f"Agent definition unreadable or invalid at {self.sha[:12]}: {agent_id}") from None
         if agent.id != agent_id:
             raise ResolveError(f"Unknown agent: {agent_id} at {self.sha[:12]}")
+        if agent.components:
+            raise ResolveError(
+                "An agent with components cannot be pinned to a revision yet; resolve it from the working tree"
+            )
         try:
             agent = apply_overrides(apply_variant(agent, variant), overrides)
         except VariantError as exc:
@@ -292,7 +311,10 @@ class Definitions:
             raise ResolveError(f"Unknown revision: {revision[:80]} ({exc})") from None
 
     def _pin_mcp(
-        self, agent: AgentDefinition, src: _GitSource | None = None
+        self,
+        agent: AgentDefinition,
+        src: _GitSource | None = None,
+        extra: Mapping[str, tuple[McpServerManifest, bytes]] | None = None,
     ) -> tuple[list[McpServerManifest], dict[str, bytes]]:
         manifests: list[McpServerManifest] = []
         raw: dict[str, bytes] = {}
@@ -304,7 +326,9 @@ class Definitions:
             if server_id in raw:
                 raise ResolveError(f"MCP server listed twice: {server_id}")
             try:
-                if src is not None:
+                if extra and server_id in extra:
+                    loaded = extra[server_id]
+                elif src is not None:
                     loaded = src.mcp(server_id)
                 else:
                     loaded = self.mcps.load(server_id) if self.mcps is not None else None
@@ -330,8 +354,14 @@ class Definitions:
         return manifests, raw
 
     def _pin_sandbox(
-        self, profile_id: str, required: bool, src: _GitSource | None = None
+        self,
+        profile_id: str,
+        required: bool,
+        src: _GitSource | None = None,
+        extra: tuple[SandboxProfile, bytes] | None = None,
     ) -> tuple[SandboxProfile | None, str | None]:
+        if extra is not None and extra[0].id == profile_id:  # a sandbox-profile component the agent lists
+            return extra[0], hashlib.sha256(extra[1]).hexdigest()
         try:
             if src is not None:
                 data = src.sandbox(profile_id)
@@ -374,10 +404,17 @@ class Definitions:
         except VariantError as exc:
             raise VariantRefused(exc) from None
         src = self._git_source(revision) if revision is not None else None
+        cset = ComponentSet()
         if src is None:
             agent = self.agents.get_agent(agent_id)
             if agent is None:
                 raise ResolveError(f"Unknown agent: {agent_id}")
+            if agent.components:
+                try:
+                    cset = resolve_components(agent.components, self.repo_root)
+                except ComponentError as exc:
+                    raise ResolveError(f"Component: {exc}") from None
+                agent = apply_components(agent, cset.records)
             try:
                 agent = apply_overrides(apply_variant(agent, variant), overrides)
             except VariantError as exc:
@@ -398,11 +435,17 @@ class Definitions:
             check_tools(agent)
             # Only files inside the agent directory may be pinned; symlinks could escape it.
             base = (self.agents.root / agent_id).resolve()
-            for name in names_for(agent):
+            names = names_for(agent)
+            for name in names:
+                if name in cset.files:  # a component's file, already read and digested as part of the component
+                    parts.append((name, cset.files[name]))
+                    continue
                 path = base / name
                 if path.is_symlink() or not path.resolve().is_relative_to(base) or not path.is_file():
                     raise ResolveError(f"Agent file missing or outside the agent directory: {name}")
                 parts.append((name, path.read_bytes()))
+            # The rest of each component (scripts, plugin files) is pinned too, so the digest covers all of it.
+            parts.extend((n, d) for n, d in sorted(cset.files.items()) if n not in names)
         try:
             instructions = dict(parts)[agent.instructions].decode("utf-8")
         except UnicodeDecodeError:
@@ -412,22 +455,32 @@ class Definitions:
             raise ResolveError("; ".join(problems))
 
         profile_id = agent.runtime.model_profile
-        if self.profiles.get_profile(profile_id) is None:
-            raise ResolveError(f"Model profile not found: {profile_id}")
-        try:
-            profile_bytes = (self.profiles.root / f"{profile_id}.yaml").read_bytes()
-            profile = ModelEndpointProfile.model_validate(yaml.safe_load(profile_bytes))
-        except (OSError, yaml.YAMLError, ValidationError):
-            raise ResolveError(f"Model profile unreadable or invalid: {profile_id}") from None
+        if cset.model_profile is not None and cset.model_profile[0].id == profile_id:
+            profile, profile_bytes = cset.model_profile
+        else:
+            if self.profiles.get_profile(profile_id) is None:
+                raise ResolveError(f"Model profile not found: {profile_id}")
+            try:
+                profile_bytes = (self.profiles.root / f"{profile_id}.yaml").read_bytes()
+                profile = ModelEndpointProfile.model_validate(yaml.safe_load(profile_bytes))
+            except (OSError, yaml.YAMLError, ValidationError):
+                raise ResolveError(f"Model profile unreadable or invalid: {profile_id}") from None
 
         if problems := settings_problems(profile, agent.runtime.model):
             raise ResolveError("; ".join(problems))
 
         sandbox, sandbox_digest = self._pin_sandbox(
-            agent.runtime.sandbox_profile, required=any(t in SANDBOXED_TOOLS for t in agent.tools), src=src
+            agent.runtime.sandbox_profile,
+            required=any(t in SANDBOXED_TOOLS for t in agent.tools),
+            src=src,
+            extra=cset.sandbox_profile,
         )
 
-        mcp_manifests, mcp_raw = self._pin_mcp(agent, src)
+        listed = {m.split("@")[0] for m in agent.mcp_servers}
+        from_components = {k: v for k, v in cset.mcp.items() if k in listed}
+        mcp_manifests, mcp_raw = (
+            self._pin_mcp(agent, src, from_components) if from_components else self._pin_mcp(agent, src)
+        )
 
         if src is None:
             # Dirty covers everything pinned from the working tree: the agent directory plus the
@@ -435,6 +488,7 @@ class Definitions:
             specs = ["."]
             if self.mcps is not None:
                 specs += [str(self.mcps.root / f"{sid}.yaml") for sid in sorted(mcp_raw or {})]
+            specs += [str(self.repo_root / r.path) for r in cset.records if r.path is not None]
             if sandbox is not None and self.sandboxes is not None:
                 specs.append(str(self.sandboxes.root / f"{agent.runtime.sandbox_profile}.yaml"))
             status = _git(base, "status", "--porcelain", "--", *specs)
@@ -463,4 +517,5 @@ class Definitions:
             sandbox_digest=sandbox_digest,
             mcp_servers=mcp_manifests,
             mcp_bytes=mcp_raw,
+            components=cset.records,
         )

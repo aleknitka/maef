@@ -58,6 +58,7 @@ nav:
   - User manual: MANUAL.md
   - Running MAEF: RUNNING.md
   - Harnesses: HARNESSES.md
+  - Components: COMPONENTS.md
   - Decision models: DECISION_MODELS.md
   - Statistics: STATISTICS.md
   - Benchmarks: BENCHMARKS.md

@@ -13,6 +13,7 @@ from urllib.parse import urlparse
 import yaml
 from pydantic import BaseModel, ValidationError
 
+from .components import lint_project
 from .definitions import mcp_ref_problem, parse_mcp_ref
 from .gitrepo import safe_relpath
 from .model_settings import settings_problems
@@ -261,6 +262,8 @@ def lint_repo(root: Path | str, only_agent: str | None = None) -> list[Finding]:
                 _lint_agent(root, agent_dir, mcps, sandboxes, (root / "model-profiles").is_dir(), models, out)
     if only_agent is not None and not (agents_dir / only_agent).is_dir():
         out.append(Finding(path=f"agents/{only_agent}", message="agent directory missing"))
+    if only_agent is None:
+        out += [Finding(path=path, message=message) for path, message in lint_project(root)]
     return sorted(out, key=lambda f: (f.path, f.severity != "error", f.message))
 
 

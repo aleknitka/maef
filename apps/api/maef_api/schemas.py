@@ -9,6 +9,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
+from .components import COMPONENT_MODELS
 from .experiments.attribution import AttributionReport
 from .experiments.report import ExperimentReport
 from .experiments.spec import ExperimentSpec
@@ -41,6 +42,7 @@ SCHEMA_MODELS: dict[str, type[BaseModel]] = {
     "experiment-spec": ExperimentSpec,
     "experiment-report": ExperimentReport,
     "experiment-attribution": AttributionReport,
+    **COMPONENT_MODELS,
 }
 
 

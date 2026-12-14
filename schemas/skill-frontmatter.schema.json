@@ -1,0 +1,24 @@
+{
+  "additionalProperties": true,
+  "description": "The frontmatter of `SKILL.md` (agentskills.io): other keys are allowed.",
+  "properties": {
+    "description": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "title": "Description",
+      "type": "string"
+    },
+    "name": {
+      "maxLength": 64,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "title": "Name",
+      "type": "string"
+    }
+  },
+  "required": [
+    "name",
+    "description"
+  ],
+  "title": "SkillFrontmatter",
+  "type": "object"
+}

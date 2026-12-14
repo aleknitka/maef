@@ -239,6 +239,14 @@ def _parser() -> argparse.ArgumentParser:
     s = schema_sub.add_parser("export", help="write schemas/*.schema.json")
     s.add_argument("--check", action="store_true", help="exit 1 if committed files differ; write nothing")
     s.add_argument("--dir", metavar="DIR", help="target directory (default: schemas/ in this repository)")
+    c = sub.add_parser("component", help="versioned components: content digests and lint").add_subparsers(
+        dest="component_cmd", required=True
+    )
+    s = c.add_parser("digest", help="print the sha256 digest of a component folder")
+    s.add_argument("path")
+    s = c.add_parser("lint", help="validate a component folder and check its version is immutable in the project")
+    s.add_argument("path")
+    s.add_argument("--root", metavar="DIR", help="project root to check against (default: the current project)")
     d = sub.add_parser("draft", help="Git-backed definition drafts (server: MAEF_AUTHORING_ENABLED=1)")
     draft_sub = d.add_subparsers(dest="draft_cmd", required=True)
     s = draft_sub.add_parser("new", help="start a draft of AGENT, or of a new agent with --new-agent")
@@ -954,6 +962,42 @@ def _experiment_export(client: MaefClient, args) -> int:
     return EXIT_OK
 
 
+def _component(args) -> int:
+    from .components import find_component_dirs, inspect_component
+
+    path = Path(args.path)
+    if args.component_cmd == "digest":
+        found, problems = inspect_component(path)
+        if found is None or problems:
+            for problem in problems:
+                _err(f"{args.path}: {problem}")
+            return EXIT_FAILURE
+        print(found.digest)
+        return EXIT_OK
+    _found, problems = inspect_component(path)
+    try:
+        root = Path(args.root) if args.root else project_root()
+    except ProjectNotFoundError:
+        root = None
+    if root is not None and path.is_dir() and _found is not None and not problems:
+        index_dirs = [d for d in find_component_dirs(root.resolve()) if d.resolve() != path.resolve()]
+        for other in index_dirs:
+            peer, peer_problems = inspect_component(other)
+            if (
+                peer is not None
+                and not peer_problems
+                and (peer.kind, peer.name, peer.version) == (_found.kind, _found.name, _found.version)
+                and peer.digest != _found.digest
+            ):
+                problems.append(
+                    f"{_found.kind}/{_found.name}@{_found.version} also exists with different content at "
+                    f"{other}: a version is immutable"
+                )
+    for problem in problems:
+        _err(f"{args.path}: {problem}")
+    return EXIT_FAILURE if problems else EXIT_OK
+
+
 def _schema_export(args) -> int:
     from .schemas import check_schemas, default_check_dir, schemas_dir, write_schemas
 
@@ -1329,6 +1373,8 @@ def main(argv: list[str] | None = None, client: MaefClient | None = None) -> int
             if args.metrics_cmd == "list":
                 return _metrics_list(args)
             return _metrics_rescore(client or MaefClient(HttpTransport()), args)
+        if args.cmd == "component":
+            return _component(args)
         if args.cmd == "schema":
             return _schema_export(args)
         if args.cmd == "admin":

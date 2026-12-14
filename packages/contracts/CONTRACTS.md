@@ -164,6 +164,16 @@ Implemented: `run_id`, `fencing_token`, `expires_at` (unix seconds) and `task` {
 Schemas carry explicit API versions. Unknown fields should be rejected on security-critical command contracts; preserve backward compatibility for at least one minor release once public. Worker/controller capability negotiation must prevent unsupported policy downgrades.
 
 
+### components (implemented, A.1)
+Optional `components[]` on `agent.yaml`: `<kind>/<name>@<1.2.3 | ^1.2.3 | ~1.2.3 | sha256:hex>` or a project-relative path to a
+component folder (no `..`, no symlinks, inside the project). Omitted from the serialised definition when empty, so
+existing definitions keep their digests. Kinds: skill, prompt, plugin, mcp-server, model-profile, sandbox-profile. The
+component format, the tree digest ("maef tree digest v1") and the search path are in docs/COMPONENTS.md; code in
+`components.py`. The run manifest section `conditions.agent.components[]` has `kind`, `name`, `version`, `digest`
+(`sha256:<hex>`), `source` and `path` (omitted when there is none); the whole section is omitted when the agent lists no
+components. `PinnedDefinition.components` holds the same records (plus `provides`), and the component files are in `files`
+under `components/<kind>/<name>/`.
+
 ## PinnedDefinition (implemented, internal)
 An agent and its model profile pinned for a run (`Definitions.resolve`): `agent`, `profile`, `instructions` (decoded from the digested bytes), `git_rev`, `dirty`, `definition_digest` (sha256 over agent.yaml, instructions and skills), `profile_digest`, `overrides_bytes` (the inline overlay as canonical JSON, empty when there is none). Unknown git state counts as dirty.
 

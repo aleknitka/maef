@@ -1,0 +1,118 @@
+# Components
+
+Status: implemented in A.1 (maef#475). The design is in [AGENTS_AS_CODE.md](AGENTS_AS_CODE.md). This page covers only
+what A.1 builds: the component format, the digests, how an agent references components, and what a run records. The
+lock file (A.2), the OCI registry and plan/apply (A.3, A.4) are not built.
+
+A component is a versioned, content-addressed piece an agent is composed of. Code: `apps/api/maef_api/components.py`.
+
+## Format
+
+A component is a folder with `component.yaml` and its files:
+
+```yaml
+kind: skill          # skill | prompt | plugin | mcp-server | model-profile | sandbox-profile
+name: tdd            # lowercase letters, digits, single hyphens, at most 64 characters
+version: 1.2.0       # semantic version
+description: Test-first work.
+```
+
+| Kind | Files | Checked |
+| --- | --- | --- |
+| `skill` | `SKILL.md` and optional `scripts/`, `references/`, `assets/` | agentskills.io: `SKILL.md` frontmatter has `name` and `description`; `name` equals the directory name and the component name |
+| `prompt` | `prompt.md` | present, UTF-8 |
+| `plugin` | a Claude Code plugin directory | `.claude-plugin/plugin.json` is present, is JSON, and has a `name` |
+| `mcp-server` | `mcp-server.yaml` | validates as an MCP server manifest; its `id` equals the name and its `version` equals the component version |
+| `model-profile` | `model-profile.yaml` | validates as a model endpoint profile; its `id` equals the name |
+| `sandbox-profile` | `sandbox-profile.yaml` | validates as a sandbox profile; its `id` equals the name |
+
+JSON Schemas: `schemas/component-<kind>.schema.json` (the `component.yaml` of each kind) and
+`schemas/skill-frontmatter.schema.json`. `maef schema export` writes them, `maef schema export --check` and a test fail
+on drift.
+
+Symlinks inside a component are refused. A file larger than 5 MiB, more than 50 MiB in all, or more than 2000 files is
+refused. A `.git` directory is skipped.
+
+## Digests
+
+The digest is the identity: `sha256:<hex>`. A version label never proves content.
+
+- **Directory kinds** (skill, prompt, plugin): "maef tree digest v1". sha256 over the lines
+  `<path>\0<size>\0<sha256 hex of the file>\n`, sorted by the UTF-8 bytes of the path, `/` as separator, every file in
+  the folder (`component.yaml` included). Mtimes, modes, owners and the order of creation are not inputs.
+- **Line endings.** A file is text when it is valid UTF-8 and has no NUL byte. For text, each `\r\n` is replaced by `\n`
+  before the size and the content hash are taken; a lone `\r` is kept. Binary files are hashed as they are. So a
+  checkout with CRLF line endings has the same digest as one with LF.
+- **YAML kinds** (mcp-server, model-profile, sandbox-profile): sha256 of `canonical_json` (`manifest.py`) of the parsed
+  and validated model. Comments, key order and formatting do not matter.
+
+`maef component digest <path>` prints the digest. `maef component lint <path> [--root DIR]` validates the folder and
+checks that no other component in the project has the same kind, name and version with a different digest. Both exit 0
+when fine and 1 when there are problems. `maef lint` also checks every component under the search path and every
+agent's `components:` references.
+
+A version is immutable: two components with the same kind, name and version but a different digest are refused, when
+linted and when an agent resolves.
+
+## Search path
+
+Relative to the project root, a component is any folder that holds a `component.yaml` in:
+
+- `components/`, at any depth up to 3 (for example `components/skills/tdd/`);
+- directly under `skills/`, `prompts/`, `plugins/`, `mcp-servers/`, `model-profiles/` or `sandbox-profiles/`.
+
+Skills must sit in a folder named like the skill, so one folder holds one version at a time until the registry exists.
+
+## Referencing components
+
+`agent.yaml` has an optional list `components`. It is omitted at its default, so every existing definition, spec and
+manifest digest is unchanged.
+
+```yaml
+components:
+  - skill/tdd@1.2.0            # exact
+  - skill/tdd@^1.2.0           # >=1.2.0 and <2.0.0 (^0.2.3: <0.3.0; ^0.0.3: exactly 0.0.3)
+  - prompt/terse@~1.0.0        # >=1.0.0 and <1.1.0
+  - plugin/lint-kit@sha256:...  # by digest
+  - components/skills/tdd      # a path to a component folder, relative to the project root
+```
+
+Only exact, `^` and `~` constraints exist. A path may not contain `..`, may not go through a symlink, and an absolute
+path must be inside the project. The newest local version that satisfies the constraint is used.
+
+## The effective definition
+
+When an agent is resolved (`Definitions.resolve`), the components are applied to the agent first, then the variant, then
+any inline overlay, so a variant can still edit the result:
+
+- skill: its `SKILL.md` is appended to `skills`, at `components/skill/<name>/SKILL.md`; its other files are pinned
+  beside it and readable with `read_agent_file`;
+- prompt: replaces `instructions` (`components/prompt/<name>/prompt.md`); at most one;
+- plugin: pinned and recorded; it adds nothing else to the definition yet;
+- mcp-server: `<id>@<version>` is appended to `mcp_servers` and the manifest is pinned like one from `mcp-servers/`;
+- model-profile and sandbox-profile: set `runtime.model_profile` and `runtime.sandbox_profile`; at most one of each.
+
+The component files are part of `files`, so `definition_digest` covers them. The worker re-derives the effective agent
+from `agent.yaml`, the pinned component records, the variant and the overlay (`definitions.derive_agent`).
+
+Not yet: an agent with `components` cannot be pinned to a git `revision` (`ResolveError`); resolve it from the working
+tree. Referencing a registry is for A.4.
+
+## The run manifest
+
+`conditions.agent.components` lists every component the agent uses, and is omitted when the agent lists none:
+
+```json
+{"kind": "skill", "name": "tdd", "version": "1.2.0", "digest": "sha256:...", "source": "skill/tdd@^1.2.0", "path": "skills/tdd"}
+```
+
+`source` is the reference as written, `path` the project-relative folder (omitted for a component outside the project).
+
+## Migration: existing agents
+
+Agents without `components:` (the ones with skills as plain files in their folder, `tdd-engineer`, `research-analyst`,
+`python-smoke`) work unchanged, and their `definition_digest` is byte for byte what it was; a test pins the current values.
+They are implicit local components of themselves: they have no component identity yet.
+
+The component identity (`sha256:` tree or model digest) is separate from `definition_digest` (bare hex over raw bytes). The
+one-time mapping from an old `definition_digest` to the new identity is recorded later, by the lock file (A.2), not here.
