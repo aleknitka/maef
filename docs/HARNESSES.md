@@ -40,7 +40,11 @@ of [PLAN_OF_ACTION.md](PLAN_OF_ACTION.md).
   through the worker's `/mcp/<id>` endpoint on the model proxy; see "MCP servers" below. An OCI test covers both
   harnesses with a stdlib test MCP server. The live `research-analyst` fetch run is not done (it needs internet and a
   model).
-- **H.6 (fair comparison): not done.**
+- **H.6 (fair comparison): spec and fake-model run done (maef#467); the paid run is pending the owner's approval.**
+  The spec is `experiments/examples/harness-comparison.yaml` (135 runs), with a 9-run pilot in
+  `harness-comparison-pilot.yaml`. The arms differ only in `runtime.harness`. The fake-model OCI test runs all three
+  harnesses, and their manifests are equal apart from `harness` and the agent digest, which covers the overlay. The
+  metric sets are identical. See "Running the comparison" below.
 
 ## Why
 
@@ -220,11 +224,28 @@ which is an infrastructure ending (`harness_error:3`).
 | H.3 | Deep Agents adapter | `harnesses/deepagents/`: locked dependencies, image pinned by digest, `maef-harness-run` mapping the table above | M | `tdd-engineer` with `harness: deepagents` runs on the fake model; the TDD trace reads its transcript |
 | H.4 | Strands adapter | `harnesses/strands/`: same for `strands-agents[openai]` | M | same check with `harness: strands` |
 | H.5 | MCP for external harnesses (done, maef#452) | connect both adapters to MAEF's MCP containers, through the worker's endpoint for each server (see "MCP servers") | S | `research-analyst` runs under each harness with the fetch MCP behind the allowlist. The OCI test covers both harnesses on a stdlib test server; the live run is not done |
-| H.6 | Fair comparison | an experiment spec with three arms (maef, deepagents, strands), same model and seeds; report per harness | S | the spec lints and runs on the fake model; the paid run needs your go-ahead (about $1–2 on Inkling 2 mini) |
+| H.6 | Fair comparison (spec and fake run done, maef#467) | an experiment spec with three arms (maef, deepagents, strands), same model and seeds; report per harness | S | the spec lints and runs on the fake model: done. The paid run is pending the owner's approval of the model (worst case $0.25 for the pilot and $3.78 for the full run; expected about $0.03 and $0.45) |
 
 Order: H.1 → H.2 → H.3 and H.4 in parallel → H.5 → H.6. H.1–H.4 need the run manifest (2.1) and are safest after
 the budget fixes (1.1, 1.2), because the proxy becomes the budget's enforcement point for external harnesses.
 H.6 needs experiments (phase 3).
+
+## Running the comparison
+
+The comparison is `experiments/examples/harness-comparison.yaml`: the `tdd-engineer` agent on bowling, validation
+seeds, with three arms (`maef`, `deepagents`, `strands`) that differ only in `runtime.harness`. All three use the
+`openrouter-harness` model profile (`openai/gpt-oss-20b`, pinned to one provider). The `fixed` list names every other
+factor, so the spec is refused if an arm changes a model setting, a skill, a tool, the budget or the sandbox.
+
+- The pilot runs 9 runs (seed 1, three noise levels, one repeat) under a $0.30 ceiling. Use it to check that pass
+  rates are neither stuck at 0 nor at 1 before the full run.
+- The full run is 135 runs (seeds 1 to 5, three noise levels, three repeats) under a $1.50 ceiling.
+- Each arm's budget is 200,000 tokens and 30 turns.
+
+`scripts/run-harness-comparison.sh [--pilot]` runs either spec end to end. It makes real, paid model calls, so run it
+only after the owner has approved the model. It checks the key file, builds the two framework images locally, runs
+`maef experiment plan` (which must print `factors under test: harness`) and `estimate`, runs the experiment, and writes
+the report to `docs/experiments/`. The commands and the cost are in [RUNNING.md](RUNNING.md#the-harness-comparison).
 
 ## Spike: Claude Code and Codex CLI as harness arms (H.7)
 

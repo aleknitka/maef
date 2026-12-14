@@ -1261,10 +1261,25 @@ value, so the value is the same whenever the file contents are the same.
 | `permissions` | The agent permissions, such as `network_open`. |
 | `model_profile` | The model profile id and its digest. |
 | `sandbox_profile` | The sandbox profile id and its digest. |
+| `harness` | `runtime.harness` and `runtime.harness_options`: the loop that runs the agent (`maef`, `deepagents` or `strands`). |
+| `runtime_settings` | The other `runtime` fields: the model settings (`temperature`, ...), `skills_mode` and `tool_limits`. |
 | `budget` | The effective budget, after `budget_per_run`. |
 
 In the example, `with-skill` and `without-skill` differ only in `skills`. The plan prints `factors under test: skills`.
-That line lists every factor whose value differs between arms, in the order above.
+That line lists every factor whose value differs between arms, in the order above. A spec that compares harnesses
+(`harness-comparison.yaml`) prints `factors under test: harness`.
+
+`harness` and `runtime_settings` were added with the harness comparison (H.6, maef#467). Before them, a spec could not
+declare a model setting, `skills_mode` or a harness as fixed, so an arm could change one without the lint noticing.
+A factorial spec whose factor changes `skills_mode` lists `runtime_settings` among its factors.
+
+When a fixed factor differs, the message names the field that differs, in brackets after the factor. Each differing
+leaf is a dotted path with the two values in JSON, the first arm's value first. For example, an arm that sets
+`runtime.model.temperature` to 0.9 while `runtime_settings` is fixed is refused with this message, at `fixed.<index>`:
+
+```
+fixed.8: factor runtime_settings is fixed but differs between arms maef and deepagents (model.temperature: null vs 0.9)
+```
 
 ### Validation rules
 
@@ -1283,6 +1298,8 @@ That line lists every factor whose value differs between arms, in the order abov
   whose overlay changes nothing is identical to its base, and the comparison would test nothing. The message is
   `arms a and b are identical`.
 - Fixed factors must match. Each name in `fixed` must have the same value in every arm. An unknown name is refused.
+  A mismatch is reported with the differing field (see "Factors"). `harness` is not fixed in the harness comparison,
+  so the arms may differ in it; every other factor in its `fixed` list is the same in all three arms.
 - The same budget for every arm. Each arm's effective budget (its agent budget, tightened by `budget_per_run`) must
   be equal. If they differ, set `budget_per_run` at or below the smallest arm budget. The message lists each arm's
   budget.

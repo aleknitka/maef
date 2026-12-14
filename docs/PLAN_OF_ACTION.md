@@ -164,7 +164,7 @@ Packages H.1 to H.6 are described in [HARNESSES.md](HARNESSES.md), which has the
 | H.3 | Deep Agents adapter | `harnesses/deepagents/`: locked dependencies, image pinned by digest, `maef-harness-run` mapping the table in HARNESSES.md | M | `tdd-engineer` with `harness: deepagents` runs on the fake model; the TDD trace reads its transcript |
 | H.4 | Strands adapter | `harnesses/strands/`: same for `strands-agents[openai]` | M | same check with `harness: strands` |
 | H.5 | MCP for external harnesses (done, maef#452) | connect both adapters to MAEF's MCP containers on the internal network, through the worker's `/mcp/<id>` endpoint | S | `research-analyst` runs under each harness with the fetch MCP behind the allowlist. Tested with an OCI test per harness on a stdlib test MCP server; the live fetch run is not done (needs internet and a model) |
-| H.6 | Fair comparison | an experiment spec with three arms (maef, deepagents, strands), same model and seeds; report per harness | S | the spec lints and runs on the fake model; the paid run needs your go-ahead (about $1–2 on Inkling 2 mini) |
+| H.6 | Fair comparison: spec and fake-model run done (maef#467); paid run pending | an experiment spec with three arms (maef, deepagents, strands), same model and seeds; report per harness | S | the spec lints and runs on the fake model: done. The paid run needs your go-ahead (expected about $0.45 for the full run, $3.78 worst case) |
 | H.7 | Claude Code and Codex CLI as harness arms | Run the Claude Code and Codex CLI harnesses as arms, through the same model proxy and sandbox | tbd | proposed: an arm with each CLI harness completes a run on the fake model through the proxy |
 
 ### Optimiser loop (O)

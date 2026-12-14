@@ -14,6 +14,7 @@ import uuid
 from pathlib import Path
 
 import pytest
+import yaml
 
 from helpers import repin
 from maef_api import harnesses
@@ -115,24 +116,38 @@ def _mounts(name):
 FRAMEWORKS = {"deepagents": harnesses.DEEPAGENTS_IMAGE, "strands": harnesses.STRANDS_IMAGE}
 
 
+def _ensure_image(harness, image):
+    """Build the framework's image when it is missing; returns whether this call built it (so the caller removes it)."""
+    if _rt("image", "inspect", image).returncode == 0:
+        return False
+    built = _rt(
+        "build",
+        "-q",
+        "-t",
+        image,
+        "-f",
+        str(ROOT / f"harnesses/{harness}/Containerfile"),
+        str(ROOT / f"harnesses/{harness}"),
+    )
+    if built.returncode != 0:
+        pytest.skip(f"could not build the {harness} harness image (needs registry access once)")
+    return True
+
+
 @pytest.fixture(scope="module", params=sorted(FRAMEWORKS))
 def framework_image(request):
     image = FRAMEWORKS[request.param]
-    had = _rt("image", "inspect", image).returncode == 0
-    if not had:
-        built = _rt(
-            "build",
-            "-q",
-            "-t",
-            image,
-            "-f",
-            str(ROOT / f"harnesses/{request.param}/Containerfile"),
-            str(ROOT / f"harnesses/{request.param}"),
-        )
-        if built.returncode != 0:
-            pytest.skip(f"could not build the {request.param} harness image (needs registry access once)")
+    built = _ensure_image(request.param, image)
     yield request.param, image
-    if not had:
+    if built:
+        _rt("rmi", "-f", image)
+
+
+@pytest.fixture(scope="module")
+def both_framework_images():
+    built = [(name, image) for name, image in sorted(FRAMEWORKS.items()) if _ensure_image(name, image)]
+    yield FRAMEWORKS
+    for _name, image in built:
         _rt("rmi", "-f", image)
 
 
@@ -317,3 +332,91 @@ def test_external_harness_uses_the_mcp_container_and_the_egress_proxy_blocks_an_
     assert _labelled(run_id) == [] and not [
         n for n in _rt("ps", "-a", "--format", "{{.Names}}").stdout.split() if run_id[:12] in n
     ]
+
+
+def _git_project(tmp_path):
+    """A clean, committed copy of the project the harness-comparison pilot names: the repo's agents and sandbox
+    profiles, the paid-run model profile (nothing is sent to it; the fake model answers), and the pilot spec cut to
+    one noise level. The agent keeps only `read_agent_file` (the fake model calls no tool)."""
+    from test_experiment_spec import make_project
+
+    root = make_project(tmp_path, extra_variants=False)
+    shutil.copy(ROOT / "examples/model-profiles/openrouter-harness.yaml", root / "model-profiles")
+    agent = root / "agents/tdd-engineer/agent.yaml"
+    data = yaml.safe_load(agent.read_text())
+    data["tools"] = ["read_agent_file"]
+    agent.write_text(yaml.safe_dump(data, sort_keys=False))
+    if not SANDBOX.info()["rootless"]:  # as profile(): a rootful runtime needs a copy with the check off
+        sandbox = root / "sandbox-profiles/python-sandbox.yaml"
+        sandbox.write_text(sandbox.read_text().replace("require_rootless: true", "require_rootless: false"))
+    spec = yaml.safe_load((ROOT / "experiments/examples/harness-comparison-pilot.yaml").read_text())
+    spec["task"]["noise_levels"] = [0]
+    spec_path = root / "pilot.yaml"
+    spec_path.write_text(yaml.safe_dump(spec, sort_keys=False))
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com"]
+    for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "p"]):
+        subprocess.run([*git, *args], cwd=root, check=True, capture_output=True)
+    return root, spec_path
+
+
+def test_harness_comparison_pilot_runs_all_three_harnesses_on_the_fake_model(
+    tmp_path, both_framework_images, monkeypatch
+):
+    """The committed pilot spec (one seed, one repeat, noise 0) on the fake model through maef, deepagents and strands.
+
+    One FakeModel script serves all three arms: every harness reaches the model through the same `ModelAdapter`
+    (the built-in loop directly, the external ones through the proxy), so no per-harness script is needed and the
+    model's answers are identical by construction. All arms must finish, the manifests must agree on everything but
+    the harness, and each run must produce the same metric rows."""
+    from maef_api.experiments import differing_factors, inspect_spec, project_definitions
+    from maef_api.scoring.service import score_and_store
+
+    monkeypatch.setenv("MAEF_RECORD_TRANSCRIPT", "1")
+    root, spec_path = _git_project(tmp_path)
+    definitions = project_definitions(root)
+    checked = inspect_spec(yaml.safe_load(spec_path.read_text()), definitions)
+    assert checked.ok, checked.errors
+    assert differing_factors(checked.arms) == ["harness"]
+    spec = checked.spec
+    store = Ledger(tmp_path / "oci.db")
+    store.ensure_account("default", 5_000_000)
+    channel = LocalChannel(store, artifacts=LocalArtifactStore(tmp_path / "blobs"))
+    worker = Worker(channel, lambda p: FakeModel(), worker_id="w1", sandbox=SANDBOX)
+    run_ids = {}
+    try:
+        for name, arm in spec.arms.items():
+            pinned = definitions.resolve(arm.agent, overrides=arm.overrides)
+            assert not pinned.dirty
+            budget = Budget(max_tokens=200_000, max_turns=10)
+            run_ids[name] = store.admit(pinned, budget, prompt_bytes=28, instruction="say hello")
+            assert worker.run_once() is True
+    finally:
+        worker.close()
+
+    conditions, rows = {}, {}
+    for name, run_id in run_ids.items():
+        detail = store.get(run_id)
+        assert (detail.status, detail.terminal_reason) == ("succeeded", "completed"), (
+            name,
+            [e.type for e in detail.events],
+        )
+        digest = next(
+            e.payload["digest"]
+            for e in detail.events
+            if e.type == "artifact.stored" and e.payload["name"] == "run-manifest.json"
+        )
+        conditions[name] = json.loads(channel.artifacts.read(digest))["conditions"]
+        rows[name] = {r.metric: r for r in score_and_store(store, channel.artifacts, run_id, spec.metrics)}
+        assert _labelled(run_id) == []
+    assert {c["harness"]["name"] for c in conditions.values()} == {"maef", "deepagents", "strands"}
+
+    def without_harness(c):
+        return {k: v for k, v in c.items() if k not in ("harness", "agent")}  # the agent digest includes the overlay
+
+    first = without_harness(conditions["maef"])
+    for name in ("deepagents", "strands"):
+        assert without_harness(conditions[name]) == first, name
+    assert {name: set(r) for name, r in rows.items()} == {name: set(spec.metrics) for name in run_ids}
+    for name, r in rows.items():  # the same fake answers give the same token count and turns in every harness
+        assert r["tokens_total"].value == rows["maef"]["tokens_total"].value == 17, name
+        assert r["turns"].value == rows["maef"]["turns"].value, name

@@ -51,6 +51,8 @@ FACTORS: dict[str, str] = {
     "permissions": "agent permissions",
     "model_profile": "model profile id and digest",
     "sandbox_profile": "sandbox profile id and digest",
+    "harness": "runtime.harness and runtime.harness_options (the loop that runs the agent)",
+    "runtime_settings": "the other runtime fields: model settings (temperature, ...), skills_mode, tool_limits",
     "budget": "effective budget after budget_per_run",
 }
 
@@ -315,6 +317,10 @@ def arm_factors(pinned: PinnedDefinition, effective: AgentDefinition, budget: Bu
         "permissions": effective.permissions.model_dump(mode="json"),
         "model_profile": [effective.runtime.model_profile, pinned.profile_digest],
         "sandbox_profile": [effective.runtime.sandbox_profile, pinned.sandbox_digest],
+        "harness": {"name": effective.runtime.harness, "options": effective.runtime.harness_options},
+        "runtime_settings": effective.runtime.model_dump(
+            mode="json", exclude={"model_profile", "sandbox_profile", "harness", "harness_options"}
+        ),
         "budget": budget.model_dump(mode="json"),
     }
 
@@ -408,6 +414,26 @@ def _resolve_arm(
     )
 
 
+def _differing_fields(a: Any, b: Any, prefix: str = "") -> str:
+    """` (field: x vs y; ...)` for every leaf where two factor values differ, so a fairness failure names the
+    field (e.g. `model.temperature`), not only the factor. Empty when the values are not mappings."""
+    found: list[str] = []
+
+    def walk(x: Any, y: Any, path: str) -> None:
+        if x is None and isinstance(y, dict):
+            x = {}  # an unset group against a set one: name the fields that are set
+        elif y is None and isinstance(x, dict):
+            y = {}
+        if isinstance(x, dict) and isinstance(y, dict):
+            for key in sorted(x.keys() | y.keys()):
+                walk(x.get(key), y.get(key), f"{path}.{key}" if path else str(key))
+        elif _canonical(x) != _canonical(y):
+            found.append(f"{path or 'value'}: {json.dumps(x)} vs {json.dumps(y)}")
+
+    walk(a, b, prefix)
+    return f" ({'; '.join(found)})" if found and isinstance(a, dict) else ""
+
+
 def _check_arms(spec: ExperimentSpec, resolved: list[ResolvedArm], errors: list[SpecError]) -> None:
     for i, a in enumerate(resolved):
         for b in resolved[i + 1 :]:
@@ -426,7 +452,9 @@ def _check_arms(spec: ExperimentSpec, resolved: list[ResolvedArm], errors: list[
             if first is not None and _canonical(first.factors[factor]) != _canonical(other.factors[factor]):
                 errors.append(
                     SpecError(
-                        f"fixed.{i}", f"factor {factor} is fixed but differs between arms {first.name} and {other.name}"
+                        f"fixed.{i}",
+                        f"factor {factor} is fixed but differs between arms {first.name} and {other.name}"
+                        + _differing_fields(first.factors[factor], other.factors[factor]),
                     )
                 )
                 break

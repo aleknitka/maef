@@ -1,0 +1,27 @@
+schema_version: maef.dev/v1alpha1
+id: harness-comparison
+question: Does the harness (MAEF's own loop, Deep Agents or Strands) change how the TDD engineer does on bowling, with the model held fixed?
+# One agent, one model profile. The arms differ only in `runtime.harness`; every other factor is listed in `fixed`, so
+# `maef experiment lint|plan` refuses the spec if an arm also changes a model setting, a skill, a tool, the sandbox or
+# the budget. `harness` and `fixed` together are the fairness proof: the one factor that may differ is the harness.
+arms:
+  maef:
+    agent: tdd-engineer
+    overrides: {runtime: {model_profile: openrouter-harness, harness: maef}}
+  deepagents:
+    agent: tdd-engineer
+    overrides: {runtime: {model_profile: openrouter-harness, harness: deepagents}}
+  strands:
+    agent: tdd-engineer
+    overrides: {runtime: {model_profile: openrouter-harness, harness: strands}}
+fixed: [agent, instructions, skills, tools, mcp_servers, permissions, model_profile, sandbox_profile, runtime_settings, budget]
+task:
+  family: bowling
+  noise_levels: [0, 1, 2]
+  seeds: {start: 1, count: 5}
+repeats: 3
+# Held-out seeds only (maef#450): the harnesses are not tuned on them.
+split: validation
+metrics: [hidden_pass_rate, success, test_first, tokens_total, cost_usd, turns, wall_time_s]
+budget_per_run: {max_tokens: 200000, max_turns: 30}
+ceiling_usd: 1.50
