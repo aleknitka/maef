@@ -32,6 +32,12 @@ Phase 1 of the roadmap: runs you can trust.
   agent's skills under `~/.claude/skills`, writes the system prompt to `CLAUDE.md` and runs `claude -p` headless
   with permissions skipped (the container is the sandbox). Registered as `runtime.harness: claude-code`; an OCI test
   runs it on the fake model through the proxy.
+- Codex CLI harness adapter (H.7, maef#515): `harnesses/codex/` installs `@openai/codex` 0.177.4 (Apache-2.0) on the
+  Debian node image, writes `$CODEX_HOME/config.toml` (a `maef` provider with `wire_api = "responses"` at the run's
+  proxy URL, key read from the environment, telemetry and update checks off) and `AGENTS.md` from the system prompt,
+  and runs `codex exec` with Codex's own sandbox bypassed (the container is the sandbox). Registered as
+  `runtime.harness: codex`; the config is kept as the `codex-config.toml` artifact. The Responses endpoint now drops
+  the `namespace` and `web_search` tools Codex always sends (named in the ignored parameters) instead of a 400.
 - Model proxy: an OpenAI Responses endpoint `POST /v1/responses` (streaming and not) over the same adapter and
   accounting path as `/v1/chat/completions`, so Codex can use `wire_api = "responses"` (maef#513).
 - Auth hardening (6.4, maef#460): API tokens can expire (`maef admin token create --ttl 30d|12h|90m`; `expires_at` is

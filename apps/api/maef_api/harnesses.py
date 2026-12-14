@@ -53,6 +53,12 @@ class ClaudeCodeOptions(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class CodexOptions(BaseModel):
+    """Codex takes no harness options; skills and instructions come from the run document."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
 @dataclass(frozen=True)
 class HarnessEntry:
     name: str
@@ -75,6 +81,7 @@ STUB_IMAGE = "localhost/maef-harness-stub:local"
 DEEPAGENTS_IMAGE = "localhost/maef-harness-deepagents:local"
 STRANDS_IMAGE = "localhost/maef-harness-strands:local"
 CLAUDE_CODE_IMAGE = "localhost/maef-harness-claude-code:local"
+CODEX_IMAGE = "localhost/maef-harness-codex:local"
 
 _ENTRIES = (
     HarnessEntry("maef", None, "maef", None, NoOptions, supports_mcp=True),
@@ -105,6 +112,14 @@ _ENTRIES = (
         "claude-code",
         "2.1.346",
         ClaudeCodeOptions,
+        command=("maef-harness-run",),
+    ),
+    HarnessEntry(
+        "codex",
+        CODEX_IMAGE,
+        "codex",
+        "0.177.4",
+        CodexOptions,
         command=("maef-harness-run",),
     ),
 )

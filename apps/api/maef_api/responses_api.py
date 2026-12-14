@@ -7,7 +7,9 @@ its server-sent events, so accounting, events, transcript, budget refusals and c
 Choices:
 - `instructions` and any `system`/`developer` input messages become the system prompt, joined by a blank line.
 - Only function tools are supported (Responses tools are flat: `{"type": "function", "name", ...}`); built-in tools
-  such as `web_search` or `local_shell` are a 400, since the model adapters cannot run them.
+  such as `local_shell` are a 400, since the model adapters cannot run them. Two kinds Codex always sends are dropped
+  and named in `ignored` instead (`tools.namespace`, `tools.web_search`): namespaces group Codex's own sub-agent and
+  goal tools, which the adapters cannot address by namespace, and hosted web search cannot run behind the proxy.
 - `reasoning` input items are dropped (their encrypted content cannot be replayed) and noted in `ignored`.
 - Parameters the proxy does not honour (sampling, `reasoning`, `store`, `tool_choice`, ...) are ignored and named,
   like on the chat path. `max_output_tokens` may only narrow the run's cap.
@@ -24,6 +26,7 @@ from .adapters.base import Message, ModelResponse, ToolCall, ToolSpec
 from .proxy import BadRequest
 
 _HONOURED = frozenset({"model", "instructions", "input", "tools", "max_output_tokens", "stream"})
+_DROPPED_TOOLS = frozenset({"namespace", "web_search"})
 _TEXT_PARTS = ("input_text", "output_text", "text")
 
 
@@ -117,6 +120,9 @@ def translate_responses_request(body: Any) -> tuple[str, list[Message], list[Too
     if not isinstance(tools, list):
         raise BadRequest("tools must be a list")
     for tool in tools:
+        if isinstance(tool, dict) and tool.get("type") in _DROPPED_TOOLS:
+            ignored.add(f"tools.{tool['type']}")
+            continue
         if not isinstance(tool, dict) or tool.get("type") != "function":
             kind = tool.get("type") if isinstance(tool, dict) else tool
             raise BadRequest(f"only function tools are supported, not {kind!r}")

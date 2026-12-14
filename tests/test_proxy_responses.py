@@ -186,13 +186,25 @@ def test_responses_parity_with_chat_completions(store):
     assert chat.store.get(chat.run_id).tokens_used == resp.store.get(resp.run_id).tokens_used
 
 
+def test_responses_drops_codex_namespace_and_web_search_tools_and_names_them(store):
+    rig = Rig(store, Recorder(TEXT_RESPONSE))
+    tools = [
+        {"type": "function", "name": "exec_command", "parameters": {"type": "object"}},
+        {"type": "namespace", "name": "goals", "tools": [{"type": "function", "name": "get_goal"}]},
+        {"type": "web_search"},
+    ]
+    assert rpost(rig, ask(tools=tools)).status_code == 200
+    assert [t.name for t in rig.adapter.calls[0]["tools"]] == ["exec_command"]
+    assert rig.events("model.request")[0]["client_params_ignored"] == ["tools.namespace", "tools.web_search"]
+
+
 def test_responses_refusals_and_bad_requests(store):
     rig = Rig(store, Recorder(TEXT_RESPONSE))
     for headers in ({}, {"Authorization": f"Bearer {BAD_KEY}"}):
         reply = rig.http.post("/v1/responses", json=ask(), headers=headers)
         assert reply.status_code == 401 and reply.json()["error"]["code"] == "invalid_api_key"
-    web = rpost(rig, ask(tools=[{"type": "web_search"}]))
-    assert web.status_code == 400 and "web_search" in web.json()["error"]["message"]
+    shell = rpost(rig, ask(tools=[{"type": "local_shell"}]))
+    assert shell.status_code == 400 and "local_shell" in shell.json()["error"]["message"]
     for bad in (
         {"input": []},
         {"input": 5},
