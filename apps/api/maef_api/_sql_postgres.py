@@ -251,6 +251,7 @@ MIGRATIONS = [
     );
     CREATE INDEX experiment_index_value ON experiment_index (kind, value);
     """,
+    "ALTER TABLE api_tokens ADD COLUMN expires_at TEXT;",
 ]
 
 _MIGRATION_LOCK = 727_001  # pg_advisory_xact_lock key: serialises concurrent first starts

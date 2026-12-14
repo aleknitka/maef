@@ -355,7 +355,7 @@ def test_experiment_report_is_stored_listed_and_downloadable_by_digest(store):
 
 
 def test_experiment_report_table_and_migrations_on_both_backends(store, tmp_path):
-    assert len(MIGRATIONS) == 18 and len(PG_MIGRATIONS) == 11
+    assert len(MIGRATIONS) == 19 and len(PG_MIGRATIONS) == 12
     exp = build_experiment(store, seeds=(1,), noises=(0,), repeats=1, splits=None)
     store.record_experiment_report(exp, "sha256:" + "a" * 64, "json", {"m": 1, "x": None})
     store.record_experiment_report(exp, "sha256:" + "a" * 64, "json", {"m": 2})  # idempotent: the first row stays
@@ -374,7 +374,7 @@ def test_experiment_report_table_exists_after_migrating_a_v14_sqlite_database(tm
     conn.close()
     Ledger(path)
     with sqlite3.connect(path) as check:
-        assert check.execute("PRAGMA user_version").fetchone()[0] == 18
+        assert check.execute("PRAGMA user_version").fetchone()[0] == 19
         assert {r[1] for r in check.execute("PRAGMA table_info(experiment_reports)")} == {
             "experiment_id",
             "digest",

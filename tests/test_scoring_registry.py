@@ -279,7 +279,7 @@ def test_registry_tables_exist_on_both_backends_and_a_v12_sqlite_database_opens(
     with store.connect() as conn:
         assert conn.execute("SELECT COUNT(*) AS n FROM run_scores").fetchone()["n"] == 0
         assert conn.execute("SELECT COUNT(*) AS n FROM run_grades").fetchone()["n"] == 0
-    assert len(MIGRATIONS) == 18 and len(PG_MIGRATIONS) == 11
+    assert len(MIGRATIONS) == 19 and len(PG_MIGRATIONS) == 12
     path = tmp_path / "v12.db"
     conn = sqlite3.connect(path, isolation_level=None)
     for n, script in enumerate(MIGRATIONS[:12], start=1):
@@ -289,7 +289,7 @@ def test_registry_tables_exist_on_both_backends_and_a_v12_sqlite_database_opens(
     conn.close()
     old = Ledger(path)
     with sqlite3.connect(path) as check:
-        assert check.execute("PRAGMA user_version").fetchone()[0] == 18
+        assert check.execute("PRAGMA user_version").fetchone()[0] == 19
         assert {r[1] for r in check.execute("PRAGMA table_info(run_scores)")} == {
             "run_id",
             "metric",

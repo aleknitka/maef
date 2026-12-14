@@ -593,7 +593,7 @@ def test_experiment_cli_scores_table_exists_after_migrating_an_old_sqlite_databa
     conn.close()
     Ledger(path)
     with sqlite3.connect(path) as check:
-        assert check.execute("PRAGMA user_version").fetchone()[0] == len(MIGRATIONS) == 18
+        assert check.execute("PRAGMA user_version").fetchone()[0] == len(MIGRATIONS) == 19
         assert {r[1] for r in check.execute("PRAGMA table_info(experiment_scores)")} == {
             "experiment_id",
             "run_id",
