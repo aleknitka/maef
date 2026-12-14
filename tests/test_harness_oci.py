@@ -117,6 +117,7 @@ FRAMEWORKS = {
     "deepagents": harnesses.DEEPAGENTS_IMAGE,
     "strands": harnesses.STRANDS_IMAGE,
     "claude-code": harnesses.CLAUDE_CODE_IMAGE,
+    "codex": harnesses.CODEX_IMAGE,
 }
 
 
@@ -180,6 +181,11 @@ def test_external_harness_run_succeeds_end_to_end(tmp_path, framework_image, mon
             )
         )
 
+    if harness == "codex":  # the injected config is kept as an artifact and holds the proxy wiring but no key
+        config = artifact("codex-config.toml").decode()
+        assert 'wire_api = "responses"' in config and 'env_key = "OPENAI_API_KEY"' in config
+        assert "sk-" not in config and "maef-run" not in config
+    assert any(e.type == "model.request" for e in detail.events)
     rows = trace.load(artifact("transcript.jsonl").decode("utf-8", errors="replace"))
     analysis = trace.analyse(rows)  # the TDD trace reads the proxy's transcript
     assert analysis["turns"] >= 1
@@ -195,10 +201,11 @@ def test_external_harness_run_succeeds_end_to_end(tmp_path, framework_image, mon
             "deepagents": "deepagents",
             "strands": "strands-agents",
             "claude-code": "claude-code",
+            "codex": "codex",
         }[harness]
     )
     assert recorded["framework_version"].startswith(
-        {"deepagents": "0.7.49", "strands": "1.69.0", "claude-code": "2.1.346"}[harness]
+        {"deepagents": "0.7.49", "strands": "1.69.0", "claude-code": "2.1.346", "codex": "0.177.4"}[harness]
     )
     assert _labelled(run_id) == []  # the harness container, the relay and the network are all gone
 

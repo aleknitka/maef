@@ -1,0 +1,9 @@
+# The Codex CLI harness (H.7). Build from the repository root:
+#   docker build -t localhost/maef-harness-codex:local -f harnesses/codex/Containerfile harnesses/codex
+# Codex is Apache-2.0 open source, installed from npm at build time. The npm package ships glibc binaries, so the
+# base is the Debian node image (not alpine). The user supplies the credential (the run's scoped proxy key).
+FROM docker.io/library/node@sha256:7d44e1134e45410e9d513b5b0ca605e0d5b2140eee40fcf77e85f3dded87e4ce
+RUN npm install -g @openai/codex@0.177.4 && npm cache clean --force
+COPY entry.js /opt/maef-harness/entry.js
+RUN printf '#!/bin/sh\nexec node /opt/maef-harness/entry.js "$@"\n' > /usr/local/bin/maef-harness-run \
+    && chmod +x /usr/local/bin/maef-harness-run

@@ -45,8 +45,18 @@ of [PLAN_OF_ACTION.md](PLAN_OF_ACTION.md).
   `maef-harness-run`). It maps the run's proxy URL and key to `ANTHROPIC_BASE_URL` / `ANTHROPIC_AUTH_TOKEN`
   (stripping the OpenAI-style `/v1`), installs the skills under `~/.claude/skills`, writes the system prompt to
   `~/.claude/CLAUDE.md` and runs `claude -p <instruction> --dangerously-skip-permissions` (the container is the
-  sandbox). The OCI test runs it on the fake model through the proxy. The Codex arm waits on the Responses endpoint
-  (maef#513). The terms question is still the owner's call before this ships.
+  sandbox). The OCI test runs it on the fake model through the proxy. The terms question is still the owner's call before this ships.
+- **H.7, the Codex CLI arm: implemented** (maef#515; `harnesses/codex/`: the `Containerfile` installing
+  `@openai/codex` 0.177.4 on the pinned Debian node image, since the npm package ships glibc binaries, and `entry.js`
+  behind `maef-harness-run`). It writes `$CODEX_HOME/config.toml` with `model_provider = "maef"` and a
+  `[model_providers.maef]` block (`base_url` = the run's proxy URL, `env_key = "OPENAI_API_KEY"`, `wire_api =
+  "responses"`), `approval_policy = "never"`, analytics, feedback, history and update checks off (all validated with
+  `codex exec --strict-config`, which rejects unknown keys), writes the system prompt to `$CODEX_HOME/AGENTS.md` and the
+  skills under `$CODEX_HOME/skills`, and runs `codex exec --dangerously-bypass-approvals-and-sandbox -o
+  /workspace/out/output.md` (the container is the sandbox). The config (no key in it) is kept as the
+  `codex-config.toml` artifact. Codex sends `namespace` and `web_search` tools on every call; the proxy drops them and
+  names them in the ignored parameters. MCP servers are refused. The OCI test runs it on the fake model through the
+  proxy.
 - **H.6 (fair comparison): spec and fake-model run done (maef#467); the paid run is pending the owner's approval.**
   The spec is `experiments/examples/harness-comparison.yaml` (135 runs), with a 9-run pilot in
   `harness-comparison-pilot.yaml`. The arms differ only in `runtime.harness`. The fake-model OCI test runs all three
@@ -287,9 +297,8 @@ no longer supports `"chat"`. The chat route stays for other clients.
 
 ### Go / no-go
 
-- **Codex CLI: go.** Apache-2.0, OpenAI-compatible config, a clean headless mode. Next: `harnesses/codex/` with
-  `wire_api = "responses"` (the Codex arm is maef#515), `$CODEX_HOME` in the container, `AGENTS.md` from the
-  instruction, and the manifest recording the CLI version, image digest and injected-config digest.
+- **Codex CLI: go, and implemented** (maef#515, see Status). Apache-2.0, OpenAI-compatible config, a clean headless
+  mode. The manifest records the CLI version; the injected config is an artifact. MCP support is not wired.
 - **Claude Code: the Messages endpoint landed** (maef#514) and the harness is implemented (maef#516, see Status).
   What remains is the owner's terms check before it ships as an arm, and MCP support if it should have it.
 
