@@ -531,6 +531,13 @@
       "title": "Capabilities",
       "type": "array"
     },
+    "components": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Components",
+      "type": "array"
+    },
     "description": {
       "title": "Description",
       "type": "string"

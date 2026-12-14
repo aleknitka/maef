@@ -59,6 +59,18 @@ class RequestSetting(_Strict):
     wire_name: str | None = None
 
 
+class ComponentConditions(_Strict):
+    """A component the agent uses (A.1): its identity is `digest`; `source` is the reference as written in agent.yaml
+    and `path` the project-relative folder it was read from (a local component)."""
+
+    kind: str
+    name: str
+    version: str
+    digest: str
+    source: str
+    path: str | None = Field(default=None, exclude_if=lambda v: v is None)
+
+
 class AgentConditions(_Strict):
     id: str
     version: str
@@ -74,6 +86,8 @@ class AgentConditions(_Strict):
     tools: list[str]
     mcp_servers: list[str]
     budget: Budget
+    # Added in A.1. Omitted when the agent lists no components, so manifests stored before it keep their digest.
+    components: list[ComponentConditions] = Field(default_factory=list, exclude_if=lambda v: not v)
 
 
 class ModelConditions(_Strict):
@@ -355,6 +369,9 @@ def build_conditions(
             tools=list(agent.tools),
             mcp_servers=list(agent.mcp_servers),
             budget=budget,
+            components=[
+                ComponentConditions(**c.model_dump(mode="json", exclude={"provides"})) for c in pinned.components
+            ],
         ),
         model=ModelConditions(
             profile_id=profile.id,

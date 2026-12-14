@@ -1,6 +1,6 @@
 # Agents as code: components, a lock file and an OCI registry
 
-Status: Design, proposed (A.0, maef#473). Not implemented. Awaiting owner review.
+Status: Design, approved (A.0, maef#473). A.1 (components and tree digests) is implemented: see [COMPONENTS.md](COMPONENTS.md). The rest is not built.
 
 Written on branch `docs/agents-as-code`. Claims about MAEF's current behaviour were checked against the code at this
 branch. Claims about Terraform, OCI, ORAS, Zot, cosign, SLSA and Claude Code were checked on 2026-12-13 against the

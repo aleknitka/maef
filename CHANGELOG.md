@@ -7,6 +7,13 @@ All notable changes to this project are recorded here. The format follows
 
 Phase 1 of the roadmap: runs you can trust.
 
+### Added
+
+- Components (A.1, maef#475): versioned, content-addressed skills, prompts, plugins, MCP servers, model profiles and
+  sandbox profiles (`apps/api/maef_api/components.py`, docs/COMPONENTS.md). `maef component digest|lint`, an optional
+  `components:` list in `agent.yaml` and `conditions.agent.components` in the run manifest, both omitted when empty so
+  existing digests are unchanged; JSON Schemas under `schemas/component-*.schema.json`.
+
 ### Fixed
 
 - The worker now re-derives the agent it runs from the lease's `agent.yaml` bytes, variant and overlay for every run,
