@@ -415,3 +415,95 @@ def test_proxy_refuses_an_oversized_declared_body_before_reading_it():
     headers = {"authorization": f"Bearer {session.key}", "content-length": str(MAX_BODY_BYTES + 1)}
     r = client.post("/v1/chat/completions", content=b"{}", headers=headers)
     assert r.status_code == 413 and r.json()["error"]["code"] == "request_too_large"
+
+
+# --- Anthropic Messages-shaped answers ---
+
+
+def message_request(**extra):
+    return {
+        "model": "anything",
+        "max_tokens": 1024,
+        "system": "S",
+        "messages": [{"role": "user", "content": "hi"}],
+        **extra,
+    }
+
+
+def test_messages_non_streaming_response_is_anthropic_shaped(store):
+    rig = Rig(store, Recorder(TEXT_RESPONSE))
+    reply = rig.http.post("/v1/messages", json=message_request(), headers=rig.headers)
+    assert reply.status_code == 200
+    body = reply.json()
+    assert body["type"] == "message" and body["role"] == "assistant"
+    assert body["content"] == [{"type": "text", "text": "Hello there."}]
+    assert body["stop_reason"] == "end_turn" and body["stop_sequence"] is None
+    assert body["usage"]["input_tokens"] == 50 and body["usage"]["output_tokens"] == 7
+    call = rig.adapter.calls[0]
+    assert call["system"] == "S" and call["messages"] == [Message("user", "hi")]
+
+
+def test_messages_tool_use_round_trip(store):
+    rig = Rig(store, Recorder(TOOL_RESPONSE))
+    body = message_request(
+        tools=[{"name": "lookup", "description": "Look a key up.", "input_schema": {"type": "object"}}]
+    )
+    body["messages"] += [
+        {
+            "role": "assistant",
+            "content": [
+                {"type": "text", "text": "checking"},
+                {"type": "tool_use", "id": "call_a", "name": "lookup", "input": {"key": "k1"}},
+            ],
+        },
+        {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "call_a", "content": "RESULT-TEXT"}]},
+    ]
+    reply = rig.http.post("/v1/messages", json=body, headers=rig.headers)
+    assert reply.status_code == 200
+    assert reply.json()["content"] == [{"type": "tool_use", "id": "call_a", "name": "lookup", "input": {"key": "k1"}}]
+    assert reply.json()["stop_reason"] == "tool_use"
+    call = rig.adapter.calls[0]
+    assert call["messages"] == [
+        Message("user", "hi"),
+        Message("assistant", "checking", (ToolCall("call_a", "lookup", {"key": "k1"}),)),
+        Message("tool", "RESULT-TEXT", tool_call_id="call_a"),
+    ]
+    assert call["tools"] == [ToolSpec("lookup", "Look a key up.", {"type": "object"})]
+
+
+def test_messages_streaming_event_sequence(store):
+    rig = Rig(store, Recorder(TOOL_RESPONSE))
+    reply = rig.http.post("/v1/messages", json=message_request(stream=True), headers=rig.headers)
+    assert reply.headers["content-type"].startswith("text/event-stream")
+    frames = [f for f in reply.text.split("\n\n") if f]
+    kinds = [f.splitlines()[0].removeprefix("event: ") for f in frames]
+    assert kinds[0] == "message_start" and kinds[-1] == "message_stop"
+    assert kinds.count("content_block_start") == kinds.count("content_block_stop")
+    data = [json.loads(next(line for line in f.splitlines() if line.startswith("data: "))[6:]) for f in frames]
+    assert data[0]["message"]["usage"]["input_tokens"] == 100
+    assert data[-2]["delta"]["stop_reason"] == "tool_use" and data[-2]["usage"]["output_tokens"] == 20
+    delta = next(d for d in data if d["type"] == "content_block_delta" and d["delta"]["type"] == "input_json_delta")
+    assert json.loads(delta["delta"]["partial_json"]) == {"key": "k1"}
+
+
+def test_messages_x_api_key_auth_and_ignored_parameters(store):
+    rig = Rig(store, Recorder(TEXT_RESPONSE))
+    headers = {"x-api-key": rig.session.key, "anthropic-version": "2023-06-01"}
+    reply = rig.http.post("/v1/messages", json=message_request(temperature=0.2), headers=headers)
+    assert reply.status_code == 200
+    assert rig.events("model.request")[0]["client_params_ignored"] == ["temperature"]
+    refused = rig.http.post("/v1/messages", json=message_request(), headers={"x-api-key": BAD_KEY})
+    assert refused.status_code == 401 and refused.json()["type"] == "error"
+
+
+def test_messages_bad_request_is_anthropic_shaped_and_count_tokens_estimates(store):
+    rig = Rig(store, Recorder(TEXT_RESPONSE))
+    reply = rig.http.post(
+        "/v1/messages", json={"model": "x", "messages": [{"role": "user", "content": "hi"}]}, headers=rig.headers
+    )
+    assert reply.status_code == 400
+    assert reply.json()["type"] == "error" and "max_tokens" in reply.json()["error"]["message"]
+    count = rig.http.post(
+        "/v1/messages/count_tokens", json={"messages": [{"role": "user", "content": "hi"}]}, headers=rig.headers
+    )
+    assert count.status_code == 200 and count.json()["input_tokens"] >= 1

@@ -5,8 +5,9 @@ the model and the budget. Every request goes through the same `ModelAccountant` 
 events, usage, transcript records, provider-pin check and budget are identical whichever way a call arrives.
 
 Choices:
-- Auth is `Authorization: Bearer <run key>`. Keys are 32 random bytes (urlsafe), compared in constant time, valid
-  only while the run is attached (between `attach` and `detach`) and never logged or put in an event.
+- Auth is `Authorization: Bearer <run key>`, or `x-api-key: <run key>` for the Anthropic SDKs. Keys are 32
+  random bytes (urlsafe), compared in constant time, valid only while the run is attached (between `attach` and
+  `detach`) and never logged or put in an event.
 - The client's `model` is ignored: the run's profile decides the model. `GET /v1/models` lists that one model.
 - Client sampling parameters (temperature, top_p, seed, reasoning_effort, ...) are NOT forwarded: the agent's
   `runtime.model` settings apply, so a harness cannot change the factor under test. Their names are recorded as
@@ -19,6 +20,9 @@ Choices:
 - The adapters do not stream upstream yet: `stream: true` is answered from the complete adapter response, as
   `chat.completion.chunk` events followed by `data: [DONE]` (usage rides on the final chunk).
 - A tool call whose arguments the model sent as invalid JSON reaches the client as `{}` (the original text is not kept).
+- The Anthropic Messages shape (`POST /v1/messages`, for Claude Code and other Anthropic SDK clients) is
+  translated onto the same adapter, accounting and transcript; `POST /v1/messages/count_tokens` is a character
+  estimate and never calls the model. Errors on those routes are Anthropic-shaped.
 
 - `POST /mcp/<server id>` (H.5, see mcp_bridge.py) offers the run's MCP tool sets to the harness under the same key.
 
@@ -229,6 +233,156 @@ def completion_chunks(r: ModelResponse, fallback_model: str, call_id: str, creat
     yield "data: [DONE]\n\n"
 
 
+# --- Anthropic Messages translation ---
+
+_MESSAGES_HONOURED = frozenset(
+    {"model", "system", "messages", "tools", "max_tokens", "stream", "stream_options", "metadata"}
+)
+_ANTHROPIC_STOP = {"end_turn": "end_turn", "tool_use": "tool_use", "max_tokens": "max_tokens"}
+
+
+def _anthropic_error(status: int, message: str, type: str, code: str) -> JSONResponse:
+    """An Anthropic-shaped error; `code` is folded into the message when it adds something."""
+    text = f"{message} ({code})" if code and code not in message else message
+    return JSONResponse({"type": "error", "error": {"type": type, "message": text}}, status_code=status)
+
+
+def _blocks(content: Any) -> list[dict]:
+    if isinstance(content, str):
+        return [{"type": "text", "text": content}]
+    if isinstance(content, list) and all(isinstance(b, dict) for b in content):
+        return content
+    raise BadRequest("message content must be a string or a list of blocks")
+
+
+def translate_messages_request(body: Any) -> tuple[str, list[Message], list[ToolSpec], int | None, bool, list[str]]:
+    """(system, messages, tool specs, client max tokens, stream, ignored parameter names)."""
+    if not isinstance(body, dict):
+        raise BadRequest("the request body must be a JSON object")
+    raw_messages = body.get("messages")
+    if not isinstance(raw_messages, list) or not raw_messages:
+        raise BadRequest("messages must be a non-empty list")
+    system = "\n\n".join(str(b.get("text") or "") for b in _blocks(body.get("system") or "") if b.get("type") == "text")
+    messages: list[Message] = []
+    for raw in raw_messages:
+        if not isinstance(raw, dict):
+            raise BadRequest("each message must be an object")
+        role = raw.get("role")
+        if role not in ("user", "assistant"):
+            raise BadRequest(f"unsupported message role: {role!r}")
+        texts: list[str] = []
+        calls: list[ToolCall] = []
+        results: list[tuple[str, str]] = []
+        for block in _blocks(raw.get("content")):
+            kind = block.get("type")
+            if kind == "text":
+                texts.append(str(block.get("text") or ""))
+            elif kind == "tool_use" and role == "assistant":
+                arguments = block.get("input")
+                calls.append(
+                    ToolCall(
+                        id=str(block.get("id") or ""),
+                        name=str(block.get("name") or ""),
+                        arguments=arguments if isinstance(arguments, dict) else {},
+                    )
+                )
+            elif kind == "tool_result" and role == "user":
+                results.append((str(block.get("tool_use_id") or ""), _text(block.get("content"))))
+            elif kind not in ("thinking", "redacted_thinking"):
+                raise BadRequest(f"unsupported content block: {kind!r}")
+        messages += [Message("tool", content, tool_call_id=call_id) for call_id, content in results]
+        if texts or calls:
+            messages.append(Message(role, "\n".join(t for t in texts if t), tuple(calls)))
+    specs: list[ToolSpec] = []
+    for tool in body.get("tools") or []:
+        if not isinstance(tool, dict) or not isinstance(tool.get("name"), str):
+            raise BadRequest("tools must be named")
+        schema = tool.get("input_schema")
+        specs.append(
+            ToolSpec(
+                tool["name"], tool.get("description") or "", schema if isinstance(schema, dict) else {"type": "object"}
+            )
+        )
+    cap = body.get("max_tokens")
+    if type(cap) is not int or cap <= 0:
+        raise BadRequest("max_tokens must be a positive integer")
+    ignored = sorted(k for k in body if k not in _MESSAGES_HONOURED)
+    if body.get("tool_choice") in (None, {"type": "auto"}) and "tool_choice" in ignored:
+        ignored.remove("tool_choice")
+    return system, messages, specs, cap, bool(body.get("stream")), ignored
+
+
+def _anthropic_usage(r: ModelResponse) -> dict:
+    usage = {"input_tokens": r.input_tokens, "output_tokens": r.output_tokens}
+    if r.cache_read_tokens:
+        usage["cache_read_input_tokens"] = r.cache_read_tokens
+    if r.cache_write_tokens:
+        usage["cache_creation_input_tokens"] = r.cache_write_tokens
+    return usage
+
+
+def _anthropic_stop(r: ModelResponse) -> str:
+    return _ANTHROPIC_STOP.get(r.stop_reason, "end_turn")
+
+
+def messages_body(r: ModelResponse, fallback_model: str, call_id: str) -> dict:
+    content: list[dict] = []
+    if r.text:
+        content.append({"type": "text", "text": r.text})
+    content += [{"type": "tool_use", "id": c.id, "name": c.name, "input": c.arguments} for c in r.tool_calls]
+    return {
+        "id": call_id,
+        "type": "message",
+        "role": "assistant",
+        "model": r.model or fallback_model,
+        "content": content,
+        "stop_reason": _anthropic_stop(r),
+        "stop_sequence": None,
+        "usage": _anthropic_usage(r),
+    }
+
+
+def messages_events(r: ModelResponse, fallback_model: str, call_id: str) -> Iterator[str]:
+    """SSE events for one complete response, in the order the Messages API streams them."""
+
+    def event(kind: str, data: dict) -> str:
+        return f"event: {kind}\ndata: {json.dumps(data)}\n\n"
+
+    start = {
+        "id": call_id,
+        "type": "message",
+        "role": "assistant",
+        "model": r.model or fallback_model,
+        "content": [],
+        "stop_reason": None,
+        "stop_sequence": None,
+        "usage": {**_anthropic_usage(r), "output_tokens": 0},
+    }
+    yield event("message_start", {"type": "message_start", "message": start})
+    index = 0
+    if r.text:
+        yield event(
+            "content_block_start",
+            {"type": "content_block_start", "index": index, "content_block": {"type": "text", "text": ""}},
+        )
+        yield event(
+            "content_block_delta",
+            {"type": "content_block_delta", "index": index, "delta": {"type": "text_delta", "text": r.text}},
+        )
+        yield event("content_block_stop", {"type": "content_block_stop", "index": index})
+        index += 1
+    for call in r.tool_calls:
+        block = {"type": "tool_use", "id": call.id, "name": call.name, "input": {}}
+        yield event("content_block_start", {"type": "content_block_start", "index": index, "content_block": block})
+        delta = {"type": "input_json_delta", "partial_json": json.dumps(call.arguments)}
+        yield event("content_block_delta", {"type": "content_block_delta", "index": index, "delta": delta})
+        yield event("content_block_stop", {"type": "content_block_stop", "index": index})
+        index += 1
+    delta = {"stop_reason": _anthropic_stop(r), "stop_sequence": None}
+    yield event("message_delta", {"type": "message_delta", "delta": delta, "usage": {"output_tokens": r.output_tokens}})
+    yield event("message_stop", {"type": "message_stop"})
+
+
 # --- sessions ---
 
 
@@ -294,23 +448,10 @@ class ProxySession:
 
     def handle(self, body: Any) -> Response:
         """Translate, account and answer one chat completion (blocking; run it in a worker thread)."""
-        try:
-            system, messages, specs, client_cap, stream, ignored = translate_request(body)
-        except BadRequest as exc:
-            return _error(400, str(exc), "invalid_request_error", "invalid_request")
-        with self._lock:
-            acct = self._acct
-            if acct is None:
-                return _error(401, "The run key is not valid.", "invalid_request_error", "invalid_api_key")
-            extra = {"client_params_ignored": ignored} if ignored else None
-            outcome = acct.call(
-                self.upstream, system, messages, specs, max_output_tokens=client_cap, request_extra=extra
-            )
-            if outcome.stop:
-                return self._refuse(acct, outcome)
-            if outcome.response is None or outcome.failure:
-                return self._failure(outcome)
-        response = outcome.response
+        result = self._call(translate_request, body, _error)
+        if isinstance(result, Response):
+            return result
+        response, stream = result
         call_id = response.response_id or f"chatcmpl-{uuid.uuid4().hex}"
         created, fallback = int(time.time()), self.model_id
         if stream:
@@ -319,23 +460,54 @@ class ProxySession:
             )
         return JSONResponse(completion_body(response, fallback, call_id, created))
 
-    def _refuse(self, acct: ModelAccountant, outcome: CallOutcome) -> JSONResponse:
+    def handle_messages(self, body: Any) -> Response:
+        """Translate, account and answer one Anthropic Messages request (blocking; run it in a worker thread)."""
+        result = self._call(translate_messages_request, body, _anthropic_error)
+        if isinstance(result, Response):
+            return result
+        response, stream = result
+        call_id = response.response_id or f"msg_{uuid.uuid4().hex}"
+        if stream:
+            return StreamingResponse(messages_events(response, self.model_id, call_id), media_type="text/event-stream")
+        return JSONResponse(messages_body(response, self.model_id, call_id))
+
+    def _call(self, translate, body: Any, shape) -> Response | tuple[ModelResponse, bool]:
+        """Translate, check the key and make the call under the lock: an error response, or the reply and stream."""
+        try:
+            system, messages, specs, client_cap, stream, ignored = translate(body)
+        except BadRequest as exc:
+            return shape(400, str(exc), "invalid_request_error", "invalid_request")
+        with self._lock:
+            acct = self._acct
+            if acct is None:
+                return shape(401, "The run key is not valid.", "invalid_request_error", "invalid_api_key")
+            extra = {"client_params_ignored": ignored} if ignored else None
+            outcome = acct.call(
+                self.upstream, system, messages, specs, max_output_tokens=client_cap, request_extra=extra
+            )
+            if outcome.stop:
+                return self._refuse(acct, outcome, shape)
+            if outcome.response is None or outcome.failure:
+                return self._failure(outcome, shape)
+        return outcome.response, stream
+
+    def _refuse(self, acct: ModelAccountant, outcome: CallOutcome, shape) -> JSONResponse:
         stop = outcome.stop or ""
         if stop == "cancelled":
             acct.sink.append("model.refused", {"turn": outcome.turn, "code": "run_not_active", "stop": stop})
-            return _error(403, "The run was cancelled.", "permission_error", "run_not_active")
+            return shape(403, "The run was cancelled.", "permission_error", "run_not_active")
         kind = _BUDGET_REFUSALS.get(stop, "rate_limit_exceeded")
         acct.sink.append("model.refused", {"turn": outcome.turn, "code": "budget_exhausted", "stop": stop})
-        return _error(429, "The run's budget does not allow another model call.", kind, "budget_exhausted")
+        return shape(429, "The run's budget does not allow another model call.", kind, "budget_exhausted")
 
-    def _failure(self, outcome: CallOutcome) -> JSONResponse:
+    def _failure(self, outcome: CallOutcome, shape) -> JSONResponse:
         # The accountant already recorded `model.error`; the client sees the class of failure only.
         if outcome.failure == "setting_rejected":
-            return _error(
+            return shape(
                 400, "The provider rejected a configured model setting.", "invalid_request_error", outcome.failure
             )
         code = outcome.failure or "provider_error"
-        return _error(502, "The model provider failed the call.", "api_error", code)
+        return shape(502, "The model provider failed the call.", "api_error", code)
 
 
 class ProxyRegistry:
@@ -369,17 +541,32 @@ class ProxyRegistry:
 # --- the app ---
 
 
-def _session_for(registry: ProxyRegistry, request: Request) -> ProxySession | JSONResponse:
+def _session_for(registry: ProxyRegistry, request: Request, shape=_error) -> ProxySession | JSONResponse:
     header = request.headers.get("authorization", "")
     scheme, _, key = header.partition(" ")
-    session = registry.find(key.strip()) if scheme.lower() == "bearer" and key.strip() else None
+    keys = [key.strip()] if scheme.lower() == "bearer" and key.strip() else []
+    if request.headers.get("x-api-key"):  # the Anthropic SDKs' header
+        keys.append(request.headers["x-api-key"].strip())
+    session = next((found for k in keys if (found := registry.find(k))), None)
     if session is None:
-        return JSONResponse(
-            error_body("Invalid or missing run key.", "invalid_request_error", "invalid_api_key"),
-            status_code=401,
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+        response = shape(401, "Invalid or missing run key.", "invalid_request_error", "invalid_api_key")
+        response.headers["WWW-Authenticate"] = "Bearer"
+        return response
     return session
+
+
+async def _read_body(request: Request, shape) -> tuple[Any, Response | None]:
+    """(parsed body, error response): refuse an oversized body before reading it into memory."""
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > MAX_BODY_BYTES:
+        return None, shape(413, "The request is too large.", "invalid_request_error", "request_too_large")
+    raw = await request.body()
+    if len(raw) > MAX_BODY_BYTES:
+        return None, shape(413, "The request is too large.", "invalid_request_error", "request_too_large")
+    try:
+        return json.loads(raw), None
+    except ValueError:
+        return None, shape(400, "The request body is not valid JSON.", "invalid_request_error", "invalid_request")
 
 
 def make_proxy_app(registry: ProxyRegistry) -> Starlette:
@@ -387,16 +574,9 @@ def make_proxy_app(registry: ProxyRegistry) -> Starlette:
         session = _session_for(registry, request)
         if isinstance(session, JSONResponse):
             return session
-        declared = request.headers.get("content-length", "")
-        if declared.isdigit() and int(declared) > MAX_BODY_BYTES:  # refuse before reading it into memory
-            return _error(413, "The request is too large.", "invalid_request_error", "request_too_large")
-        raw = await request.body()
-        if len(raw) > MAX_BODY_BYTES:
-            return _error(413, "The request is too large.", "invalid_request_error", "request_too_large")
-        try:
-            body = json.loads(raw)
-        except ValueError:
-            return _error(400, "The request body is not valid JSON.", "invalid_request_error", "invalid_request")
+        body, error = await _read_body(request, _error)
+        if error is not None:
+            return error
         return await run_in_threadpool(session.handle, body)
 
     async def mcp_endpoint(request: Request) -> Response:
@@ -413,6 +593,26 @@ def make_proxy_app(registry: ProxyRegistry) -> Starlette:
             return _error(413, "The request is too large.", "invalid_request_error", "request_too_large")
         return await run_in_threadpool(session.handle_mcp, request.path_params["server_id"], parse_body(raw))
 
+    async def messages(request: Request) -> Response:
+        session = _session_for(registry, request, _anthropic_error)
+        if isinstance(session, JSONResponse):
+            return session
+        body, error = await _read_body(request, _anthropic_error)
+        if error is not None:
+            return error
+        return await run_in_threadpool(session.handle_messages, body)
+
+    async def count_tokens(request: Request) -> Response:
+        session = _session_for(registry, request, _anthropic_error)
+        if isinstance(session, JSONResponse):
+            return session
+        body, error = await _read_body(request, _anthropic_error)
+        if error is not None:
+            return error
+        # A cheap estimate (4 characters per token), never a model call; it only sizes the prompt.
+        text = json.dumps([body.get("system"), body.get("messages"), body.get("tools")])
+        return JSONResponse({"input_tokens": max(1, len(text) // 4)})
+
     async def models(request: Request) -> Response:
         session = _session_for(registry, request)
         if isinstance(session, JSONResponse):
@@ -423,6 +623,8 @@ def make_proxy_app(registry: ProxyRegistry) -> Starlette:
     return Starlette(
         routes=[
             Route("/v1/chat/completions", chat_completions, methods=["POST"]),
+            Route("/v1/messages", messages, methods=["POST"]),
+            Route("/v1/messages/count_tokens", count_tokens, methods=["POST"]),
             Route("/v1/models", models, methods=["GET"]),
             Route("/mcp/{server_id}", mcp_endpoint, methods=["POST", "GET", "DELETE"]),
         ]

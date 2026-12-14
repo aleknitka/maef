@@ -58,6 +58,11 @@ Phase 1 of the roadmap: runs you can trust.
   rule, which an experiment spec can override with `splits:`. `split:` runs one or more splits, and the test split
   needs `--use-test-split --reason` (or the API's acknowledgement) and is audited. The report adds `by_split` and
   `headline_scope`, and a held-out headline never uses dev. Migrations: SQLite 17, PostgreSQL 10.
+- Anthropic Messages endpoint on the model proxy (H.1): `POST /v1/messages` translates the Messages request and
+  response (text, `tool_use`/`tool_result`, the SSE event sequence) onto the same `ModelAdapter` and accountant as
+  chat completions, so events, usage, transcript and budget are identical; `POST /v1/messages/count_tokens` is a
+  character estimate that never calls the model; `x-api-key` is accepted as the run key. Error bodies on those routes
+  are Anthropic-shaped.
 - Strands harness adapter (H.4): `harnesses/strands/` with locked `strands-agents[openai]` dependencies, a
   `Containerfile` and a `maef-harness-run` entry point. It builds a Strands `Agent` (`OpenAIModel` through the
   model proxy, a shell tool rooted at `/workspace`, skills read on demand from `/maef` or inlined with

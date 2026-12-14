@@ -1683,11 +1683,23 @@ sandbox can reach the model without holding the provider credential, the model c
 goes through `ModelAccountant.call` (`model_call.py`), the same code as the built-in loop. The worker starts it, for
 external-harness runs only (see "Harness seam"); the CLI and API do not start it.
 
-**Endpoints.** `POST /v1/chat/completions` and `GET /v1/models`. `/v1/models` lists the run's one model id. For external harnesses the app also serves `POST /mcp/<server id>` (H.5, see "MCP servers for external harnesses").
+**Endpoints.** `POST /v1/chat/completions`, `POST /v1/messages`, `POST /v1/messages/count_tokens` and `GET /v1/models`.
+`/v1/models` lists the run's one model id. For external harnesses the app also serves `POST /mcp/<server id>` (H.5, see
+"MCP servers for external harnesses").
 
-**Auth.** `Authorization: Bearer <key>`. A key is `secrets.token_urlsafe(32)`, compared with `hmac.compare_digest`,
-and is never logged or put in an event. It works only between `attach` and `detach`, so the run's end revokes it.
-A missing, wrong or revoked key gets 401 `invalid_api_key` and no adapter call.
+**Auth.** `Authorization: Bearer <key>`, or `x-api-key: <key>` (the Anthropic SDKs) - the bearer is tried first, then
+`x-api-key`. A key is `secrets.token_urlsafe(32)`, compared with `hmac.compare_digest`, and is never logged or put in an
+event. It works only between `attach` and `detach`, so the run's end revokes it. A missing, wrong or revoked key gets
+401 `invalid_api_key` and no adapter call.
+
+**Anthropic Messages.** `POST /v1/messages` takes the Messages request shape (`system`, `messages` with text,
+`tool_use` and `tool_result` blocks, `tools` with `input_schema`, the required `max_tokens`, `stream`) and answers in
+the Messages shape (`content` blocks, `stop_reason` `end_turn`/`tool_use`/`max_tokens`, `usage` with cache fields),
+or as the SSE sequence `message_start`, `content_block_start`/`delta`/`stop`, `message_delta`, `message_stop`. It goes
+through the same accountant, so the events, usage, transcript, budget and refusals match a chat-completions call.
+Errors on these routes are Anthropic-shaped (`{"type": "error", "error": {...}}`). `count_tokens` returns a
+character-based estimate (4 characters per token) and never calls the model. `thinking` blocks are dropped; the
+other request fields are ignored and recorded like the chat ones.
 
 **Request translation.**
 - `model` is ignored. The run's profile decides the model.
