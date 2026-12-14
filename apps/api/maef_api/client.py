@@ -329,9 +329,30 @@ class MaefClient:
             raise error_from_response(status, data)
         return data.decode("utf-8")
 
-    def experiment_export(self, experiment_id: str, *, allow_running: bool = False, redact: bool = False) -> bytes:
+    def experiment_export(
+        self,
+        experiment_id: str,
+        *,
+        allow_running: bool = False,
+        redact: bool = False,
+        author_name: str | None = None,
+        author_orcid: str | None = None,
+        author_affiliation: str | None = None,
+        license: str | None = None,
+    ) -> bytes:
         """The experiment's export bundle: the bytes of a deterministic `.tar.gz`."""
-        query = "&".join(k + "=true" for k, v in (("allow_running", allow_running), ("redact", redact)) if v)
+        params = [(k, "true") for k, v in (("allow_running", allow_running), ("redact", redact)) if v]
+        params += [
+            (k, v)
+            for k, v in (
+                ("author_name", author_name),
+                ("author_orcid", author_orcid),
+                ("author_affiliation", author_affiliation),
+                ("license", license),
+            )
+            if v
+        ]
+        query = urlencode(params)
         status, _, data = self._t.request("GET", self._exp(experiment_id, "/export" + (f"?{query}" if query else "")))
         if status >= 300:
             raise error_from_response(status, data)

@@ -54,6 +54,7 @@ dev = [
     "scipy>=1.17,<2",
     "numpy>=2.4,<3",
     "statsmodels>=0.14.5,<0.15",
+    "roc-validator==0.14.0",
 ]
 
 [tool.hatch.build.targets.wheel]

@@ -761,6 +761,31 @@ maef experiment export <id> -o out.tar.gz --allow-running   # partial bundle of 
 The export is deterministic: exporting the same experiment again gives identical bytes. An experiment that never ran
 exits 2, and so does an unfinished one unless you pass `--allow-running`.
 
+Every bundle also holds `ro-crate-metadata.json` (RO-Crate 1.1, with the provenance of each run, the scoring and the
+report) and `CITATION.cff`. To name the author and set the licence, pass them when you export:
+
+```bash
+maef experiment export <id> -o exports/<id>/ \
+  --author-name "Ada Lovelace" --author-orcid 0000-0002-1825-0097 \
+  --author-affiliation "Analytical Engines" --license MIT
+```
+
+`--author-orcid` and `--author-affiliation` need `--author-name`, and the ORCID must be a valid iD. Otherwise the export
+exits 2. `--license` takes an SPDX id or an http(s) URL. Without it, the bundle uses the project's licence
+(Apache-2.0).
+
+The author is only the person you name. MAEF does not read your name, email or ORCID from git config, your OS user or
+the environment. Without `--author-name`, the bundle names no person, and `CITATION.cff` cites "The MAEF Authors".
+
+To validate the crate, unpack the bundle into a folder and run the RO-Crate validator on it. The `dev` group installs it:
+
+```bash
+uv run rocrate-validator validate --profile-identifier ro-crate-1.1 --requirement-severity required exports/<id>/
+```
+
+The validator reports every failing check. The test suite runs the same profile and level when `roc-validator` is
+installed.
+
 To check a bundle, unpack the tarball into an empty folder, then run the checksums from inside the experiment's folder:
 
 ```bash

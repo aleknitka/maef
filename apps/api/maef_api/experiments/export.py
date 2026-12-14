@@ -4,6 +4,7 @@ The bundle holds only JSON, JSONL, CSV, YAML and Markdown, plus run artifacts as
 needs no MAEF. Layout (relative to the bundle root):
 
     README.md  spec.yaml  experiment.json  scores.csv  report.md  report.json  SHA256SUMS
+    ro-crate-metadata.json  CITATION.cff   (RO-Crate 1.1 + PROV, see crate.py)
     definitions/<definition digest>/{agent.yaml, definition.json, overlay.json?, files/..., mcp/<id>.yaml}
     profiles/models/<id>.yaml   profiles/sandboxes/<id>.yaml
     runs/<run id>/{manifest.json, events.jsonl, transcript.jsonl?, artifacts.json, artifacts/<NN>-<name>}
@@ -36,8 +37,8 @@ from ..artifacts import ArtifactError
 from ..ledger import Ledger
 from ..manifest import ARTIFACT_NAME as MANIFEST_ARTIFACT
 from ..manifest import DISTRIBUTION
+from . import crate, service
 from . import report as report_service
-from . import service
 from .service import ExperimentError
 
 REDACTED = b"[REDACTED]"
@@ -289,6 +290,10 @@ def _readme(record, spec_digest: str, redacted: list[str]) -> bytes:
         "  as references only (for example `env:OPENROUTER_API_KEY`), never as values.",
         "- `runs/<run id>/`: `manifest.json` (the run's recorded conditions), `events.jsonl` (ordered by `seq`),",
         "  `transcript.jsonl` when recorded, `artifacts.json` (an index) and `artifacts/` (original bytes).",
+        "- `ro-crate-metadata.json`: an RO-Crate 1.1 description of every file (format, size, sha256) and the",
+        "  provenance (W3C PROV via Process Run Crate): spec, definition and model profile, each run, scoring, report.",
+        "  It does not list itself or `SHA256SUMS`.",
+        "- `CITATION.cff`: how to cite this bundle (CFF 1.2.0).",
         "- `SHA256SUMS`: the checksum of every other file.",
         "",
         "## Verify",
@@ -323,10 +328,13 @@ def build_bundle(
     allow_running: bool = False,
     redact: bool = False,
     env: Mapping[str, str] | None = None,
+    author: crate.Author | None = None,
+    license_id: str | None = None,
 ) -> dict[str, bytes]:
     """The bundle as {relative path: bytes}. Raises `ExperimentError`: 404 unknown, 409 `experiment_not_run`,
     409 `experiment_running` (without `allow_running`), 409 `export_contains_secret` (without `redact`)."""
     env = os.environ if env is None else env
+    license_id = crate.check_license(license_id) or crate.default_license()
     record = service.get(ledger, experiment_id)
     slots = ledger.experiment_slots(experiment_id)
     run_ids = sorted({s.run_id for s in slots if s.run_id})
@@ -350,9 +358,11 @@ def build_bundle(
     }
     files.update(_report_files(ledger, artifacts, runs, record, facts))
     pinned_by_digest: dict = {}
+    run_definitions: dict[str, str] = {}
     for run_id in run_ids:
         task = ledger.run_task(run_id)
         if task is not None and task.pinned is not None:
+            run_definitions[run_id] = task.pinned.definition_digest
             pinned_by_digest.setdefault(task.pinned.definition_digest, task.pinned)
         files.update(_run_files(ledger, artifacts, run_id))
     files.update(_collect_definitions(pinned_by_digest))
@@ -373,6 +383,17 @@ def build_bundle(
         for needle in needles:
             files[path] = files[path].replace(needle, REDACTED)
     files["README.md"] = _readme(record, record.spec_digest, hits)
+    files.update(
+        crate.build(
+            files,
+            record=record,
+            facts=facts,
+            run_definitions=run_definitions,
+            maef_version=_maef_version(),
+            author=author,
+            license_id=license_id,
+        )
+    )
     leftover = _find(files, needles)
     if leftover:  # not reachable by design (README holds paths only): refuse rather than write it
         raise ExperimentError(409, "export_contains_secret", "A secret value remains in: " + ", ".join(leftover))

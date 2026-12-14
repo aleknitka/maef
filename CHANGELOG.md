@@ -45,6 +45,10 @@ Phase 1 of the roadmap: runs you can trust.
 - Experiment export (5.1, maef#465): `maef experiment export ID -o DIR|FILE.tar.gz` writes a finished experiment as a
   deterministic bundle in open formats (JSON, JSONL, CSV, YAML, Markdown, plus the original artifact bytes), with
   `SHA256SUMS` to verify it. A bundle that would contain a secret value is refused unless `--redact` is given.
+- RO-Crate and PROV (5.2, maef#469): every export bundle also holds `ro-crate-metadata.json` (RO-Crate 1.1, with a
+  `CreateAction` per run and PROV links to scoring and reporting) and `CITATION.cff` (CFF 1.2.0). `maef experiment
+  export` takes `--author-name`, `--author-orcid`, `--author-affiliation` and `--license`, with matching client and API
+  parameters. Nothing is read from git or the environment, and `roc-validator` checks the crate in the test suite.
 - MCP servers for external harnesses (H.5, maef#452): `deepagents` and `strands` use the run's MCP servers, through
   the worker's `POST /mcp/<server id>` endpoint on the model proxy. The servers are the same containers, egress proxy
   and secret rule as the built-in loop, and each call is recorded as the native `tool.call` and `tool.result` events
