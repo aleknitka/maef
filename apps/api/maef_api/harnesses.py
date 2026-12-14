@@ -47,6 +47,12 @@ class StrandsOptions(BaseModel):
     skills_mode: Literal["on_demand", "inline"] = "on_demand"
 
 
+class ClaudeCodeOptions(BaseModel):
+    """Claude Code takes no harness options; skills and settings come from the run document."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
 @dataclass(frozen=True)
 class HarnessEntry:
     name: str
@@ -68,6 +74,7 @@ class HarnessEntry:
 STUB_IMAGE = "localhost/maef-harness-stub:local"
 DEEPAGENTS_IMAGE = "localhost/maef-harness-deepagents:local"
 STRANDS_IMAGE = "localhost/maef-harness-strands:local"
+CLAUDE_CODE_IMAGE = "localhost/maef-harness-claude-code:local"
 
 _ENTRIES = (
     HarnessEntry("maef", None, "maef", None, NoOptions, supports_mcp=True),
@@ -91,6 +98,14 @@ _ENTRIES = (
         StrandsOptions,
         command=("maef-harness-run",),
         supports_mcp=True,
+    ),
+    HarnessEntry(
+        "claude-code",
+        CLAUDE_CODE_IMAGE,
+        "claude-code",
+        "2.1.346",
+        ClaudeCodeOptions,
+        command=("maef-harness-run",),
     ),
 )
 REGISTRY: dict[str, HarnessEntry] = {e.name: e for e in _ENTRIES}

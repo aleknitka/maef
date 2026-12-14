@@ -27,6 +27,11 @@ Phase 1 of the roadmap: runs you can trust.
 
 ### Added
 
+- Claude Code harness adapter (H.7): `harnesses/claude-code/` installs the proprietary CLI at build time (never
+  redistributed), maps the run's proxy URL and key to `ANTHROPIC_BASE_URL` / `ANTHROPIC_AUTH_TOKEN`, installs the
+  agent's skills under `~/.claude/skills`, writes the system prompt to `CLAUDE.md` and runs `claude -p` headless
+  with permissions skipped (the container is the sandbox). Registered as `runtime.harness: claude-code`; an OCI test
+  runs it on the fake model through the proxy.
 - Auth hardening (6.4, maef#460): API tokens can expire (`maef admin token create --ttl 30d|12h|90m`; `expires_at` is
   shown by `token list`; migrations SQLite 19, PostgreSQL 12). Per-token rate limits (`MAEF_RATE_LIMIT_PER_MINUTE`,
   default 600) and per-address failed-authentication limits (`MAEF_AUTH_FAIL_LIMIT_PER_MINUTE`, default 30) return 429

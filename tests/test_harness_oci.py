@@ -113,7 +113,11 @@ def _mounts(name):
     return json.loads(_rt("inspect", "--format", "{{json .Mounts}}", name).stdout or "[]")
 
 
-FRAMEWORKS = {"deepagents": harnesses.DEEPAGENTS_IMAGE, "strands": harnesses.STRANDS_IMAGE}
+FRAMEWORKS = {
+    "deepagents": harnesses.DEEPAGENTS_IMAGE,
+    "strands": harnesses.STRANDS_IMAGE,
+    "claude-code": harnesses.CLAUDE_CODE_IMAGE,
+}
 
 
 def _ensure_image(harness, image):
@@ -185,8 +189,17 @@ def test_external_harness_run_succeeds_end_to_end(tmp_path, framework_image, mon
     )
     recorded = json.loads(artifact("run-manifest.json"))["conditions"]["harness"]
     assert recorded["name"] == harness
-    assert recorded["framework"] == {"deepagents": "deepagents", "strands": "strands-agents"}[harness]
-    assert recorded["framework_version"].startswith({"deepagents": "0.7.49", "strands": "1.69.0"}[harness])
+    assert (
+        recorded["framework"]
+        == {
+            "deepagents": "deepagents",
+            "strands": "strands-agents",
+            "claude-code": "claude-code",
+        }[harness]
+    )
+    assert recorded["framework_version"].startswith(
+        {"deepagents": "0.7.49", "strands": "1.69.0", "claude-code": "2.1.346"}[harness]
+    )
     assert _labelled(run_id) == []  # the harness container, the relay and the network are all gone
 
 
@@ -270,6 +283,8 @@ def test_external_harness_uses_the_mcp_container_and_the_egress_proxy_blocks_an_
     tmp_path, framework_image, monkeypatch
 ):
     harness, _image = framework_image
+    if not harnesses.get(harness).supports_mcp:
+        pytest.skip(f"{harness} does not use MCP servers yet")
     monkeypatch.setenv("MAEF_RECORD_TRANSCRIPT", "1")
     manifest = McpServerManifest(
         schema_version="maef.dev/v1alpha1",

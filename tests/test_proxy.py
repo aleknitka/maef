@@ -496,6 +496,14 @@ def test_messages_x_api_key_auth_and_ignored_parameters(store):
     assert refused.status_code == 401 and refused.json()["type"] == "error"
 
 
+def test_messages_system_role_in_the_list_joins_the_system_prompt(store):
+    rig = Rig(store, Recorder(TEXT_RESPONSE))
+    body = message_request()
+    body["messages"] = [{"role": "system", "content": "extra rules"}, *body["messages"]]
+    assert rig.http.post("/v1/messages", json=body, headers=rig.headers).status_code == 200
+    assert rig.adapter.calls[0]["system"] == "S\n\nextra rules"
+
+
 def test_messages_bad_request_is_anthropic_shaped_and_count_tokens_estimates(store):
     rig = Rig(store, Recorder(TEXT_RESPONSE))
     reply = rig.http.post(

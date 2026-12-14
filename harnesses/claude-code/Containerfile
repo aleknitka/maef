@@ -1,0 +1,9 @@
+# The Claude Code harness (H.7). Build from the repository root:
+#   podman build -t localhost/maef-harness-claude-code:local -f harnesses/claude-code/Containerfile harnesses/claude-code
+# The CLI is proprietary npm software: it is installed at build time and never redistributed; the user supplies
+# the credential (here, the run's scoped proxy key).
+FROM docker.io/library/node@sha256:7d44e1134e45410e9d513b5b0ca605e0d5b2140eee40fcf77e85f3dded87e4ce
+RUN npm install -g @anthropic-ai/claude-code@2.1.346 && npm cache clean --force
+COPY entry.js /opt/maef-harness/entry.js
+RUN printf '#!/bin/sh\nexec node /opt/maef-harness/entry.js "$@"\n' > /usr/local/bin/maef-harness-run \
+    && chmod +x /usr/local/bin/maef-harness-run

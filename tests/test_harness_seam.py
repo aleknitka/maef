@@ -68,6 +68,7 @@ def test_harness_seam_unknown_harness_is_refused_at_load():
         ("deepagents", {"surprise": True}, "surprise"),
         ("strands", {"skills_mode": "always"}, "skills_mode"),
         ("strands", {"surprise": True}, "surprise"),
+        ("claude-code", {"surprise": True}, "surprise"),
     ],
 )
 def test_harness_seam_bad_options_are_refused_at_load(harness, options, message):
@@ -96,6 +97,14 @@ def test_strands_harness_entry_records_its_framework():
     assert (entry.framework, entry.framework_version) == ("strands-agents", "1.69.0")
     assert harnesses.problems("strands", {"skills_mode": "inline"}) == []
     assert harnesses.problems("strands", {}, ["fetch@0.3.0"]) == []  # MCP: H.5
+
+
+def test_claude_code_harness_entry_records_its_framework():
+    entry = harnesses.get("claude-code")
+    assert entry is not None and entry.external
+    assert (entry.framework, entry.framework_version) == ("claude-code", "2.1.346")
+    assert harnesses.problems("claude-code", {}) == []
+    assert harnesses.problems("claude-code", {}, ["fetch@0.3.0"])  # MCP for this CLI is not wired yet
 
 
 def test_harness_seam_lint_refuses_unknown_harness_and_bad_options(repo):  # noqa: F811

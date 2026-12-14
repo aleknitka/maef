@@ -262,12 +262,15 @@ def translate_messages_request(body: Any) -> tuple[str, list[Message], list[Tool
     raw_messages = body.get("messages")
     if not isinstance(raw_messages, list) or not raw_messages:
         raise BadRequest("messages must be a non-empty list")
-    system = "\n\n".join(str(b.get("text") or "") for b in _blocks(body.get("system") or "") if b.get("type") == "text")
+    system_parts = [str(b.get("text") or "") for b in _blocks(body.get("system") or "") if b.get("type") == "text"]
     messages: list[Message] = []
     for raw in raw_messages:
         if not isinstance(raw, dict):
             raise BadRequest("each message must be an object")
         role = raw.get("role")
+        if role == "system":  # some clients put the system prompt in the messages list
+            system_parts.append(_text(raw.get("content")))
+            continue
         if role not in ("user", "assistant"):
             raise BadRequest(f"unsupported message role: {role!r}")
         texts: list[str] = []
@@ -309,7 +312,7 @@ def translate_messages_request(body: Any) -> tuple[str, list[Message], list[Tool
     ignored = sorted(k for k in body if k not in _MESSAGES_HONOURED)
     if body.get("tool_choice") in (None, {"type": "auto"}) and "tool_choice" in ignored:
         ignored.remove("tool_choice")
-    return system, messages, specs, cap, bool(body.get("stream")), ignored
+    return "\n\n".join(p for p in system_parts if p), messages, specs, cap, bool(body.get("stream")), ignored
 
 
 def _anthropic_usage(r: ModelResponse) -> dict:

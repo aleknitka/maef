@@ -40,6 +40,13 @@ of [PLAN_OF_ACTION.md](PLAN_OF_ACTION.md).
   through the worker's `/mcp/<id>` endpoint on the model proxy; see "MCP servers" below. An OCI test covers both
   harnesses with a stdlib test MCP server. The live `research-analyst` fetch run is not done (it needs internet and a
   model).
+- **H.7, the Claude Code arm: implemented** (maef#516; `harnesses/claude-code/`: the `Containerfile` installing
+  `@anthropic-ai/claude-code` 2.1.346 at build time - proprietary, never redistributed - and `entry.js` behind
+  `maef-harness-run`). It maps the run's proxy URL and key to `ANTHROPIC_BASE_URL` / `ANTHROPIC_AUTH_TOKEN`
+  (stripping the OpenAI-style `/v1`), installs the skills under `~/.claude/skills`, writes the system prompt to
+  `~/.claude/CLAUDE.md` and runs `claude -p <instruction> --dangerously-skip-permissions` (the container is the
+  sandbox). The OCI test runs it on the fake model through the proxy. The Codex arm waits on the Responses endpoint
+  (maef#513). The terms question is still the owner's call before this ships.
 - **H.6 (fair comparison): spec and fake-model run done (maef#467); the paid run is pending the owner's approval.**
   The spec is `experiments/examples/harness-comparison.yaml` (135 runs), with a 9-run pilot in
   `harness-comparison-pilot.yaml`. The arms differ only in `runtime.harness`. The fake-model OCI test runs all three
@@ -284,9 +291,8 @@ transcript), so it belongs with the proxy work (maef#435), not hidden in a harne
 - **Codex CLI: go.** Apache-2.0, OpenAI-compatible config, a clean headless mode. Next: `harnesses/codex/` with
   `wire_api = "chat"`, `$CODEX_HOME` in the container, `AGENTS.md` from the instruction, and the manifest
   recording the CLI version, image digest and injected-config digest.
-- **Claude Code: no-go until two things land.** (1) The proxy gets a Messages-shaped endpoint (maef#435);
-  (2) the terms question is answered. Then the same pattern as Codex, with the settings and plugins installed
-  under `~/.claude` inside the container.
+- **Claude Code: the Messages endpoint landed** (maef#514) and the harness is implemented (maef#516, see Status).
+  What remains is the owner's terms check before it ships as an arm, and MCP support if it should have it.
 
 ## Open points
 
