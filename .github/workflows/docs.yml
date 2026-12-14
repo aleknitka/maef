@@ -1,0 +1,25 @@
+# Rebuilds the MkDocs site and pushes it to gh-pages on every change to main; GitHub Pages serves that branch.
+# `make docs-build` builds the same site locally, `make docs` serves it.
+name: docs
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: docs
+  cancel-in-progress: true
+env:
+  UV_LOCKED: "1"
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with: {enable-cache: true}
+      - run: uv sync --group docs
+      - run: uv run mkdocs gh-deploy --force

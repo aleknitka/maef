@@ -1,5 +1,6 @@
 site_name: MAEF
 site_description: Modular Agent Execution Framework - documentation
+site_url: https://aleknitka.github.io/maef/
 repo_url: https://github.com/aleknitka/maef
 docs_dir: docs
 
