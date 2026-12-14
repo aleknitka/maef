@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from .components import (
     ComponentError,
     ComponentSet,
+    PinMismatch,
     ResolvedComponent,
     apply_components,
     resolve_components,
@@ -41,6 +42,12 @@ from .variants import VariantError, apply_overrides, apply_variant, overrides_by
 
 class ResolveError(Exception):
     """The definition cannot be pinned (unknown agent, profile or unreadable file)."""
+
+
+class PinRefused(ResolveError):
+    """The local content no longer matches what maef.lock pins (a component changed since `maef lock`)."""
+
+    code = "lock_stale"
 
 
 class VariantRefused(ResolveError):
@@ -87,6 +94,8 @@ class PinnedDefinition(BaseModel):
     # The components agent.yaml lists (`components:`), resolved and pinned (A.1); empty for an agent that lists none.
     # Their files are in `files` under `components/<kind>/<name>/`, and the effective `agent` already includes them.
     components: list[ResolvedComponent] = Field(default_factory=list)
+    # True when an agent with components was admitted without a matching maef.lock (dev-mode --no-lock, A.2).
+    unlocked: bool = False
 
     def system_prompt(self) -> str:
         """The system prompt a run sends, per `agent.runtime.skills_mode`.
@@ -393,12 +402,18 @@ class Definitions:
         return profile, data, hashlib.sha256(data).hexdigest()
 
     def resolve(
-        self, agent_ref: str, revision: str | None = None, overrides: Variant | None = None
+        self,
+        agent_ref: str,
+        revision: str | None = None,
+        overrides: Variant | None = None,
+        pins: Mapping[str, str] | None = None,
     ) -> PinnedDefinition:
         """Pin an agent, or a variant of one (`agent@variant`). With `revision` (40-hex sha, branch or
         tag), every definition file comes from that commit's object store, `git_rev` is the commit and
         `dirty` is False; model profiles stay local. `overrides` is an inline overlay applied after the variant,
-        with the same rules (an experiment arm's `overrides`); its canonical JSON is pinned and digested."""
+        with the same rules (an experiment arm's `overrides`); its canonical JSON is pinned and digested.
+        `pins` (component reference as written -> locked digest, from maef.lock) makes the agent's components resolve
+        to exactly those digests; content that differs is PinRefused."""
         try:
             agent_id, variant = split_ref(agent_ref)
         except VariantError as exc:
@@ -411,7 +426,9 @@ class Definitions:
                 raise ResolveError(f"Unknown agent: {agent_id}")
             if agent.components:
                 try:
-                    cset = resolve_components(agent.components, self.repo_root)
+                    cset = resolve_components(agent.components, self.repo_root, pins)
+                except PinMismatch as exc:
+                    raise PinRefused(f"Component: {exc}") from None
                 except ComponentError as exc:
                     raise ResolveError(f"Component: {exc}") from None
                 agent = apply_components(agent, cset.records)

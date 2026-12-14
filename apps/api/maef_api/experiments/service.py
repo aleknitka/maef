@@ -12,6 +12,7 @@ from typing import Any
 
 import yaml
 
+from .. import lockfile
 from ..artifacts import ArtifactError
 from ..definitions import Definitions
 from ..endings import ending_of, is_loss
@@ -73,6 +74,12 @@ def create(ledger: Ledger, definitions: Definitions, body, created_by: str, clie
             errors=[{"path": e.path, "message": e.message} for e in result.errors],
         )
     spec = result.spec
+    if not (body.no_lock or lockfile.unlocked_by_env()):
+        for arm in spec.arms.values():
+            try:
+                lockfile.enforce(definitions, arm.agent)
+            except lockfile.LockError as exc:
+                raise ExperimentError(409, exc.code, f"arm agent {arm.agent}: {exc.message}") from None
     arms = {
         a.name: {
             "agent": spec.arms[a.name].agent,

@@ -228,6 +228,7 @@ class MaefClient:
         agent_revision: str | None = None,
         experiment: dict | None = None,
         overrides: dict | None = None,
+        no_lock: bool = False,
     ) -> dict:
         """-> {"run_id", "status"}. `agent_revision` (commit sha, branch or tag) runs the committed definition;
         `experiment` is a slot ({experiment_id, arm, seed, noise, repeat}) for the run to fill;
@@ -237,6 +238,8 @@ class MaefClient:
             body["agent_revision"] = agent_revision
         if experiment:
             body["experiment"] = experiment
+        if no_lock:
+            body["no_lock"] = True
         return self._call("POST", "/api/v1/runs", body)
 
     def schema(self, name: str) -> dict:
@@ -253,8 +256,11 @@ class MaefClient:
         git_rev: str | None = None,
         shuffle_seed: int | None = None,
         test_split_why: str | None = None,
+        no_lock: bool = False,
     ) -> dict:
         body: dict = {"spec_yaml": spec_yaml}
+        if no_lock:
+            body["no_lock"] = True
         if test_split_why is not None:
             body.update(use_test_split=True, test_split_why=test_split_why)
         if git_rev is not None:

@@ -91,6 +91,7 @@ from .runs import (
     DefinitionConflict,
     ExecutionDisabled,
     InvalidVariant,
+    LockRefused,
     NotADecisionProfile,
     ProfileNotFound,
     RunAlreadyTerminal,
@@ -692,6 +693,8 @@ def start_run(request: RunRequest, http: Request, principal: Principal = runs_wr
         raise _unknown_variant(exc) from exc
     except InvalidVariant as exc:
         raise _invalid_variant(exc) from exc
+    except LockRefused as exc:
+        raise HTTPException(status_code=409, detail={"code": exc.code, "message": exc.message}) from exc
     except DefinitionConflict as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except AdmissionRejected as exc:

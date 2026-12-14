@@ -17,6 +17,11 @@ Phase 1 of the roadmap: runs you can trust.
   distribution-spec 1.1 registry (`apps/api/maef_api/oci.py`, docs/COMPONENTS.md). A stdlib client, as `otel.py` is
   for OTLP, with docker/podman credential reuse, a verified content-addressed blob cache, immutable version tags, and
   `-m registry` tests (`make test-registry`) against a throwaway Zot, checked by the plain `oras` CLI.
+- `maef.lock` (A.2, maef#476): `maef lock [--upgrade [REF...]] [--check]` resolves component references to exact
+  digests (`apps/api/maef_api/lockfile.py`, docs/COMPONENTS.md). A run or experiment of an agent that declares
+  `components` is refused with 409 `lock_missing` / `lock_stale` unless locked; dev-mode `--no-lock`, `no_lock` or
+  `MAEF_NO_LOCK=1` skips it and the manifest records `conditions.agent.unlocked`. Agents without `components` are
+  unaffected.
 
 ### Fixed
 

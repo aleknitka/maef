@@ -184,6 +184,57 @@ under `components/<kind>/<name>/`.
 - **Auth:** `$REGISTRY_AUTH_FILE`, `~/.docker/config.json`, `$XDG_RUNTIME_DIR/containers/auth.json`, `~/.config/containers/auth.json`; `auths` entries (`auth`, `username`/`password`, `identitytoken`), where a key may be `https://host/v1/`. Credential helpers (`credHelpers`, `credsStore`) are refused. Secrets are never written to a manifest or a lock fragment.
 - **Cache:** blobs under `<cache>/blobs/sha256/<hex>`, where `<cache>` is `$MAEF_CACHE_DIR`, else `$XDG_CACHE_HOME/maef/oci`, else `~/.cache/maef/oci`; every read and write is verified against its digest.
 
+### maef.lock (implemented, A.2)
+`maef.lock` at the project root, written by `maef lock`; canonical JSON: keys sorted, two-space indent, UTF-8, one
+trailing newline, so two locks of the same state are byte-identical. Unknown keys are refused when it is read.
+
+```json
+{
+  "agents": {
+    "demo": {
+      "components": [
+        {"digest": "sha256:<hex>", "kind": "skill", "name": "tdd", "ref": "skill/tdd@^1.0.0", "version": "1.0.0",
+         "source": {"type": "local", "path": "skills/tdd", "oci": null}}
+      ],
+      "declaration": "sha256:<hex>",
+      "definition_digest": "<hex>",
+      "sandbox": {"digest": "sha256:<hex>", "image": "ghcr.io/x/img@sha256:<hex>", "profile": "restricted-local"}
+    },
+    "demo@cheap": {"...": "one entry per valid variant"}
+  },
+  "version": 1
+}
+```
+
+- `agents` is keyed `<agent>` or `<agent>@<variant>`; only agents that declare `components` have entries (and each of
+  their valid variants). Components are in declared order.
+- Component: `ref` is the reference as written in `agent.yaml`; `version` and `digest` (`sha256:<hex>`, the component
+  identity of docs/COMPONENTS.md) are what it resolved to; `source` is `{"type": "local", "path": <project-relative>}`.
+  `oci` is reserved for the registry (A.4) and is null.
+- `declaration`: sha256 of the canonical JSON of the agent with the variant applied, before components are. It
+  changes when the agent's own settings or `components` list change; that is what makes an entry stale.
+- `definition_digest` (Q7): the `definition_digest` (bare hex, `compute_definition_digest`) of the agent or variant when
+  it was first locked, the old identity next to the new component identities. Written once, kept by later locks
+  even when the definition changes. Null while the entry cannot be fully pinned on the host (a model profile is missing);
+  a later `maef lock` fills it.
+- `sandbox`: the sandbox profile the effective agent uses, its digest and the (digest-pinned) image it names; null
+  fields when the agent needs no sandbox and none was found.
+
+Resolution: `maef lock` re-resolves only what is missing or changed. A reference whose locked digest still exists locally
+keeps its version even when a newer one satisfies the constraint; `--upgrade [REF...]` moves the named references (all
+when none are named) to the newest local version within the constraint, and every change is printed
+(`~ demo skill/tdd@^1.0.0: 1.0.0 sha256:aaaa... -> 1.1.0 sha256:bbbb...`). `--check` writes nothing and exits 1 when an
+entry is missing, its declaration changed, a locked digest is no longer on disk, or the lock holds an entry no longer
+declared. Aliases (`kind/name@champion`) parse but are refused ("aliases arrive in A.6 (maef#480)").
+
+Enforcement at admission (`Runs.submit`, and experiment create): an agent that declares `components` is resolved to the
+locked digests only. A missing lock, an agent or variant not in the lock, or an entry whose declaration changed gives
+409 `lock_missing` or `lock_stale`; local content that no longer has the locked digest gives 409 `lock_stale`. The
+message says to run `maef lock`. Agents without `components` need no lock. Dev override: `no_lock: true` on `RunRequest`
+and `ExperimentCreate` (CLI `maef run --no-lock`, `maef experiment run --no-lock`) or `MAEF_NO_LOCK=1` on the API;
+the run manifest then has `conditions.agent.unlocked: true` (omitted otherwise, so existing manifest digests are
+unchanged; `PinnedDefinition.unlocked`).
+
 ## PinnedDefinition (implemented, internal)
 An agent and its model profile pinned for a run (`Definitions.resolve`): `agent`, `profile`, `instructions` (decoded from the digested bytes), `git_rev`, `dirty`, `definition_digest` (sha256 over agent.yaml, instructions and skills), `profile_digest`, `overrides_bytes` (the inline overlay as canonical JSON, empty when there is none). Unknown git state counts as dirty.
 

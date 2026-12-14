@@ -88,6 +88,9 @@ class AgentConditions(_Strict):
     budget: Budget
     # Added in A.1. Omitted when the agent lists no components, so manifests stored before it keep their digest.
     components: list[ComponentConditions] = Field(default_factory=list, exclude_if=lambda v: not v)
+    # Added in A.2. True when an agent with components ran without a matching maef.lock (dev --no-lock); omitted
+    # otherwise.
+    unlocked: bool = Field(default=False, exclude_if=lambda v: not v)
 
 
 class ModelConditions(_Strict):
@@ -372,6 +375,7 @@ def build_conditions(
             components=[
                 ComponentConditions(**c.model_dump(mode="json", exclude={"provides"})) for c in pinned.components
             ],
+            unlocked=pinned.unlocked,
         ),
         model=ModelConditions(
             profile_id=profile.id,

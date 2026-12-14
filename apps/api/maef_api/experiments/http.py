@@ -2,6 +2,8 @@
 experiment from the client. The server holds all state; if this process dies, `--resume` builds a new scheduler
 on the same experiment."""
 
+from typing import Any
+
 import yaml
 
 from ..client import MaefClient, MaefClientError
@@ -25,8 +27,9 @@ def _overlay_json(overrides: Variant | None) -> dict | None:
 
 
 class HttpBackend:
-    def __init__(self, client: MaefClient):
+    def __init__(self, client: MaefClient, no_lock: bool = False):
         self.client = client
+        self.no_lock = no_lock
 
     def _detail(self, experiment_id: str) -> dict:
         try:
@@ -68,6 +71,7 @@ class HttpBackend:
         slot: SlotKey,
         overrides: Variant | None = None,
     ) -> str:
+        lock: dict[str, Any] = {"no_lock": True} if self.no_lock else {}
         try:
             created = self.client.submit(
                 agent_ref,
@@ -75,6 +79,7 @@ class HttpBackend:
                 budget.model_dump(exclude_none=True) if budget else None,
                 experiment=slot.model_dump(),
                 overrides=_overlay_json(overrides),
+                **lock,
             )
         except MaefClientError as exc:
             if exc.status == 409:  # an admission refusal (slot_taken, experiment_closed, insufficient_budget, ...)

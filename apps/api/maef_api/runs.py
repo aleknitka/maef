@@ -5,8 +5,9 @@ Runs admits and queues; it never executes. A worker claims the queued run (see w
 import time
 from collections.abc import Callable
 
+from . import lockfile
 from .adapters.decision import DecisionRequest, DecisionRunRequest
-from .definitions import Definitions, PinnedDefinition, ResolveError, VariantRefused
+from .definitions import Definitions, PinnedDefinition, PinRefused, ResolveError, VariantRefused
 from .leases import DecisionTask
 from .ledger import AdmissionError, AlreadyTerminal, Ledger, UnknownRun, worst_case_tokens
 from .mcp import ADMISSION_ALLOWANCE_BYTES
@@ -66,6 +67,15 @@ def _variant_error(exc: VariantError | VariantRefused) -> RunsError:
     if exc.code == "unknown_variant":
         return UnknownVariant(exc.code, str(exc), exc.known)
     return InvalidVariant(exc.code, str(exc))
+
+
+class LockRefused(RunsError):
+    """The agent declares components and maef.lock does not cover it (`lock_missing`, `lock_stale`): run `maef lock`."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+        self.message = message
 
 
 class UnsupportedDialect(RunsError):
@@ -133,6 +143,7 @@ class Runs:
         *,
         execution_enabled: Callable[[], bool],
         allow_dirty: Callable[[], bool],
+        allow_unlocked: Callable[[], bool] = lockfile.unlocked_by_env,
         supported_dialects: tuple[str, ...] = SUPPORTED_DIALECTS,
         clock: Callable[[], float] = time.time,
     ):
@@ -142,6 +153,7 @@ class Runs:
         self._clock = clock
         self._execution_enabled = execution_enabled
         self._allow_dirty = allow_dirty
+        self._allow_unlocked = allow_unlocked
 
     def _agent(self, ref: str, overrides: Variant | None = None) -> tuple[AgentDefinition, str | None]:
         """The effective definition for `agent` or `agent@variant` (and an inline overlay), and the variant name."""
@@ -188,6 +200,8 @@ class Runs:
             pinned = self._pin(req)
         except VariantRefused as exc:
             raise _variant_error(exc) from None
+        except PinRefused as exc:
+            raise LockRefused(exc.code, f"{exc}; run `maef lock`") from None
         except ResolveError as exc:
             raise DefinitionConflict(str(exc)) from exc
         agent = pinned.agent
@@ -216,12 +230,30 @@ class Runs:
         return RunRecord.model_validate(record.model_dump(exclude={"events"}))
 
     def _pin(self, req: RunRequest) -> PinnedDefinition:
-        """The definition the run is admitted with; `overrides` is passed only when there is one."""
+        """The definition the run is admitted with; `overrides` is passed only when there is one. An agent that
+        declares components is pinned to the digests in maef.lock (A.2), or refused with LockRefused; `no_lock`
+        (or MAEF_NO_LOCK=1) skips that and the manifest records it."""
+        if req.agent_revision is None:
+            unlocked = req.no_lock or self._allow_unlocked()
+            try:
+                pins = None if unlocked else lockfile.enforce(self.definitions, req.agent_id)
+            except lockfile.LockError as exc:
+                raise LockRefused(exc.code, exc.message) from None
+            if unlocked or pins is not None:
+                pinned = self._resolve(req, pins)
+                if unlocked and pinned.components:
+                    pinned = pinned.model_copy(update={"unlocked": True})
+                return pinned
         if req.overrides is not None:
             return self.definitions.resolve(req.agent_id, req.agent_revision, overrides=req.overrides)
         if req.agent_revision is not None:
             return self.definitions.resolve(req.agent_id, req.agent_revision)
         return self.definitions.resolve(req.agent_id)
+
+    def _resolve(self, req: RunRequest, pins: dict[str, str] | None) -> PinnedDefinition:
+        if req.overrides is not None:
+            return self.definitions.resolve(req.agent_id, overrides=req.overrides, pins=pins)
+        return self.definitions.resolve(req.agent_id, pins=pins)
 
     def reservation(
         self, agent_id: str, instruction: str, override: BudgetOverride | None, overrides: Variant | None = None
