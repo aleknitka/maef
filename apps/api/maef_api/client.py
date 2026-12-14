@@ -14,7 +14,7 @@ import urllib.request
 from collections.abc import Callable, Iterator
 from ipaddress import ip_address
 from typing import Protocol
-from urllib.parse import quote, urlparse
+from urllib.parse import quote, urlencode, urlparse
 
 from .adapters.http import opener
 from .egress import EgressDenied, EgressPolicy
@@ -27,6 +27,11 @@ ANSWERS_NAME = "answers.json"
 _MAX_MESSAGE = 300
 AUTH_HINT = "Set MAEF_API_TOKEN (create one with `maef admin token create`)."
 _MAX_RECONNECTS = 3
+
+
+def _query(filters: dict) -> str:
+    pairs = {k: str(v) for k, v in filters.items() if v is not None}
+    return "?" + urlencode(pairs) if pairs else ""
 
 
 class MaefClientError(Exception):
@@ -257,8 +262,10 @@ class MaefClient:
             body["shuffle_seed"] = shuffle_seed
         return self._call("POST", "/api/v1/experiments", body)
 
-    def experiment_list(self) -> list[dict]:
-        return self._call("GET", "/api/v1/experiments")
+    def experiment_list(self, **filters) -> list[dict]:
+        """Experiments, newest first. Filters (agent, model, family, metric, since, until, limit, offset) left as
+        None are not sent."""
+        return self._call("GET", "/api/v1/experiments" + _query(filters))
 
     def experiment_get(self, experiment_id: str) -> dict:
         """The record plus slots, spend, progress and eta_seconds."""
@@ -381,8 +388,10 @@ class MaefClient:
     def get_run(self, run_id: str) -> dict:
         return self._call("GET", f"/api/v1/runs/{quote(run_id, safe='')}")
 
-    def list_runs(self) -> list[dict]:
-        return self._call("GET", "/api/v1/runs")
+    def list_runs(self, **filters) -> list[dict]:
+        """Runs, newest first. Filters (agent, model, family, metric, since, until, arm, ending, experiment, limit,
+        offset) left as None are not sent."""
+        return self._call("GET", "/api/v1/runs" + _query(filters))
 
     def cancel(self, run_id: str) -> dict:
         return self._call("POST", f"/api/v1/runs/{quote(run_id, safe='')}/cancel")

@@ -672,6 +672,64 @@ The Markdown shows the headline under `## Arms (validation and test only)`, and 
 
 Stored splits and the `experiment_test_uses` table are SQLite migration 17 and PostgreSQL migration 10.
 
+## Index search (implemented, maef#453, task 5.4)
+
+`GET /api/v1/experiments` and `GET /api/v1/runs` take filter query parameters. There are no new routes. The same
+filters drive `maef experiment list` and `maef runs search`. Code: `search.py` (the filters and the SQL they become;
+every value is a bound parameter), `ledger.py` (`list_experiments` and `list`), `experiments/service.py` (`search`,
+which adds the headline), `models.py` (`ExperimentListItem`).
+
+### Filters
+
+The filters combine with AND. An unset filter matches everything. An empty value is refused with 422.
+
+| Filter | Experiments | Runs | Meaning |
+|---|---|---|---|
+| `agent` | yes | yes | A base id matches every variant of the agent. `agent@variant` matches that variant exactly. |
+| `model` | yes | yes | The model profile id, or a served model id from `served_values` (see "Served model"). For an experiment, it also matches when any linked run used the model. |
+| `family` | yes | yes | The task family. Runs inherit it through their experiment, so a run outside an experiment has none and matches no family. |
+| `metric` | yes | yes | Experiments: the spec lists the metric. Runs: the run has a stored score for it, or an external score posted to its experiment. |
+| `since`, `until` | yes | yes | `YYYY-MM-DD`, in UTC, whole days, both inclusive. They compare with `created_at`: `since` is the start of its day, `until` the end of its day. |
+| `arm` | no | yes | The experiment arm the run filled. |
+| `experiment` | no | yes | The experiment the run fills, by id. |
+| `ending` | no | yes | `agent`, `infrastructure` or `configuration` (the classes of `RunRecord.ending`), or a terminal reason. A base reason also matches `reason:detail`. `infrastructure` also includes every reason that maps to no class. |
+
+Experiment filters are served from `experiment_index` (rows of kind `agent`, `model` and `metric`, written when the
+experiment is created) and from the `family` column. The run filters read the run columns and the score tables.
+
+### Pages
+
+`limit` is 1 to 1000 and `offset` is 0 or more; both are invalid outside that range (422). Without `limit`, the
+response holds every match. Results are newest first, by `created_at` and then `id`, so the same `offset` walks
+the pages in order.
+
+### Experiment rows
+
+`GET /api/v1/experiments` returns `ExperimentListItem`: the `ExperimentRecord` fields (no spec text) plus:
+
+- `arm_count`: the number of arms in the spec.
+- `run_count`: the runs that fill its slots.
+- `headline`: `{metric, arm, baseline, diff, verdict}` from the first comparison of the newest stored JSON report, or
+  from the comparison for the filtered metric when `metric` is given. It is null when no report is stored. A list
+  call never computes a report.
+
+### CLI
+
+| Command | Purpose |
+|---|---|
+| `maef experiment list [--agent ID[@VARIANT]] [--model ID] [--family NAME] [--metric NAME] [--since DATE] [--until DATE] [--limit N] [--offset N] [--json]` | Stored experiments, newest first, filtered and paged. Each text line is tab-separated: `id`, `status`, `created_at`, `arms=N`, `runs=N`, the headline (`metric diff (arm vs baseline, verdict)`, empty without a report) and the question |
+| `maef runs search [the filters above] [--arm NAME] [--experiment ID] [--ending CLASS\|REASON] [--json]` | Runs matching the filters, newest first. Each text line is tab-separated: `id`, `status`, `ending` (`-` for a run that has not ended), `agent` (with `@variant`) and `created_at` |
+
+Both commands take `--json`, which prints the API records. An empty result with `--json` prints `[]`; in text mode
+it prints an empty line. Both exit 0. A date that is not `YYYY-MM-DD` exits 2 (usage error), and nothing is queried.
+
+### Migrations
+
+Migrations: SQLite 18 and PostgreSQL 11. They add `runs.model_profile`, `experiments.family` and the table
+`experiment_index(experiment_id, kind, value)`, with indexes on them. SQLite backfills `runs.model_profile` from the
+run's task JSON. Opening the Ledger backfills the index of older experiments. An old experiment that never ran has no
+`model` entry, so a `model` filter does not match it.
+
 ## Experiment API and CLI (implemented, phase 3.5)
 
 `maef experiment run` takes a spec file to a finished experiment in one command. The scheduler runs on the client,
@@ -711,7 +769,7 @@ The request and response models are `ExperimentCreate`, `ExperimentStatusBody`, 
 | Method and path | Scope | Purpose | Errors |
 |---|---|---|---|
 | `POST /experiments` | `experiments:write` | Create from `spec_yaml`, with optional `git_rev` and `shuffle_seed`. Plans the slots. 201 with the record. | 422 `invalid_spec` (with `errors`, a list of `path` and `message`); 409 `test_split_requires_ack` when the plan has test-split seeds and the create does not acknowledge them (see "Held-out seed splits") |
-| `GET /experiments` | `read` | List stored experiments, newest first, without the spec text | |
+| `GET /experiments` | `read` | List stored experiments as `ExperimentListItem`, newest first, without the spec text. Takes the filters and paging of "Index search" | 422 for an invalid filter or page |
 | `GET /experiments/{id}` | `read` | Detail: the record, `slots`, `spend`, `progress`, `eta_seconds` (see Detail) | 404 `experiment_unknown` |
 | `GET /experiments/{id}/spec` | `read` | The stored spec as `text/yaml` | 404 |
 | `POST /experiments/{id}/status` | `experiments:write` | Set the status to `planned`, `running`, `stopped` or `finished`, with an optional `reason` | 404; 409 `experiment_finished` |
@@ -765,7 +823,8 @@ sections, observations, rounding, storage, routes and CLI. The means-only report
 | `maef experiment status ID [--json]` | Progress by arm, spend, ceiling, ETA and test-split uses |
 | `maef experiment report ID [--format md\|json]` | The statistical report (see "Experiment report"). `md` (default) prints Markdown; `json` prints the JSON. Replaces `--json` |
 | `maef experiment attribute ID --metric NAME [--format text\|json]` | Which factor, or pair of factors, moved a metric in a factorial experiment (see "Factor attribution"). The client fits the model and needs the `stats` extra |
-| `maef experiment list [--json]` | Stored experiments, newest first |
+| `maef experiment list [--json]` | Stored experiments, newest first, with the filters of "Index search" (`arms=`, `runs=` and the headline in text) |
+| `maef runs search [--json]` | Runs, newest first, with the filters of "Index search" |
 | `maef experiment stop ID [--reason TEXT]` | Set the status to `stopped` (`POST .../stop`). The default reason is `stopped_by_user`. Prints `<id>: stopped (<reason>)` and exits 0. A running driver submits nothing more and can be resumed |
 
 `run` takes either a spec or `--resume ID`, not both. `--concurrency` (default 1) is the most runs in flight.

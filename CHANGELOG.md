@@ -27,6 +27,10 @@ Phase 1 of the roadmap: runs you can trust.
 
 ### Added
 
+- Index search (5.4, maef#453): `GET /api/v1/experiments` and `GET /api/v1/runs` take filters (agent, model, family,
+  metric, date, and for runs arm, experiment and ending) with `limit` and `offset`. `maef experiment list` takes the
+  same filters, and `maef runs search` is new. The `maef experiment list` text output changed: each line now adds
+  `arms=`, `runs=` and the headline of the newest stored report. Migrations: SQLite 18, PostgreSQL 11.
 - Harness comparison (H.6, maef#467): `experiments/examples/harness-comparison.yaml` compares `maef`, `deepagents` and
   `strands` on the `tdd-engineer` agent (135 runs), with a 9-run pilot spec, both on the `openrouter-harness` profile.
   The experiment factors gained `harness` and `runtime_settings`, so a spec can fix a model setting, `skills_mode` or

@@ -5,6 +5,7 @@ import argparse
 import json
 import os
 import sys
+from datetime import date
 from importlib import metadata
 from pathlib import Path
 
@@ -78,6 +79,17 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--max-tokens", type=int)
     s.add_argument("--wait", action="store_true", help="follow events and print the answers")
     s.add_argument("--timeout", type=float, default=600, metavar="SECONDS")
+    s.add_argument("--json", action="store_true")
+    r = sub.add_parser("runs", help="search runs").add_subparsers(dest="runs_cmd", required=True)
+    s = r.add_parser("search", help="runs matching the filters, newest first (filters combine with AND)")
+    _search_args(s)
+    s.add_argument("--arm", metavar="NAME", help="the experiment arm the run filled")
+    s.add_argument("--experiment", metavar="ID", help="runs of this experiment")
+    s.add_argument(
+        "--ending",
+        metavar="agent|infrastructure|configuration|REASON",
+        help="how the run ended: an ending class or a terminal reason (its base also matches reason:detail)",
+    )
     s.add_argument("--json", action="store_true")
     sub.add_parser("mcp", help="run the stdio MCP gateway")
     s = sub.add_parser("api", help="run the API server for this project (set MAEF_EXECUTION_ENABLED=1 to allow runs)")
@@ -201,7 +213,8 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("-o", "--output", required=True, metavar="DIR|FILE.tar.gz")
     s.add_argument("--allow-running", action="store_true", help="export an experiment that is still running")
     s.add_argument("--redact", action="store_true", help="replace secret values found in runs with [REDACTED]")
-    s = exp_sub.add_parser("list", help="stored experiments, newest first")
+    s = exp_sub.add_parser("list", help="stored experiments, newest first (filters combine with AND)")
+    _search_args(s)
     s.add_argument("--json", action="store_true")
     m = sub.add_parser("metrics", help="the metric registry: list metrics, rescore runs").add_subparsers(
         dest="metrics_cmd", required=True
@@ -709,6 +722,33 @@ def _money(value: float | None) -> str:
     return "unknown" if value is None else f"${value:,.4f}"
 
 
+def _iso_day(text: str) -> str:
+    try:
+        return date.fromisoformat(text).isoformat()
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a date (YYYY-MM-DD)") from None
+
+
+def _search_args(s: argparse.ArgumentParser) -> None:
+    """The filters `experiment list` and `runs search` share (see search.py for their semantics)."""
+    s.add_argument("--agent", metavar="ID[@VARIANT]", help="base agent id (any variant) or agent@variant exactly")
+    s.add_argument("--model", metavar="ID", help="model profile id, or a served model id the provider reported")
+    s.add_argument("--family", metavar="NAME", help="task family")
+    s.add_argument("--metric", metavar="NAME", help="experiments listing it; runs with a score for it")
+    s.add_argument("--since", metavar="YYYY-MM-DD", type=_iso_day, help="created on or after this UTC day")
+    s.add_argument("--until", metavar="YYYY-MM-DD", type=_iso_day, help="created on or before this UTC day")
+    s.add_argument("--limit", type=int, metavar="N", help="at most N results (default: all)")
+    s.add_argument("--offset", type=int, default=0, metavar="N", help="skip the first N results")
+
+
+def _search_filters(args) -> dict:
+    return {
+        k: v
+        for k in ("agent", "model", "family", "metric", "since", "until", "arm", "ending", "experiment", "limit")
+        if (v := getattr(args, k, None)) is not None
+    } | ({"offset": args.offset} if getattr(args, "offset", 0) else {})
+
+
 def _table(rows: list[list[str]]) -> str:
     widths = [max(len(r[i]) for r in rows) for i in range(len(rows[0]))]
     return "\n".join("  ".join(cell.ljust(w) for cell, w in zip(r, widths, strict=True)).rstrip() for r in rows)
@@ -839,13 +879,31 @@ def _experiment_remote(client: MaefClient, args) -> int:
     elif cmd == "export":
         return _experiment_export(client, args)
     elif cmd == "list":
-        records = client.experiment_list()
-        _out(
-            args,
-            records,
-            "\n".join(f"{r['id']}\t{r['status']}\t{r['created_at']}\t{r['question']}" for r in records),
-        )
+        records = client.experiment_list(**_search_filters(args))
+        _out(args, records, "\n".join(_experiment_line(r) for r in records))
     return EXIT_OK
+
+
+def _headline_text(headline: dict | None) -> str:
+    if not headline:
+        return ""
+    diff = headline.get("diff")
+    value = "" if diff is None else f" {diff:+.3g}"
+    return f"{headline['metric']}{value} ({headline['arm']} vs {headline['baseline']}, {headline['verdict']})"
+
+
+def _experiment_line(r: dict) -> str:
+    return "\t".join(
+        (
+            r["id"],
+            r["status"],
+            r["created_at"],
+            f"arms={r['arm_count']}",
+            f"runs={r['run_count']}",
+            _headline_text(r.get("headline")),
+            r["question"],
+        )
+    )
 
 
 def _experiment_export(client: MaefClient, args) -> int:
@@ -1157,6 +1215,10 @@ def _eval(client: MaefClient, args) -> int:
     return EXIT_FAILURE if results[-1].failed_tasks else EXIT_OK
 
 
+def _agent_ref(run: dict) -> str:
+    return run["agent_id"] + (f"@{run['variant']}" if run.get("variant") else "")
+
+
 def _dispatch(client: MaefClient, args) -> int:
     cmd = args.cmd
     if cmd == "agents":
@@ -1179,6 +1241,15 @@ def _dispatch(client: MaefClient, args) -> int:
             args,
             run,
             f"{run['id']} {run['status']}" + (f" ({run['terminal_reason']})" if run.get("terminal_reason") else ""),
+        )
+    elif cmd == "runs":
+        found = client.list_runs(**_search_filters(args))
+        _out(
+            args,
+            found,
+            "\n".join(
+                f"{r['id']}\t{r['status']}\t{r.get('ending') or '-'}\t{_agent_ref(r)}\t{r['created_at']}" for r in found
+            ),
         )
     elif cmd == "events":
         if args.follow:

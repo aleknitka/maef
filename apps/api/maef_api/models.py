@@ -601,6 +601,16 @@ class ExperimentRecord(BaseModel):
     counts: dict[str, int]
 
 
+class ExperimentListItem(ExperimentRecord):
+    """An experiment as the index lists it: the record plus its size and the headline of its stored report.
+    `headline` is None when no report is stored (a list never computes one): {metric, arm, baseline, diff,
+    verdict} of the first comparison, the one for the filtered metric when given."""
+
+    arm_count: int
+    run_count: int
+    headline: dict | None = None
+
+
 class ExperimentSlot(BaseModel):
     arm: str
     seed: int

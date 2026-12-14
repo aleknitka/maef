@@ -7,6 +7,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from datetime import date
 from typing import Annotated, Literal
 from urllib.parse import quote
 
@@ -60,6 +61,7 @@ from .models import (
     CeilingBody,
     ExperimentCreate,
     ExperimentDetail,
+    ExperimentListItem,
     ExperimentRecord,
     ExperimentSpend,
     ExperimentStatusBody,
@@ -98,6 +100,7 @@ from .runs import (
 from .schemas import schema_for
 from .scoring import list_metrics
 from .scoring import service as scoring_service
+from .search import Filters
 
 SWEEP_SECONDS = 10
 OTLP_EXPORT_SECONDS = 15
@@ -474,9 +477,32 @@ def preview_run(request: RunRequest):
         raise _invalid_variant(exc) from exc
 
 
+def _filters(**values) -> Filters:
+    return Filters(**{k: v for k, v in values.items() if v is not None})
+
+
 @app.get("/api/v1/runs", response_model=list[RunRecord], dependencies=[read_access])
-def list_runs():
-    return runs.list()
+def list_runs(
+    agent: Annotated[str | None, Query(min_length=1, description="base agent id, or agent@variant exactly")] = None,
+    model: Annotated[str | None, Query(min_length=1, description="model profile id or served model id")] = None,
+    family: Annotated[str | None, Query(min_length=1, description="task family of the run's experiment")] = None,
+    metric: Annotated[str | None, Query(min_length=1, description="runs with a score for this metric")] = None,
+    since: Annotated[date | None, Query(description="created on or after this UTC day")] = None,
+    until: Annotated[date | None, Query(description="created on or before this UTC day")] = None,
+    arm: Annotated[str | None, Query(min_length=1)] = None,
+    ending: Annotated[
+        str | None, Query(min_length=1, description="agent|infrastructure|configuration or a reason")
+    ] = None,
+    experiment: Annotated[str | None, Query(min_length=1)] = None,
+    limit: Annotated[int | None, Query(ge=1, le=1000, description="page size; all runs when omitted")] = None,
+    offset: Annotated[int, Query(ge=0)] = 0,
+):
+    """Newest first. The filters combine with AND; `limit` and `offset` page the result."""
+    f = _filters(
+        agent=agent, model=model, family=family, metric=metric, since=since, until=until,
+        arm=arm, ending=ending, experiment=experiment,
+    )  # fmt: skip
+    return runs.list(f, limit=limit, offset=offset)
 
 
 @app.get("/api/v1/runs/{run_id}", response_model=RunDetail, dependencies=[read_access])
@@ -657,9 +683,20 @@ def create_experiment(body: ExperimentCreate, http: Request, principal: Principa
         raise _experiment_error(exc) from exc
 
 
-@app.get("/api/v1/experiments", response_model=list[ExperimentRecord], dependencies=[read_access])
-def list_experiments():
-    return ledger.list_experiments()
+@app.get("/api/v1/experiments", response_model=list[ExperimentListItem], dependencies=[read_access])
+def list_experiments(
+    agent: Annotated[str | None, Query(min_length=1, description="base agent id, or agent@variant exactly")] = None,
+    model: Annotated[str | None, Query(min_length=1, description="model profile id or served model id")] = None,
+    family: Annotated[str | None, Query(min_length=1, description="task family")] = None,
+    metric: Annotated[str | None, Query(min_length=1, description="experiments whose spec lists this metric")] = None,
+    since: Annotated[date | None, Query(description="created on or after this UTC day")] = None,
+    until: Annotated[date | None, Query(description="created on or before this UTC day")] = None,
+    limit: Annotated[int | None, Query(ge=1, le=1000, description="page size; all experiments when omitted")] = None,
+    offset: Annotated[int, Query(ge=0)] = 0,
+):
+    """Newest first, each with arm_count, run_count and the headline of its stored report (null without one)."""
+    f = _filters(agent=agent, model=model, family=family, metric=metric, since=since, until=until)
+    return experiments_service.search(ledger, artifacts, f, limit=limit, offset=offset)
 
 
 @app.get("/api/v1/experiments/{experiment_id}", response_model=ExperimentDetail, dependencies=[read_access])

@@ -19,7 +19,7 @@ import logging
 import re
 import secrets
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -46,6 +46,7 @@ from .models import (
     RunRecord,
     SlotKey,
 )
+from .search import Filters, experiment_where, run_where
 from .served import served_summary
 
 if TYPE_CHECKING:  # experiments.spec imports runs, which imports this module
@@ -117,7 +118,24 @@ def _record(d, row) -> dict:
     record["experiment"] = {"id": experiment_id, **parts} if experiment_id is not None else None
     record.pop("task", None)  # the stored task carries the pinned definition; never listed
     record.pop("ord", None)  # Postgres insertion-order column
+    record.pop("model_profile", None)  # index column for search, not part of the record
     return record
+
+
+def _index_experiment(
+    conn, experiment_id: str, *, agents: Iterable[str], metrics: Iterable[str], models: Iterable[str]
+) -> None:
+    """Rows of `experiment_index` for the search filters: each arm's agent ref and its base id, the spec's
+    metrics and the arms' model profile ids. Idempotent."""
+    rows = set()
+    for ref in agents:
+        rows |= {("agent", ref), ("agent", ref.partition("@")[0])}
+    rows |= {("metric", m) for m in metrics} | {("model", m) for m in models}
+    for kind, value in sorted(rows):
+        conn.execute(
+            "INSERT INTO experiment_index (experiment_id, kind, value) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+            (experiment_id, kind, value),
+        )
 
 
 CLOSED_EXPERIMENT = ("finished", "stopped")
@@ -275,6 +293,38 @@ class Ledger:
         self.on_terminal: Callable[[str], None] | None = None
         with self.connect() as conn:
             self.d.migrate(conn)
+        self._backfill_experiment_index()
+
+    def _backfill_experiment_index(self) -> None:
+        """Index experiments stored before the search columns existed (family IS NULL): family and metrics from
+        the spec text, agents from `arms`, models from the profile ids of their linked runs. Idempotent; the arms'
+        profile ids of an old experiment that never ran are not recoverable from the ledger, so it has no model."""
+        import yaml
+
+        with self.connect() as conn:
+            old = conn.execute("SELECT id, spec_yaml, arms FROM experiments WHERE family IS NULL").fetchall()
+        if not old:
+            return
+        with self._transaction() as conn:
+            for row in old:
+                try:
+                    spec = yaml.safe_load(row["spec_yaml"]) or {}
+                    family = str(spec["task"]["family"])
+                    metrics = [str(m) for m in spec.get("metrics") or []]
+                except (yaml.YAMLError, KeyError, TypeError, AttributeError):
+                    family, metrics = "", []  # unreadable spec: indexed as having no family or metrics
+                arms = self.d.load_json(row["arms"]) if isinstance(row["arms"], str) else row["arms"]
+                models = [
+                    r["model_profile"]
+                    for r in conn.execute(
+                        "SELECT DISTINCT model_profile FROM runs WHERE experiment_id=? AND model_profile IS NOT NULL",
+                        (row["id"],),
+                    )
+                ]
+                conn.execute("UPDATE experiments SET family=? WHERE id=?", (family, row["id"]))
+                _index_experiment(
+                    conn, row["id"], agents=[a["agent"] for a in arms.values()], metrics=metrics, models=models
+                )
 
     @classmethod
     def open(cls, target: Path | str) -> "Ledger":
@@ -335,9 +385,21 @@ class Ledger:
             row = conn.execute("SELECT * FROM budget_accounts WHERE id=?", (account_id,)).fetchone()
         return dict(row) if row else None
 
-    def list(self) -> list[RunRecord]:
+    def list(
+        self, filters: Filters | None = None, *, limit: int | None = None, offset: int = 0
+    ) -> builtins.list[RunRecord]:
+        """Newest first (created_at, then id). `filters` narrow it in SQL (see search.py); `limit` and `offset`
+        page it. Without them: every run."""
+        where, params = run_where(filters or Filters(), "r")
+        sql = f"SELECT r.* FROM runs r{where} ORDER BY r.created_at DESC, r.id DESC"
+        if limit is not None:
+            sql += " LIMIT ? OFFSET ?"
+            params = [*params, limit, offset]
+        elif offset:
+            sql += " LIMIT -1 OFFSET ?" if self.backend == "sqlite" else " OFFSET ?"
+            params = [*params, offset]
         with self.connect() as conn:
-            rows = conn.execute("SELECT * FROM runs ORDER BY created_at DESC, id DESC").fetchall()
+            rows = conn.execute(sql, params).fetchall()
         return [RunRecord.model_validate(_record(self.d, r)) for r in rows]
 
     def get(self, run_id: str) -> RunDetail | None:
@@ -454,8 +516,8 @@ class Ledger:
             conn.execute(
                 "INSERT INTO runs (id, status, account_id, agent_id, git_rev, dirty, "
                 "definition_digest, profile_digest, "
-                f"effective_budget, reserved_tokens, created_at, task, variant) "
-                f"VALUES (?, 'admitted', ?, ?, ?, ?, ?, ?, {self.d.jsonp}, ?, ?, ?, ?)",
+                f"effective_budget, reserved_tokens, created_at, task, variant, model_profile) "
+                f"VALUES (?, 'admitted', ?, ?, ?, ?, ?, ?, {self.d.jsonp}, ?, ?, ?, ?, ?)",
                 (
                     run_id,
                     account_id,
@@ -469,6 +531,7 @@ class Ledger:
                     now(),
                     task,
                     pinned.variant,
+                    pinned.profile.id,
                 ),
             )
             conn.execute(
@@ -496,11 +559,13 @@ class Ledger:
         created_by: str,
         shuffle_seed: int | None = None,
         test_use: dict | None = None,
+        model_profiles: "Sequence[str]" = (),
     ) -> str:
         """Store an experiment and one attempt-1 slot per planned run in one transaction. `arms` maps each
         arm to {agent, fingerprint, definition_digest, profile_digest}. `test_use` ({agents, family, seed_count,
         why, principal, client}) records an acknowledged use of the test split and its audit row in the same
-        transaction. Returns the experiment id."""
+        transaction. `model_profiles` are the model profile ids its arms resolve to (searchable, see search.py).
+        Returns the experiment id."""
         unknown = sorted({p.arm for p in planned} - set(arms))
         if unknown:
             raise ValueError(f"planned runs name arms missing from `arms`: {unknown}")
@@ -510,8 +575,8 @@ class Ledger:
         with self._transaction() as conn:
             conn.execute(
                 "INSERT INTO experiments (id, spec_id, question, spec_yaml, spec_digest, git_rev, created_by, "
-                "created_at, status, stop_reason, shuffle_seed, ceiling_usd, arms) "
-                f"VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'planned', NULL, ?, ?, {self.d.jsonp})",
+                "created_at, status, stop_reason, shuffle_seed, ceiling_usd, arms, family) "
+                f"VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'planned', NULL, ?, ?, {self.d.jsonp}, ?)",
                 (
                     experiment_id,
                     spec.id,
@@ -524,7 +589,15 @@ class Ledger:
                     seed,
                     spec.ceiling_usd,
                     self.d.dump_json(arms),
+                    spec.task.family,
                 ),
+            )
+            _index_experiment(
+                conn,
+                experiment_id,
+                agents=[a["agent"] for a in arms.values()],
+                metrics=spec.metrics,
+                models=model_profiles,
             )
             for p in planned:
                 conn.execute(
@@ -575,16 +648,48 @@ class Ledger:
             slots = conn.execute(_SLOT_COUNT_SQL + " WHERE s.experiment_id=?", (experiment_id,)).fetchall()
         return _experiment_record(self.d, row, slots)
 
-    def list_experiments(self) -> builtins.list[ExperimentRecord]:
-        """Newest first, without spec bytes."""
+    def list_experiments(
+        self, filters: Filters | None = None, *, limit: int | None = None, offset: int = 0
+    ) -> builtins.list[ExperimentRecord]:
+        """Newest first, without spec bytes. `filters` (agent, model, family, metric, since, until) narrow it in
+        SQL; `limit` and `offset` page it. Without them: every experiment."""
+        where, params = experiment_where(filters or Filters(), "e")
+        columns = ", ".join(f"e.{c.strip()}" for c in _EXPERIMENT_COLUMNS.split(","))
+        sql = f"SELECT {columns} FROM experiments e{where} ORDER BY e.created_at DESC, e.id DESC"
+        if limit is not None:
+            sql += " LIMIT ? OFFSET ?"
+            params = [*params, limit, offset]
+        elif offset:
+            sql += " LIMIT -1 OFFSET ?" if self.backend == "sqlite" else " OFFSET ?"
+            params = [*params, offset]
         with self.connect() as conn:
-            rows = conn.execute(f"SELECT {_EXPERIMENT_COLUMNS} FROM experiments ORDER BY created_at DESC, id DESC")
-            rows = rows.fetchall()
-            slots = conn.execute(_SLOT_COUNT_SQL).fetchall()
+            rows = conn.execute(sql, params).fetchall()
+            if filters is None and limit is None and not offset:
+                slots = conn.execute(_SLOT_COUNT_SQL).fetchall()
+            elif rows:
+                marks = ", ".join("?" for _ in rows)
+                slots = conn.execute(
+                    _SLOT_COUNT_SQL + f" WHERE s.experiment_id IN ({marks})", [r["id"] for r in rows]
+                ).fetchall()
+            else:
+                slots = []
         by_experiment: dict[str, builtins.list] = {}
         for s in slots:
             by_experiment.setdefault(s["experiment_id"], []).append(s)
         return [_experiment_record(self.d, r, by_experiment.get(r["id"], [])) for r in rows]
+
+    def experiment_run_counts(self, experiment_ids: builtins.list[str]) -> dict[str, int]:
+        """Runs linked to each experiment (any attempt). Experiments without runs are absent."""
+        if not experiment_ids:
+            return {}
+        marks = ", ".join("?" for _ in experiment_ids)
+        with self.connect() as conn:
+            rows = conn.execute(
+                f"SELECT experiment_id, COUNT(*) AS n FROM runs WHERE experiment_id IN ({marks}) "
+                "GROUP BY experiment_id",
+                experiment_ids,
+            ).fetchall()
+        return {r["experiment_id"]: int(r["n"]) for r in rows}
 
     def experiment_spec(self, experiment_id: str) -> bytes | None:
         """The spec exactly as it was submitted."""
@@ -1007,8 +1112,8 @@ class Ledger:
             conn.execute(
                 "INSERT INTO runs (id, status, account_id, agent_id, git_rev, dirty, "
                 "definition_digest, profile_digest, "
-                f"effective_budget, reserved_tokens, created_at, task, kind) "
-                f"VALUES (?, 'admitted', ?, ?, NULL, 0, ?, ?, {self.d.jsonp}, ?, ?, ?, 'decision')",
+                f"effective_budget, reserved_tokens, created_at, task, kind, model_profile) "
+                f"VALUES (?, 'admitted', ?, ?, NULL, 0, ?, ?, {self.d.jsonp}, ?, ?, ?, 'decision', ?)",
                 (
                     run_id,
                     account_id,
@@ -1019,6 +1124,7 @@ class Ledger:
                     reserve,
                     now(),
                     task,
+                    profile_id,
                 ),
             )
             conn.execute(

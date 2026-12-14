@@ -232,6 +232,25 @@ MIGRATIONS = [
     );
     CREATE INDEX experiment_test_uses_target ON experiment_test_uses (family, agents);
     """,
+    # Index search (maef#453): the model profile a run was pinned to, the experiment's task family and a side table
+    # of what an experiment is searchable by (agent refs, spec metrics, model profile ids). Existing runs are
+    # filled from their stored task; existing experiments are filled by the Ledger on open.
+    """
+    ALTER TABLE runs ADD COLUMN model_profile TEXT;
+    CREATE INDEX runs_model_profile ON runs (model_profile);
+    CREATE INDEX runs_agent_id ON runs (agent_id);
+    CREATE INDEX runs_created_at ON runs (created_at);
+    ALTER TABLE experiments ADD COLUMN family TEXT;
+    CREATE INDEX experiments_family ON experiments (family);
+    CREATE INDEX experiments_created_at ON experiments (created_at);
+    CREATE TABLE experiment_index (
+        experiment_id TEXT NOT NULL REFERENCES experiments(id),
+        kind TEXT NOT NULL CHECK (kind IN ('agent', 'metric', 'model')),
+        value TEXT NOT NULL,
+        PRIMARY KEY (experiment_id, kind, value)
+    );
+    CREATE INDEX experiment_index_value ON experiment_index (kind, value);
+    """,
 ]
 
 _MIGRATION_LOCK = 727_001  # pg_advisory_xact_lock key: serialises concurrent first starts

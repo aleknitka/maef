@@ -287,8 +287,8 @@ class Runs:
         except AlreadyTerminal:
             raise RunAlreadyTerminal(run_id) from None
 
-    def list(self) -> list[RunRecord]:
-        return self.ledger.list()
+    def list(self, filters=None, *, limit: int | None = None, offset: int = 0) -> list[RunRecord]:
+        return self.ledger.list(filters, limit=limit, offset=offset)
 
     def recover(self) -> int:
         """Fail runs whose lease lapsed (fail closed). Queued runs stay queued. Called at startup
