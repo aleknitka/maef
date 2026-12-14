@@ -55,7 +55,7 @@ class HarnessEntry:
     framework_version: str | None
     options: type[BaseModel]
     command: tuple[str, ...] = ()  # the entry point, run inside the container
-    supports_mcp: bool = False  # MCP servers reach an external harness in H.5
+    supports_mcp: bool = False  # the harness can use the run's MCP servers (H.5, through the worker's bridge)
 
     @property
     def external(self) -> bool:
@@ -81,8 +81,17 @@ _ENTRIES = (
         "0.7.49 (langgraph 1.3.3)",
         DeepAgentsOptions,
         command=("maef-harness-run",),
+        supports_mcp=True,
     ),
-    HarnessEntry("strands", STRANDS_IMAGE, "strands-agents", "1.69.0", StrandsOptions, command=("maef-harness-run",)),
+    HarnessEntry(
+        "strands",
+        STRANDS_IMAGE,
+        "strands-agents",
+        "1.69.0",
+        StrandsOptions,
+        command=("maef-harness-run",),
+        supports_mcp=True,
+    ),
 )
 REGISTRY: dict[str, HarnessEntry] = {e.name: e for e in _ENTRIES}
 

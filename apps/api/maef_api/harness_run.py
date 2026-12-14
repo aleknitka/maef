@@ -35,7 +35,7 @@ import shutil
 import tempfile
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Literal
 
@@ -70,9 +70,24 @@ POLL_SECONDS = 0.1
 Status = Literal["succeeded", "failed", "cancelled"]
 
 
-def build_run_json(run: PreparedRun, tool_specs: list) -> dict[str, Any]:
+MCP_ENV = "MAEF_MCP_SERVERS"
+MCP_TRANSPORT = "streamable-http"
+
+
+def mcp_endpoints(model_proxy_url: str, server_ids: Sequence[str]) -> list[dict[str, str]]:
+    """Where the harness reaches each MCP server of the run: the worker's mediating endpoint behind the same relay as
+    the model (`<relay>/mcp/<id>`, the run key as Bearer token). The harness gets this as JSON in `MAEF_MCP_SERVERS`."""
+    base = model_proxy_url.rstrip("/").removesuffix("/v1")
+    return [{"id": i, "transport": MCP_TRANSPORT, "url": f"{base}/mcp/{i}"} for i in server_ids]
+
+
+def build_run_json(
+    run: PreparedRun, tool_specs: list, mcp_tools: Mapping[str, Sequence[str]] | None = None
+) -> dict[str, Any]:
     """The `/maef/run.json` document for a run. Pure: it takes no key and no credential, so it cannot carry one.
-    `model_settings` is for information only; the proxy applies the agent's settings whatever the harness sends."""
+    `model_settings` is for information only; the proxy applies the agent's settings whatever the harness sends.
+    `mcp_servers` lists the run's MCP servers and the tools each offers (names as the built-in loop shows them); the
+    URLs are known only once the container exists and arrive in `MAEF_MCP_SERVERS`."""
     pinned = run.pinned
     runtime = pinned.agent.runtime
     exec_timeout, max_result_bytes = effective_tool_limits(runtime.tool_limits)
@@ -96,6 +111,10 @@ def build_run_json(run: PreparedRun, tool_specs: list) -> dict[str, Any]:
             "exec_timeout_seconds": exec_timeout,
             "max_tool_result_bytes": max_result_bytes,
         },
+        "mcp_servers": [
+            {"id": server, "transport": MCP_TRANSPORT, "tools": list(names)}
+            for server, names in (mcp_tools or {}).items()
+        ],
         "output_dir": OUTPUT_DIR,
     }
 
@@ -191,10 +210,15 @@ def run_external_harness(
     proxy: ProxySession,
     tool_specs: list,
     clock=time.monotonic,
+    *,
+    server_of: Callable[[str], str | None] | None = None,
+    mcp_servers: Sequence[str] = (),
 ) -> None:
     """Run one prepared run on the harness container `session` to a terminal state, like `harness.execute` does for
     the built-in loop. `proxy` is the run's session on the model proxy; its key is revoked before this returns,
-    whatever happens. Only SinkFailure escapes (the run was abandoned)."""
+    whatever happens. Only SinkFailure escapes (the run was abandoned). `tool_specs` are the tools the manifest
+    records and `server_of` names the MCP server of one of them; `mcp_servers` are the ids the harness is told to reach
+    (H.5)."""
     sink = _TrackedSink(sink)
     pinned, profile = run.pinned, run.pinned.profile
     settings = pinned.agent.runtime.model
@@ -222,14 +246,14 @@ def run_external_harness(
     detached = False
     try:
         sink.append("run.started", status="running")
-        if not _record_manifest(sink, run, tool_specs, lambda name: None, artifacts):
+        if not _record_manifest(sink, run, tool_specs, server_of or (lambda name: None), artifacts):
             status, reason = "failed", "artifact_error"
         else:
             sink.append(
                 "harness.started",
                 {"harness": entry.name, "framework": entry.framework, "framework_version": entry.framework_version},
             )
-            status, reason, exited = _exec_harness(sink, run, entry, session, proxy, acct, guard)
+            status, reason, exited = _exec_harness(sink, run, entry, session, proxy, acct, guard, mcp_servers)
             proxy.detach()  # the key stops working and any call in flight is finished and accounted
             detached = True
             sink.append("harness.exited", exited)
@@ -263,12 +287,20 @@ def _exec_harness(
     proxy: ProxySession,
     acct: ModelAccountant,
     guard: BudgetGuard,
+    mcp_servers: Sequence[str] = (),
 ) -> tuple[Status, str, dict]:
     """Run the entry point to its end, a deadline, a cancel or a proxy refusal. Returns (status, reason, the
     `harness.exited` payload)."""
     url = getattr(session, "model_proxy_url", None)
     if not url:
         raise SandboxError("model_proxy_unreachable")
+    environment = {
+        "OPENAI_BASE_URL": url,
+        "OPENAI_API_KEY": proxy.key,
+        "MAEF_RUN_JSON": f"{HARNESS_DIR}/{RUN_JSON_NAME}",
+    }
+    if mcp_servers:
+        environment[MCP_ENV] = json.dumps(mcp_endpoints(url, mcp_servers))
     stop, done = threading.Event(), threading.Event()
 
     def watch() -> None:
@@ -287,11 +319,7 @@ def _exec_harness(
             timeout=max(guard.remaining_seconds(), 0.1),
             cancel=stop,
             max_bytes=MAX_HARNESS_OUTPUT_BYTES,
-            env={
-                "OPENAI_BASE_URL": url,
-                "OPENAI_API_KEY": proxy.key,
-                "MAEF_RUN_JSON": f"{HARNESS_DIR}/{RUN_JSON_NAME}",
-            },
+            env=environment,
         )
     finally:
         done.set()

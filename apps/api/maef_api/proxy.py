@@ -20,6 +20,8 @@ Choices:
   `chat.completion.chunk` events followed by `data: [DONE]` (usage rides on the final chunk).
 - A tool call whose arguments the model sent as invalid JSON reaches the client as `{}` (the original text is not kept).
 
+- `POST /mcp/<server id>` (H.5, see mcp_bridge.py) offers the run's MCP tool sets to the harness under the same key.
+
 `serve_proxy` takes an explicit host and has no default: binding every interface is a decision the caller makes.
 """
 
@@ -44,6 +46,7 @@ from starlette.routing import Route
 
 from .adapters.base import Message, ModelAdapter, ModelResponse, ToolCall, ToolSpec
 from .credentials import Credentials
+from .mcp_bridge import PARSE_ERROR, PARSE_ERROR_RESPONSE, McpBridge, parse_body
 from .model_call import CallOutcome, ModelAccountant
 from .models import ModelEndpointProfile, OpenAICompatibleEndpoint
 
@@ -239,6 +242,12 @@ class ProxySession:
     registry: "ProxyRegistry | None" = field(default=None, repr=False)
     _acct: ModelAccountant | None = field(default=None, repr=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+    _bridge: McpBridge | None = field(default=None, repr=False)
+    _mcp_lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+
+    def attach_mcp(self, bridge: McpBridge) -> None:
+        """Offer the run's MCP tool sets at `/mcp/<server id>` (H.5), under the same run key."""
+        self._bridge = bridge
 
     def attach(self, accountant: ModelAccountant) -> None:
         self._acct = accountant
@@ -250,6 +259,26 @@ class ProxySession:
             self.registry.close(self.run_id)
         with self._lock:
             self._acct = None
+        with self._mcp_lock:  # a tool call in flight is finished and recorded before the run's end is
+            self._bridge = None
+
+    def handle_mcp(self, server: str, body: Any) -> Response:
+        """Answer one MCP JSON-RPC message for `server` (blocking; run it in a worker thread). Refused with 403 once
+        the run was cancelled or ended, 404 for a server the run does not have."""
+        with self._mcp_lock:
+            acct, bridge = self._acct, self._bridge
+            if acct is None or bridge is None:
+                return _error(401, "The run key is not valid.", "invalid_request_error", "invalid_api_key")
+            if server not in bridge.servers():
+                return _error(404, "The run has no such MCP server.", "invalid_request_error", "unknown_server")
+            if acct.ended is not None or acct.guard.cancelled():
+                return _error(403, "The run is not active.", "permission_error", "run_not_active")
+            if body is PARSE_ERROR:
+                return JSONResponse(PARSE_ERROR_RESPONSE, status_code=400)
+            response = bridge.handle(server, body, acct)
+        if response is None:
+            return Response(status_code=202)
+        return JSONResponse(response)
 
     @property
     def active(self) -> bool:
@@ -370,6 +399,20 @@ def make_proxy_app(registry: ProxyRegistry) -> Starlette:
             return _error(400, "The request body is not valid JSON.", "invalid_request_error", "invalid_request")
         return await run_in_threadpool(session.handle, body)
 
+    async def mcp_endpoint(request: Request) -> Response:
+        session = _session_for(registry, request)
+        if isinstance(session, JSONResponse):
+            return session
+        if request.method != "POST":  # stateless: no server-initiated stream, no session to delete
+            return Response(status_code=405, headers={"Allow": "POST"})
+        declared = request.headers.get("content-length", "")
+        if declared.isdigit() and int(declared) > MAX_BODY_BYTES:
+            return _error(413, "The request is too large.", "invalid_request_error", "request_too_large")
+        raw = await request.body()
+        if len(raw) > MAX_BODY_BYTES:
+            return _error(413, "The request is too large.", "invalid_request_error", "request_too_large")
+        return await run_in_threadpool(session.handle_mcp, request.path_params["server_id"], parse_body(raw))
+
     async def models(request: Request) -> Response:
         session = _session_for(registry, request)
         if isinstance(session, JSONResponse):
@@ -381,6 +424,7 @@ def make_proxy_app(registry: ProxyRegistry) -> Starlette:
         routes=[
             Route("/v1/chat/completions", chat_completions, methods=["POST"]),
             Route("/v1/models", models, methods=["GET"]),
+            Route("/mcp/{server_id}", mcp_endpoint, methods=["POST", "GET", "DELETE"]),
         ]
     )
 
