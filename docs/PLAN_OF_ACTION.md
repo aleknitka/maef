@@ -118,7 +118,7 @@ Status: R1, R2, R3, R4 and R7 are recorded as fixed under CHANGELOG [Unreleased]
 
 | # | Package | Work | Files | Size | Closed when |
 |---|---|---|---|---|---|
-| 5.1 | Export | `maef experiment export` writes a bundle: spec, manifests, events, transcripts, artifacts, metrics, report | new `experiments/export.py` | M | bundle opens without MAEF (plain files, documented layout) |
+| 5.1 | Export (done, maef#465) | `maef experiment export` writes a bundle: spec, manifests, events, transcripts, artifacts, metrics, report | new `experiments/export.py` | M | bundle opens without MAEF (plain files, documented layout) |
 | 5.2 | RO-Crate and PROV | `ro-crate-metadata.json` with PROV relations (spec → runs → metrics → report); licence and citation metadata | `experiments/export.py` | M | passes an RO-Crate validator |
 | 5.3 | Traces | OTel export follows the GenAI semantic conventions. Tracked with the MLflow stream (T.2) | `otel.py` | S | attribute names match the conventions; tested |
 | 5.4 | Index | Search experiments and runs by agent, model, task family, metric and date (CLI and API) | `ledger.py`, `cli.py`, `main.py` | S | queries return the expected experiments |

@@ -46,6 +46,7 @@ from .auth import (
 from .definitions import Definitions
 from .drafts import MAX_FILE_BYTES, DraftNotFound, DraftRejected, Drafts
 from .experiments import attribution
+from .experiments import export as export_service
 from .experiments import report as report_service
 from .experiments import service as experiments_service
 from .experiments.attribution import AttributionTable
@@ -774,6 +775,24 @@ def get_experiment_report(experiment_id: str, format: Literal["json", "md"] = "j
     if format == "md":
         return Response(content=stored["md"][1], media_type="text/markdown; charset=utf-8")
     return Response(content=stored["json"][1], media_type="application/json")
+
+
+@app.get("/api/v1/experiments/{experiment_id}/export", response_class=Response, dependencies=[read_access])
+def export_experiment(experiment_id: str, allow_running: bool = False, redact: bool = False):
+    """The experiment as a deterministic `.tar.gz` bundle in open formats (see experiments/export.py). 409
+    `experiment_not_run`, `experiment_running` (unless `allow_running`) and `export_contains_secret` (unless
+    `redact`). Like the report, a missing report is built from stored data, which may score runs."""
+    try:
+        data = export_service.export_tar_gz(
+            ledger, artifacts, runs, experiment_id, allow_running=allow_running, redact=redact
+        )
+    except experiments_service.ExperimentError as exc:
+        raise _experiment_error(exc) from exc
+    return Response(
+        content=data,
+        media_type="application/gzip",
+        headers={"Content-Disposition": f'attachment; filename="{experiment_id}.tar.gz"'},
+    )
 
 
 @app.get(

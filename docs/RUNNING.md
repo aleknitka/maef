@@ -705,6 +705,35 @@ In `maef experiment report`, each metric is labelled with the registry version i
 stay in the store. `GET /api/v1/runs/<id>/scores` returns the latest version of each metric, and
 `?all_versions=true` returns every stored version.
 
+### Exporting an experiment
+
+`maef experiment export` writes a finished experiment as a bundle that opens without MAEF: JSON, JSONL, CSV, YAML and
+Markdown, plus the run artifacts as their original bytes. The layout is in
+[packages/contracts/CONTRACTS.md](../packages/contracts/CONTRACTS.md) ("Experiment export"). It needs a token with `read`:
+
+```bash
+maef experiment export <id> -o exports/<id>.tar.gz     # one file, exactly as the server built it
+maef experiment export <id> -o exports/<id>/           # unpacked into a new or empty folder
+maef experiment export <id> -o out.tar.gz --allow-running   # partial bundle of an experiment still running
+```
+
+The export is deterministic: exporting the same experiment again gives identical bytes. An experiment that never ran
+exits 2, and so does an unfinished one unless you pass `--allow-running`.
+
+To check a bundle, unpack the tarball into an empty folder, then run the checksums from inside the experiment's folder:
+
+```bash
+mkdir check && tar -xzf exports/<id>.tar.gz -C check
+cd check/<id> && sha256sum -c SHA256SUMS
+```
+
+Every file should print `OK`. A changed file fails the check.
+
+If a file holds the value of a secret the exporter can see (a key from an `env:NAME` profile reference, or any variable
+named like a key or token), the export is refused and names the files, never the value. Nothing is written. Pass
+`--redact` to replace those values with `[REDACTED]`. The bundle's README then lists the redacted files, and the
+checksums cover the redacted files. Redaction only covers values the exporting process can see.
+
 ## 6. Containers: sandbox and MCP tools
 
 MAEF drives containers through the `podman` or `docker` command line only (no Docker socket). It prefers Podman; set

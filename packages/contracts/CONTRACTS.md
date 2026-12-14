@@ -2007,3 +2007,72 @@ exited with any code but 0 or 1, was killed, or passed its output cap), `model_p
 ```
 
 `tool_calls` and `tool_results` come from the transcript when it exists (`arguments`, `exit_code`, `stdout`, `stderr`), and from the events otherwise (`argument_bytes`, `result_bytes`). `running` is the cumulative total through that turn; `totals` is the last one.
+
+## Experiment export (implemented, phase 5.1, maef#465)
+
+A bundle of one experiment that opens without MAEF: plain files in open formats, and run artifacts as their original
+bytes. Code: `experiments/export.py` (`build_bundle`, `to_tar_gz`, `verify_checksums`, `known_secrets`), `main.py` (the
+route), `client.py` (`experiment_export`) and `cli.py` (`maef experiment export`).
+
+### Route
+
+| Method and path | Scope | Purpose | Errors |
+|---|---|---|---|
+| `GET /api/v1/experiments/{id}/export?allow_running=&redact=` | `read` | The bundle as a deterministic `.tar.gz`, with one top folder named after the experiment id. `allow_running` and `redact` are `true` or `false` (both default to `false`). | 404 for an unknown experiment; 409 `experiment_not_run`; 409 `experiment_running` (unless `allow_running`); 409 `export_contains_secret` (unless `redact`); 409 `export_unsafe_name` |
+
+- `experiment_not_run`: the experiment is still `planned` or has no runs.
+- `export_unsafe_name`: a stored name (a profile id, a digest, or a pinned file path) is not safe as a file name in a
+  bundle. Nothing is written.
+- `export_contains_secret`: the error names the files that hold a secret value, never the value. Nothing is written.
+
+### CLI and client
+
+| Command or method | Purpose |
+|---|---|
+| `maef experiment export ID -o DIR\|FILE.tar.gz [--allow-running] [--redact]` | Writes the bundle. A path ending in `.tar.gz` or `.tgz` is written as the server built it. Any other path is unpacked into a new or empty folder, without the top folder; a non-empty folder is refused. Exit 2 for `experiment_not_run` and `experiment_running`, and for a non-empty folder. Exit 1 for any other API error (for example a secret refusal). Needs `MAEF_API_URL` and a token with `read`. |
+| `MaefClient.experiment_export(id, *, allow_running=False, redact=False) -> bytes` | Returns the bytes of the `.tar.gz`. Raises `MaefClientError` on an error response. |
+
+### Layout
+
+```
+README.md  spec.yaml  experiment.json  scores.csv  report.md  report.json  SHA256SUMS
+definitions/<definition digest>/{agent.yaml, definition.json, files/..., mcp/<id>.yaml, overlay.json?}
+profiles/models/<id>.yaml   profiles/sandboxes/<id>.yaml
+runs/<run id>/{manifest.json, events.jsonl, transcript.jsonl?, artifacts.json, artifacts/<NN>-<name>}
+```
+
+- `experiment.json`: the store record, and every slot with its split and attempt.
+- `scores.csv`: one row per run and metric, with the header `experiment, arm, seed, noise, repeat, split, attempt,
+  run_id, ending, metric, value`. `metric` is `name@version` for a registry metric, and a bare name for a score posted
+  from outside. An empty `value` means the metric was not computed for that run. Values are written with `repr`.
+- `definition.json` names the agent, the variant, the digests, `git_rev`, `dirty`, the MCP servers, whether an overlay
+  was applied, and the model and sandbox profile files.
+- `profiles/<id>.yaml` is written as `<id>@<sha12>.yaml` when one profile id has several contents. Credentials appear as
+  references only (`env:NAME`, `aws:default-chain` and so on), never as values.
+- `runs/<run id>/artifacts/` holds the artifact bytes. `artifacts.json` indexes them. An artifact that could not be read
+  is listed with its error and no file.
+- `report.md` and `report.json` are the stored report when one exists. Otherwise a report is built from the stored data
+  and is not stored. It is dated by the end of the experiment's last run, so the bundle does not depend on the time of
+  export.
+- `SHA256SUMS` lists the sha256 of every other file. It is checked with `sha256sum -c SHA256SUMS`, from the folder.
+
+### Determinism
+
+The same stored data always gives the same bytes. The bundle has no export timestamp. JSON has sorted keys and JSONL
+has stable ordering. The tarball has sorted entries with mtime 0, uid and gid 0, no owner names, and a gzip header with
+no time and no file name. Folder mode and tarball mode produce the same files.
+
+### Secrets
+
+- The server scans every file for the values of the secrets the exporting process can see. Those are the environment
+  variables named by `env:NAME` in the pinned profiles and MCP manifests, and every variable whose name contains KEY,
+  TOKEN, SECRET, PASSWORD or CREDENTIAL. Only values of at least 8 characters count. Each value is also looked for in
+  its JSON-escaped form.
+- A match gives 409 `export_contains_secret`, which names the files and never the value. Nothing is written.
+- With `redact`, each occurrence becomes `[REDACTED]`. The README then lists the files under a Redaction heading, and the
+  checksums are computed after redaction, so the bundle still verifies.
+- Redaction covers only the values the exporting process can see. It does not search for other secrets.
+
+### Not implemented yet
+
+- RO-Crate and PROV metadata (5.2). `maef experiment rerun` (5.5).
