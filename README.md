@@ -122,6 +122,7 @@ Not done yet: workers on a *second* machine (planned next), and the web Studio s
 
 | Read this | To learn |
 |---|---|
+| [docs/MANUAL.md](docs/MANUAL.md) | The user manual: first run, concepts, workflows, CLI, troubleshooting |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the pieces fit together, with diagrams |
 | [docs/RUNNING.md](docs/RUNNING.md) | Every setup option: models, containers, Postgres, S3, tokens, CLI, TUI, Claude Code |
 | [docs/SECURITY.md](docs/SECURITY.md) | What is protected, how, and the known gaps |
