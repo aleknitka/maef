@@ -1,0 +1,28 @@
+# MAEF documentation
+
+> An index of MAEF's documentation. Every document is also in llms-full.txt.
+
+- [MAEF — Modular Agent Execution Framework](README.md)
+- [MAEF user manual](docs/MANUAL.md)
+- [Agents as code: components, a lock file and an OCI registry](docs/AGENTS_AS_CODE.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Backend implementation plan](docs/BACKEND_PLAN.md)
+- [Benchmarks](docs/BENCHMARKS.md)
+- [Budgets, monitoring and observability](docs/BUDGETS_OBSERVABILITY.md)
+- [Decision models (BACKEND_PLAN step 9)](docs/DECISION_MODELS.md)
+- [Rebuilding an SDLC around coding agents (arXiv 2612.15607): what MAEF takes from it](docs/ENTERPRISE_SDLC_REPORT.md)
+- [Harnesses: Deep Agents and AWS Strands](docs/HARNESSES.md)
+- [Harness sensitivity audit for MAEF](docs/HARNESS_SENSITIVITY.md)
+- [HER-Bench and what MAEF could take from it](docs/HER_BENCH.md)
+- [M1 implementation plan: `v0.1.0`](docs/M1_PLAN.md)
+- [Plan of action](docs/PLAN_OF_ACTION.md)
+- [Product requirements — MAEF](docs/PRODUCT.md)
+- [Roadmap](docs/ROADMAP.md)
+- [Running MAEF](docs/RUNNING.md)
+- [Threat model and security requirements](docs/SECURITY.md)
+- [Statistics](docs/STATISTICS.md)
+- [Experiment tracking: MAEF to MLflow](docs/TRACKING.md)
+- [Use cases](docs/USE_CASES.md)
+- [contracts.md](docs/contracts.md)
+- [MAEF documentation](docs/index.md)
+- [Proposed versioned contracts](packages/contracts/CONTRACTS.md)

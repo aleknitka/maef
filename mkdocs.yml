@@ -1,0 +1,69 @@
+site_name: MAEF
+site_description: Modular Agent Execution Framework - documentation
+repo_url: https://github.com/aleknitka/maef
+docs_dir: docs
+
+theme:
+  name: material
+  palette:
+    - scheme: slate
+      primary: black
+      accent: lime
+  features:
+    - navigation.sections
+    - navigation.top
+    - search.highlight
+    - content.code.copy
+
+markdown_extensions:
+  - admonition
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.highlight
+  - pymdownx.superfences
+
+plugins:
+  - search
+  - include-markdown
+
+# Some documents link to files outside docs/ (agents/, packages/contracts/): they work on GitHub but
+# cannot resolve inside the site, so those links are reported as info, not warnings.
+validation:
+  links:
+    not_found: info
+    unrecognized_links: info
+
+nav:
+  - Home: index.md
+  - User manual: MANUAL.md
+  - Concepts:
+      - Architecture: ARCHITECTURE.md
+      - Product requirements: PRODUCT.md
+      - Agents as code: AGENTS_AS_CODE.md
+  - Using MAEF:
+      - Running MAEF: RUNNING.md
+      - Harnesses: HARNESSES.md
+      - Tracking (MLflow): TRACKING.md
+      - Decision models: DECISION_MODELS.md
+      - Statistics: STATISTICS.md
+      - Benchmarks: BENCHMARKS.md
+      - Budgets and observability: BUDGETS_OBSERVABILITY.md
+  - Security: SECURITY.md
+  - Plans:
+      - Roadmap: ROADMAP.md
+      - Plan of action: PLAN_OF_ACTION.md
+      - M1 plan: M1_PLAN.md
+      - Backend plan: BACKEND_PLAN.md
+      - Use cases: USE_CASES.md
+  - Reports:
+      - Harness sensitivity: HARNESS_SENSITIVITY.md
+      - Her bench: HER_BENCH.md
+      - Enterprise SDLC report: ENTERPRISE_SDLC_REPORT.md
+  - Reference:
+      - Contracts: contracts.md
+  - Decisions:
+      - "0001: Language and monorepo": adr/0001-language-and-monorepo.md
+      - "0002: Local-first worker": adr/0002-local-first-worker.md
+      - "0003: Git as source of truth": adr/0003-git-as-source-of-truth.md
+      - "0004: Budget enforcement": adr/0004-budget-enforcement.md

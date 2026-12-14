@@ -16,3 +16,6 @@ artifacts/
 bench-results/
 *.tsbuildinfo
 !tests/fixtures/runs/
+
+# MkDocs build output
+site/

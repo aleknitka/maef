@@ -56,6 +56,10 @@ dev = [
     "statsmodels>=0.14.5,<0.15",
     "roc-validator==0.14.0",
 ]
+docs = [
+    "mkdocs-include-markdown-plugin>=7.3.2",
+    "mkdocs-material>=9.8.2",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["apps/api/maef_api"]
