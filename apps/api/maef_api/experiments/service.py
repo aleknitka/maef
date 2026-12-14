@@ -5,18 +5,21 @@ The ledger holds the state; this module reads it, prices it with the arms' model
 server's own definitions) and shapes it.
 """
 
+import json
 from datetime import datetime
 from statistics import fmean
 from typing import Any
 
 import yaml
 
+from ..artifacts import ArtifactError
 from ..definitions import Definitions
 from ..endings import ending_of, is_loss
 from ..ledger import AdmissionError, Ledger, UnknownExperiment
 from ..models import (
     ArmProgress,
     ExperimentDetail,
+    ExperimentListItem,
     ExperimentProgress,
     ExperimentRecord,
     ExperimentSlot,
@@ -25,6 +28,7 @@ from ..models import (
     SlotKey,
 )
 from ..scoring import resolve_name
+from ..search import Filters
 from ..variants import split_ref
 from .cost import price_kind, pricer, reservation_usd
 from .run import LocalBackend, SchedulerError
@@ -89,6 +93,7 @@ def create(ledger: Ledger, definitions: Definitions, body, created_by: str, clie
         created_by=created_by,
         shuffle_seed=body.shuffle_seed,
         test_use=test_use,
+        model_profiles=sorted({str(a.factors["model_profile"][0]) for a in result.arms}),
     )
     return get(ledger, experiment_id)
 
@@ -141,6 +146,48 @@ def get(ledger: Ledger, experiment_id: str) -> ExperimentRecord:
     if record is None:
         raise _unknown(experiment_id)
     return record
+
+
+def headline_of(ledger: Ledger, artifacts, experiment_id: str, metric: str | None = None) -> dict | None:
+    """The headline of the newest stored JSON report, or None (no stored report, or its bytes are gone). Reads
+    only what is stored: a list never builds a report."""
+    stored = ledger.latest_experiment_report(experiment_id, "json")
+    if stored is None or artifacts is None:
+        return None
+    try:
+        report = json.loads(artifacts.read(stored["digest"]))
+    except (ArtifactError, ValueError):
+        return None
+    comparisons = report.get("comparisons") or []
+    pick = next((c for c in comparisons if metric and c.get("metric") == metric), None) or (
+        comparisons[0] if comparisons else None
+    )
+    if pick is None:
+        return None
+    return {
+        "metric": pick.get("metric"),
+        "arm": pick.get("arm"),
+        "baseline": pick.get("baseline"),
+        "diff": (pick.get("diff") or {}).get("mean"),
+        "verdict": pick.get("verdict"),
+    }
+
+
+def search(
+    ledger: Ledger, artifacts, filters: Filters, *, limit: int | None = None, offset: int = 0
+) -> list[ExperimentListItem]:
+    """The experiments matching `filters`, newest first, each with its arm count, run count and stored headline."""
+    records = ledger.list_experiments(filters, limit=limit, offset=offset)
+    counts = ledger.experiment_run_counts([r.id for r in records])
+    return [
+        ExperimentListItem(
+            **r.model_dump(),
+            arm_count=len(r.arms),
+            run_count=counts.get(r.id, 0),
+            headline=headline_of(ledger, artifacts, r.id, filters.metric),
+        )
+        for r in records
+    ]
 
 
 def spec_text(ledger: Ledger, experiment_id: str) -> str:

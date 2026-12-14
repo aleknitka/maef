@@ -764,6 +764,24 @@ named like a key or token), the export is refused and names the files, never the
 `--redact` to replace those values with `[REDACTED]`. The bundle's README then lists the redacted files, and the
 checksums cover the redacted files. Redaction only covers values the exporting process can see.
 
+### Finding experiments and runs
+
+`maef experiment list` and `maef runs search` take the same filters: `--agent`, `--model`, `--family`, `--metric`,
+`--since` and `--until` (UTC days, `YYYY-MM-DD`). `runs search` adds `--arm`, `--experiment` and `--ending`, where
+`--ending` is `agent`, `infrastructure`, `configuration` or a terminal reason. The filters combine with AND.
+`--limit` and `--offset` page the results, newest first. `--json` prints the records.
+
+```bash
+maef experiment list --family arith --metric accuracy            # experiments on a task family that score accuracy
+maef experiment list --model openrouter-harness --since 2026-12-01 --limit 10
+maef runs search --agent research-analyst@tight --ending infrastructure   # lost runs of one variant
+maef runs search --ending configuration --since 2026-12-01 --json          # deterministic rejections, as JSON
+```
+
+`experiment list` prints each experiment's arm and run counts, and its headline (the first comparison of its newest
+stored report, or the comparison for the `--metric` given). The headline is blank until a report is stored. A date
+that is not `YYYY-MM-DD` exits 2. A search with no match exits 0 and prints `[]` with `--json`.
+
 ## 6. Containers: sandbox and MCP tools
 
 MAEF drives containers through the `podman` or `docker` command line only (no Docker socket). It prefers Podman; set
