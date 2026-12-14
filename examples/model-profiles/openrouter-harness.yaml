@@ -1,0 +1,36 @@
+schema_version: maef.dev/v1alpha1
+id: openrouter-harness
+version: 0.1.0
+display_name: OpenRouter openai/gpt-oss-20b, the model of the harness comparison
+vendor: OpenRouter
+api_dialect: openai-compatible
+endpoint:
+  kind: openai-compatible
+  base_url: https://openrouter.ai/api/v1
+  # PLACEHOLDER: the owner picks the final model in the approval task for the harness comparison (maef#467). It
+  # must support tools, and the pricing below must be updated to match. The one model serves all three harnesses,
+  # so the comparison measures the harness, not the model. Same shape as openrouter-effort-low, with no
+  # reasoning_effort: the effort stays at the model's default for every arm.
+  model_id: openai/gpt-oss-20b
+# All arms are served by one provider at one precision: unpinned, the pilot's turns went to 5 providers serving
+# fp4, fp8 and bf16, which confounds the comparison. A turn served elsewhere is the infrastructure loss
+# provider_mismatch (not scored, retried).
+provider_pin:
+  order: [deepinfra]
+  allow_fallbacks: false
+# Room for medium reasoning: at the default 4096 every medium pilot run ended output_truncated (reasoning tokens
+# count against this cap). The same for every arm, so the cap is not a factor.
+max_output_tokens: 16384
+credential_ref: env:OPENROUTER_API_KEY
+capabilities:
+  input_modalities: [text]
+  streaming: false
+timeout_seconds: 300
+max_retries: 2
+# US dollars per million tokens, from the OpenRouter models API on 2026-12-13.
+pricing:
+  input_usd_per_mtok: 0.03
+  output_usd_per_mtok: 0.14   # DeepInfra bf16, the pinned provider
+  cache_read_usd_per_mtok: 0.03
+  source: https://openrouter.ai/openai/gpt-oss-20b
+  as_of: 2026-12-13

@@ -685,6 +685,36 @@ Grading: after each finished run, the CLI grades it on this machine, the way `ma
 `podman` or `docker` locally. Without one, the run is still recorded, but it gets no `hidden_pass_rate` score, and the
 CLI prints a `grading failed` line for it. `--no-grade` skips grading altogether.
 
+### The harness comparison
+
+`experiments/examples/harness-comparison.yaml` compares the three harnesses (MAEF's own loop, Deep Agents and Strands)
+with one model. The arms differ only in `runtime.harness`, and the spec lists every other factor as fixed. See
+[HARNESSES.md](HARNESSES.md#running-the-comparison) for the design. The run makes paid model calls, so it waits for
+the owner's approval of the model (`examples/model-profiles/openrouter-harness.yaml`).
+
+The key goes in `~/.config/maef/openrouter.key`, as the bare key with mode 600. The script refuses a file with
+control characters, such as a pasted terminal marker. Then run the pilot first:
+
+```bash
+scripts/run-harness-comparison.sh --pilot     # 9 runs, $0.30 ceiling
+scripts/run-harness-comparison.sh             # 135 runs, $1.50 ceiling, after the pilot looks right
+```
+
+The script starts a fresh project and API under `runs/harness-comparison-<date>-<suffix>/`, and the directory must
+not exist yet. It checks the factors (`plan` must print `factors under test: harness`), prints the estimate, runs
+the experiment and writes the report to `docs/experiments/<date>-harness-comparison.md` (for the pilot,
+`docs/experiments/<date>-harness-comparison-pilot.md`). Environment:
+`MAEF_PORT` (default 8765), `CONCURRENCY` (default 2) and `MAEF_OCI_RUNTIME` (podman or docker, detected by default).
+
+**Cost.** The ceilings are $0.30 for the pilot and $1.50 for the full run. The worst case, where every run uses its full
+budget, is $0.25 for the pilot and $3.78 for the full run. The expected spend is about $0.03 and $0.45. That expectation
+is extrapolated from the reasoning-effort pilot, and the external harnesses may use more tokens than that, so check
+`maef experiment estimate` and `maef experiment status` as the run goes.
+
+**Unpinned images.** The Deep Agents and Strands images are built locally, so their tags are not pinned by digest. The
+script sets `MAEF_ALLOW_UNPINNED_IMAGES=1` for that reason. A shipped image is pinned by digest and does not need the
+variable (see the harness rules in [HARNESSES.md](HARNESSES.md)).
+
 ### Metrics
 
 Each run is scored with the metrics in the registry when it finishes, and the scores are stored per metric and version.

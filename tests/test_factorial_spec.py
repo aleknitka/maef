@@ -78,7 +78,7 @@ def test_factorial_product_generates_named_arms_in_order(defs):
         "skills": "ablated",
         "mode": "inline",
     }
-    assert differing_factors(result.arms) == ["skills"]
+    assert differing_factors(result.arms) == ["skills", "runtime_settings"]  # the mode factor sets skills_mode
     assert len(plan_runs(result.spec)) == 4 * 5 * 3 * 3
 
 
@@ -165,7 +165,7 @@ def test_factorial_fraction_generates_the_half_fraction_arms_and_plans_them(defs
         "skills-ablated--model-base--mode-on-demand",
         "skills-ablated--model-other--mode-inline",
     ]
-    assert set(differing_factors(result.arms)) == {"skills", "model_profile"}
+    assert set(differing_factors(result.arms)) == {"skills", "model_profile", "runtime_settings"}
     assert result.spec is not None and len(plan_runs(result.spec)) == 4 * 5 * 3 * 3
 
 

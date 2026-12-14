@@ -415,8 +415,8 @@ def test_cli_lint_includes_experiments(cli_project, project, monkeypatch, capsys
 def test_committed_example_validates_in_a_project_copy(tmp_path, monkeypatch, capsys):
     project = make_project(tmp_path, extra_variants=False)
     shutil.copytree(REPO / "experiments", project / "experiments")
-    for profile in (REPO / "examples" / "model-profiles").glob("openrouter-effort-*.yaml"):
-        shutil.copy(profile, project / "model-profiles")  # the reasoning-effort examples name these
+    for profile in (REPO / "examples" / "model-profiles").glob("openrouter-*.yaml"):
+        shutil.copy(profile, project / "model-profiles")  # the reasoning-effort and harness examples name these
     monkeypatch.setenv("MAEF_HOME", str(project))
     example = project / "experiments" / "examples" / "skill-ablation.yaml"
     assert cli_main(["experiment", "validate", str(example)]) == EXIT_OK
