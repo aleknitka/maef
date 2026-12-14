@@ -808,9 +808,9 @@ Implemented: live event stream over SSE (`GET /api/v1/runs/{id}/events`), run li
 
 # Components
 
-Status: implemented in A.1 (maef#475). The design is in [AGENTS_AS_CODE.md](AGENTS_AS_CODE.md). This page covers only
-what A.1 builds: the component format, the digests, how an agent references components, and what a run records. The
-lock file (A.2), the OCI registry and plan/apply (A.3, A.4) are not built.
+Status: implemented in A.1 (maef#475), and the OCI registry in A.4 (maef#477). The design is in
+[AGENTS_AS_CODE.md](AGENTS_AS_CODE.md). This page covers the component format, the digests, how an agent references
+components, what a run records, and how to push and pull them. The lock file (A.2) and plan/apply (A.3) are not built.
 
 A component is a versioned, content-addressed piece an agent is composed of. Code: `apps/api/maef_api/components.py`.
 
@@ -904,7 +904,39 @@ The component files are part of `files`, so `definition_digest` covers them. The
 from `agent.yaml`, the pinned component records, the variant and the overlay (`definitions.derive_agent`).
 
 Not yet: an agent with `components` cannot be pinned to a git `revision` (`ResolveError`); resolve it from the working
-tree. Referencing a registry is for A.4.
+tree. A registry reference in `agent.yaml` is resolved by the lock file (A.2); until then, `maef pull` fetches a
+component or agent by tag or digest into the project.
+
+## Publishing to a registry
+
+A component or agent is stored as an OCI artifact in any OCI distribution-spec 1.1 registry: Zot locally; Harbor,
+Artifactory, ECR, GHCR, ACR or GAR in companies.
+
+```console
+maef push skills/tdd 127.0.0.1:5000/maef/skills/tdd:1.0.0
+maef pull 127.0.0.1:5000/maef/skills/tdd:1.0.0              # into components/skill/tdd/
+maef push agents/research-analyst ghcr.io/acme/agents/research-analyst:0.1.0
+maef pull ghcr.io/acme/agents/research-analyst:0.1.0        # the agent and its components
+```
+
+- `push` takes a component folder, an agent folder or an `agent.yaml`, and a `<registry>/<repository>:<version>`
+  target (the registry host is explicit; there is no Docker Hub default). It prints the content digest and the
+  manifest digest. A version tag is immutable: pushing different content to it is refused, and pushing the same
+  content again changes nothing.
+- `pull` verifies every layer and the artifact's own digest before writing anything, and keeps the verified blobs in
+  a content-addressed cache (`$MAEF_CACHE_DIR`, else `~/.cache/maef/oci`). A mismatch is refused and nothing is
+  written. `--dest DIR` chooses an exact folder; `--root DIR` sets the project for the default destination.
+- An agent's artifact holds `agent.yaml` and a lock fragment that names each component's reference, digest and
+  manifest digest. Pulling the agent pulls its components too, from `<repo>/<kind>/<name>:<version>`.
+- `--plain-http` is for a registry without TLS; localhost is http by default.
+
+Auth reuses the docker/podman config: `$REGISTRY_AUTH_FILE`, `~/.docker/config.json` or
+`~/.config/containers/auth.json`. `docker login ghcr.io` (or `podman login`) is enough. Credential helpers are
+refused, and a secret is never written to a manifest or a lock fragment. The media types and annotations are in
+[CONTRACTS.md](../packages/contracts/CONTRACTS.md).
+
+`make test-registry` runs the whole path (push, pull, resolve, run on the fake model) against a throwaway Zot, and
+checks with the plain `oras` CLI, when it is installed, that what MAEF pushed is an ordinary OCI artifact.
 
 ## The run manifest
 
@@ -3147,6 +3179,16 @@ component format, the tree digest ("maef tree digest v1") and the search path ar
 (`sha256:<hex>`), `source` and `path` (omitted when there is none); the whole section is omitted when the agent lists no
 components. `PinnedDefinition.components` holds the same records (plus `provides`), and the component files are in `files`
 under `components/<kind>/<name>/`.
+
+## OCI artifacts for components and agents (implemented, A.4)
+`maef push <path> <registry>/<repo>:<tag>` stores a component folder (or an agent folder, or its `agent.yaml`) as an OCI artifact in any distribution-spec 1.1 registry; `maef pull <ref> [--dest DIR] [--root DIR] [--cache DIR]` verifies it and writes it back. Code in `oci.py`; the design (why a registry, aliases, referrers, plan/apply) is docs/AGENTS_AS_CODE.md section 4.
+- **Manifest:** OCI image manifest v1 (`application/vnd.oci.image.manifest.v1+json`), `artifactType application/vnd.maef.<kind>.v1` (kind: skill, prompt, plugin, mcp-server, model-profile, sandbox-profile, agent), `config` the empty descriptor (`application/vnd.oci.empty.v1+json`, `sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a`, 2 bytes), canonical JSON (sorted keys, no whitespace).
+- **Layers:** directory kinds are one tar+gzip of the folder (`application/vnd.maef.tree.v1.tar+gzip`; sorted entries, mtime 0, uid/gid 0, no owner names or xattrs), titled `<name>-<version>.tar.gz`; YAML kinds are one `application/yaml` layer per file, titled with the file name. An agent's layers are `agent.yaml` (`application/yaml`) and `maef.lock.fragment.json` (`application/vnd.maef.lock-fragment.v1+json`).
+- **Annotations:** `org.opencontainers.image.title` (name), `.version`, `.created` (RFC 3339 UTC), `.source` and `.revision` (git origin URL and HEAD, only when the path is in a git repository), `dev.maef.kind`, and `dev.maef.digest` (the component digest; for an agent, sha256 over the two layers as `<name>\0<len>\0<bytes>`). A pull recomputes it and refuses a mismatch.
+- **Lock fragment:** `{"version": 1, "components": [{"ref", "kind", "name", "version", "digest", "path", "reference", "manifest"}]}`: the reference as written, the content digest, and where the component was pushed (`<repo>/<kind>/<name>:<version>`) with its manifest digest.
+- **Tags are immutable:** pushing other content to an existing tag is refused; the same content is a no-op.
+- **Auth:** `$REGISTRY_AUTH_FILE`, `~/.docker/config.json`, `$XDG_RUNTIME_DIR/containers/auth.json`, `~/.config/containers/auth.json`; `auths` entries (`auth`, `username`/`password`, `identitytoken`), where a key may be `https://host/v1/`. Credential helpers (`credHelpers`, `credsStore`) are refused. Secrets are never written to a manifest or a lock fragment.
+- **Cache:** blobs under `<cache>/blobs/sha256/<hex>`, where `<cache>` is `$MAEF_CACHE_DIR`, else `$XDG_CACHE_HOME/maef/oci`, else `~/.cache/maef/oci`; every read and write is verified against its digest.
 
 ## PinnedDefinition (implemented, internal)
 An agent and its model profile pinned for a run (`Definitions.resolve`): `agent`, `profile`, `instructions` (decoded from the digested bytes), `git_rev`, `dirty`, `definition_digest` (sha256 over agent.yaml, instructions and skills), `profile_digest`, `overrides_bytes` (the inline overlay as canonical JSON, empty when there is none). Unknown git state counts as dirty.

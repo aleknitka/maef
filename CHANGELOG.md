@@ -13,6 +13,10 @@ Phase 1 of the roadmap: runs you can trust.
   sandbox profiles (`apps/api/maef_api/components.py`, docs/COMPONENTS.md). `maef component digest|lint`, an optional
   `components:` list in `agent.yaml` and `conditions.agent.components` in the run manifest, both omitted when empty so
   existing digests are unchanged; JSON Schemas under `schemas/component-*.schema.json`.
+- OCI registry (A.4, maef#477): `maef push` and `maef pull` store components and agents as OCI artifacts in any
+  distribution-spec 1.1 registry (`apps/api/maef_api/oci.py`, docs/COMPONENTS.md). A stdlib client, as `otel.py` is
+  for OTLP, with docker/podman credential reuse, a verified content-addressed blob cache, immutable version tags, and
+  `-m registry` tests (`make test-registry`) against a throwaway Zot, checked by the plain `oras` CLI.
 
 ### Fixed
 

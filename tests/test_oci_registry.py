@@ -1,0 +1,210 @@
+"""OCI registry against a real Zot (A.4, maef#477): push, pull, the external oras check, immutability, and
+push -> pull -> resolve -> run on the fake model.
+
+Run with `make test-registry` (podman or docker starts a throwaway Zot, always removed). The plain `oras` CLI
+checks, when installed, that what MAEF pushes is an ordinary OCI artifact; the rest needs only MAEF.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import time
+import urllib.request
+
+import pytest
+import yaml
+
+from conftest import TEST_CONTAINER_LABEL, TEST_PID_LABEL
+from maef_api.oci import OciError, Reference, RegistryClient, pull, push_agent, push_component
+from test_components import mcp, prompt, skill, write
+
+ZOT_IMAGE = "ghcr.io/project-zot/zot-linux-amd64:latest"
+RUNTIME = shutil.which("podman") or shutil.which("docker")
+ORAS = shutil.which("oras")
+
+pytestmark = [
+    pytest.mark.registry,
+    pytest.mark.skipif(RUNTIME is None, reason="registry: no podman or docker runtime"),
+]
+
+
+def _run(*args: str, **kw) -> subprocess.CompletedProcess:
+    return subprocess.run([RUNTIME, *args], capture_output=True, text=True, check=False, **kw)
+
+
+def _ready(url: str, timeout: float = 60) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            with urllib.request.urlopen(url, timeout=2) as response:  # noqa: S310  http to the container we started
+                if response.status == 200:
+                    return
+        except OSError:
+            pass
+        time.sleep(0.3)
+    raise RuntimeError(f"{url} did not answer in {timeout}s")
+
+
+@pytest.fixture(scope="module")
+def zot(tmp_path_factory):
+    """A throwaway Zot registry on a random localhost port, removed in a finally block whatever the tests do."""
+    work = tmp_path_factory.mktemp("zot")
+    (work / "data").mkdir()
+    (work / "config.json").write_text(
+        json.dumps(
+            {
+                "distSpecVersion": "1.1.0",
+                "storage": {"rootDirectory": "/var/lib/registry"},
+                "http": {"address": "0.0.0.0", "port": "5000"},
+                "log": {"level": "error"},
+            }
+        )
+    )
+    name = f"maef-zot-test-{os.getpid()}"
+    started = _run(
+        "run",
+        "-d",
+        "--name",
+        name,
+        "--label",
+        TEST_CONTAINER_LABEL,
+        "--label",
+        f"{TEST_PID_LABEL}={os.getpid()}",
+        "-p",
+        "127.0.0.1::5000",
+        "-v",
+        f"{work / 'data'}:/var/lib/registry:Z",
+        "-v",
+        f"{work / 'config.json'}:/etc/zot/config.json:Z",
+        ZOT_IMAGE,
+    )
+    if started.returncode != 0:
+        pytest.skip(f"registry: cannot start Zot (is the image pulled?): {started.stderr.strip()[:300]}")
+    container = started.stdout.strip()
+    try:
+        mapped = _run("port", name, "5000")
+        if mapped.returncode != 0 or not mapped.stdout.strip():
+            pytest.skip(f"registry: Zot has no mapped port: {mapped.stderr.strip()[:300]}")
+        host = f"127.0.0.1:{mapped.stdout.strip().rsplit(':', 1)[-1]}"
+        _ready(f"http://{host}/v2/")
+        yield host
+    finally:
+        _run("rm", "-f", *(["-t", "0"] if RUNTIME.endswith("podman") else []), container)
+
+
+def test_a_component_round_trips_through_the_registry(zot, tmp_path):
+    client = RegistryClient(zot)
+    for folder, kind in ((skill(tmp_path), "skill"), (mcp(tmp_path), "mcp-server")):
+        target = Reference(zot, f"maef-test/round-trip-{kind}", tag="1.0.0")
+        pushed = push_component(folder, target, client=client, created="2026-01-02T03:04:05Z")
+        dest = tmp_path / f"pulled-{kind}"
+        pulled = pull(str(target), dest=dest, cache=tmp_path / "cache", client=client)
+        assert (pulled.digest, pulled.manifest_digest) == (pushed.digest, pushed.manifest_digest)
+        assert pulled.kind == kind
+        source = {p.relative_to(folder).as_posix(): p.read_bytes() for p in folder.rglob("*") if p.is_file()}
+        assert {p.relative_to(dest).as_posix(): p.read_bytes() for p in dest.rglob("*") if p.is_file()} == source
+        assert (tmp_path / "cache" / "blobs" / "sha256").is_dir()  # the verified blobs are cached
+
+
+def test_a_pulled_artifact_is_verified_from_the_cache_too(zot, tmp_path):
+    client = RegistryClient(zot)
+    target = Reference(zot, "maef-test/cache-check", tag="1.0.0")
+    push_component(skill(tmp_path), target, client=client)
+    cache = tmp_path / "cache"
+    first = pull(str(target), dest=tmp_path / "one", cache=cache, client=client)
+    second = pull(str(target), dest=tmp_path / "two", cache=cache, client=client)  # served from the cache
+    assert first.digest == second.digest
+    assert (tmp_path / "two" / "SKILL.md").is_file()
+
+
+@pytest.mark.skipif(ORAS is None, reason="the oras CLI is not installed")
+def test_the_plain_oras_cli_pulls_the_same_bytes(zot, tmp_path):
+    target = Reference(zot, "maef-test/oras-check", tag="0.3.0")
+    pushed = push_component(mcp(tmp_path), target, client=RegistryClient(zot))
+    out = tmp_path / "oras-out"
+    done = subprocess.run(
+        [ORAS, "pull", "--plain-http", str(target), "-o", str(out)], capture_output=True, text=True, check=False
+    )
+    assert done.returncode == 0, done.stderr
+    for path in (tmp_path / "mcp-servers" / "fetch").rglob("*"):
+        if path.is_file():
+            assert (out / path.name).read_bytes() == path.read_bytes()
+    described = subprocess.run(
+        [ORAS, "manifest", "fetch", "--plain-http", "--descriptor", str(target)],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert json.loads(described.stdout)["digest"] == pushed.manifest_digest
+
+
+def test_a_version_tag_is_immutable(zot, tmp_path):
+    client = RegistryClient(zot)
+    target = Reference(zot, "maef-test/immutable", tag="1.0.0")
+    first = push_component(skill(tmp_path / "one", body="One."), target, client=client)
+    again = push_component(skill(tmp_path / "two", body="One."), target, client=client)
+    assert not again.pushed and again.manifest_digest == first.manifest_digest
+    with pytest.raises(OciError, match="immutable"):
+        push_component(skill(tmp_path / "three", body="Three."), target, client=client)
+
+
+def test_push_pull_resolve_and_run_on_the_fake_model(zot, tmp_path):
+    from maef_api.adapters.base import ModelResponse
+    from maef_api.definitions import Definitions
+    from maef_api.harness import LedgerSink, PreparedRun, execute
+    from maef_api.ledger import Ledger
+    from maef_api.models import Budget
+    from maef_api.registry import AgentRegistry, McpServerRegistry, ModelProfileRegistry, SandboxProfileRegistry
+    from test_api import PROFILE
+    from test_run_execution import FakeAdapter
+
+    project = tmp_path / "project"
+    write(project / "maef.toml", "")
+    write(project / "model-profiles" / "local-default.yaml", PROFILE.format(id="local-default", extra=""))
+    skill(project)
+    prompt(project)
+    write(
+        project / "agents" / "demo" / "agent.yaml",
+        yaml.safe_dump(
+            {
+                "schema_version": "maef.dev/v1alpha1",
+                "id": "demo",
+                "version": "0.1.0",
+                "display_name": "Demo",
+                "description": "A pulled agent.",
+                "components": ["skill/tdd@1.0.0", "prompt/terse@1.0.0"],
+            }
+        ),
+    )
+
+    client = RegistryClient(zot)
+    target = Reference(zot, "maef-test/agent-demo", tag="0.1.0")
+    pushed = push_agent(project / "agents" / "demo", target, client=client, project=project)
+    assert pushed.components and all(component.pushed for component in pushed.components)
+
+    pulled_root = tmp_path / "pulled-project"
+    write(pulled_root / "maef.toml", "")
+    write(pulled_root / "model-profiles" / "local-default.yaml", PROFILE.format(id="local-default", extra=""))
+    pulled = pull(str(target), project=pulled_root, cache=tmp_path / "cache", client=client)
+    assert (pulled_root / "agents" / "demo" / "agent.yaml").is_file()
+    assert (pulled_root / "components" / "skill" / "tdd" / "SKILL.md").is_file()
+    assert len(pulled.components) == 2
+
+    definitions = Definitions(
+        AgentRegistry(pulled_root / "agents"),
+        ModelProfileRegistry(pulled_root / "model-profiles"),
+        SandboxProfileRegistry(pulled_root / "sandbox-profiles"),
+        McpServerRegistry(pulled_root / "mcp-servers"),
+        repo_root=pulled_root,
+    )
+    pinned = definitions.resolve("demo")
+    store = Ledger(tmp_path / "run.db")
+    store.ensure_account("default", 1_000_000)
+    budget = Budget(max_tokens=100_000, max_turns=1)
+    prompt_bytes = sum(len(data) for data in pinned.files.values()) + len("Question?")
+    run_id = store.admit(pinned, budget, prompt_bytes=prompt_bytes, instruction="Question?", allow_dirty=True)
+    run = PreparedRun(run_id, pinned, budget, store.get(run_id).reserved_tokens, "Question?")
+    execute(LedgerSink(store, run_id), run, FakeAdapter(ModelResponse("ok", (), "end_turn", 10, 1)))
+    detail = store.get(run_id)
+    assert detail.status == "succeeded", detail.terminal_reason

@@ -247,6 +247,18 @@ def _parser() -> argparse.ArgumentParser:
     s = c.add_parser("lint", help="validate a component folder and check its version is immutable in the project")
     s.add_argument("path")
     s.add_argument("--root", metavar="DIR", help="project root to check against (default: the current project)")
+    s = sub.add_parser("push", help="push a component or agent folder to an OCI registry as an artifact")
+    s.add_argument("path", metavar="PATH", help="a component folder, or an agent folder (or its agent.yaml)")
+    s.add_argument("target", metavar="REGISTRY/REPO:TAG")
+    s.add_argument("--plain-http", action="store_true", help="use http, not https (a local Zot)")
+    s = sub.add_parser("pull", help="pull an OCI artifact, verify it, and write it into the project")
+    s.add_argument("reference", metavar="REGISTRY/REPO:TAG|@DIGEST")
+    s.add_argument(
+        "--dest", metavar="DIR", help="exact destination folder (default: components/<kind>/<name>, agents/<id>)"
+    )
+    s.add_argument("--root", metavar="DIR", help="project root (default: the current project)")
+    s.add_argument("--cache", metavar="DIR", help="blob cache (default: $MAEF_CACHE_DIR, else ~/.cache/maef/oci)")
+    s.add_argument("--plain-http", action="store_true", help="use http, not https (a local Zot)")
     d = sub.add_parser("draft", help="Git-backed definition drafts (server: MAEF_AUTHORING_ENABLED=1)")
     draft_sub = d.add_subparsers(dest="draft_cmd", required=True)
     s = draft_sub.add_parser("new", help="start a draft of AGENT, or of a new agent with --new-agent")
@@ -962,6 +974,42 @@ def _experiment_export(client: MaefClient, args) -> int:
     return EXIT_OK
 
 
+def _registry(args) -> int:
+    from .oci import OciError, RegistryClient, parse_reference, pull, push_agent, push_component
+
+    try:
+        reference = parse_reference(args.target if args.cmd == "push" else args.reference)
+        client = RegistryClient(reference.registry, plain_http=True if args.plain_http else None)
+        if args.cmd == "push":
+            path = Path(args.path)
+            is_agent = (path / "agent.yaml").is_file() if path.is_dir() else path.name == "agent.yaml"
+            pushed = (
+                push_agent(path, reference, client=client)
+                if is_agent
+                else push_component(path, reference, client=client)
+            )
+            for component in pushed.components:
+                for line in component.lines():
+                    _err(line)
+            for line in pushed.lines():
+                _err(line)
+            return EXIT_OK
+        result = pull(
+            reference,
+            dest=Path(args.dest) if args.dest else None,
+            project=Path(args.root) if args.root else None,
+            cache=Path(args.cache) if args.cache else None,
+            client=client,
+        )
+    except OciError as exc:
+        _err(f"error: {exc}")
+        return EXIT_FAILURE
+    _err(f"pulled {result.kind}/{result.name}@{result.version} ({result.digest}) into {result.dest}")
+    for component in result.components:
+        _err(f"  component {component}")
+    return EXIT_OK
+
+
 def _component(args) -> int:
     from .components import find_component_dirs, inspect_component
 
@@ -1375,6 +1423,8 @@ def main(argv: list[str] | None = None, client: MaefClient | None = None) -> int
             return _metrics_rescore(client or MaefClient(HttpTransport()), args)
         if args.cmd == "component":
             return _component(args)
+        if args.cmd in ("push", "pull"):
+            return _registry(args)
         if args.cmd == "schema":
             return _schema_export(args)
         if args.cmd == "admin":

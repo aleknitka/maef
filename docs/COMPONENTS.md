@@ -1,8 +1,8 @@
 # Components
 
-Status: implemented in A.1 (maef#475). The design is in [AGENTS_AS_CODE.md](AGENTS_AS_CODE.md). This page covers only
-what A.1 builds: the component format, the digests, how an agent references components, and what a run records. The
-lock file (A.2), the OCI registry and plan/apply (A.3, A.4) are not built.
+Status: implemented in A.1 (maef#475), and the OCI registry in A.4 (maef#477). The design is in
+[AGENTS_AS_CODE.md](AGENTS_AS_CODE.md). This page covers the component format, the digests, how an agent references
+components, what a run records, and how to push and pull them. The lock file (A.2) and plan/apply (A.3) are not built.
 
 A component is a versioned, content-addressed piece an agent is composed of. Code: `apps/api/maef_api/components.py`.
 
@@ -96,7 +96,39 @@ The component files are part of `files`, so `definition_digest` covers them. The
 from `agent.yaml`, the pinned component records, the variant and the overlay (`definitions.derive_agent`).
 
 Not yet: an agent with `components` cannot be pinned to a git `revision` (`ResolveError`); resolve it from the working
-tree. Referencing a registry is for A.4.
+tree. A registry reference in `agent.yaml` is resolved by the lock file (A.2); until then, `maef pull` fetches a
+component or agent by tag or digest into the project.
+
+## Publishing to a registry
+
+A component or agent is stored as an OCI artifact in any OCI distribution-spec 1.1 registry: Zot locally; Harbor,
+Artifactory, ECR, GHCR, ACR or GAR in companies.
+
+```console
+maef push skills/tdd 127.0.0.1:5000/maef/skills/tdd:1.0.0
+maef pull 127.0.0.1:5000/maef/skills/tdd:1.0.0              # into components/skill/tdd/
+maef push agents/research-analyst ghcr.io/acme/agents/research-analyst:0.1.0
+maef pull ghcr.io/acme/agents/research-analyst:0.1.0        # the agent and its components
+```
+
+- `push` takes a component folder, an agent folder or an `agent.yaml`, and a `<registry>/<repository>:<version>`
+  target (the registry host is explicit; there is no Docker Hub default). It prints the content digest and the
+  manifest digest. A version tag is immutable: pushing different content to it is refused, and pushing the same
+  content again changes nothing.
+- `pull` verifies every layer and the artifact's own digest before writing anything, and keeps the verified blobs in
+  a content-addressed cache (`$MAEF_CACHE_DIR`, else `~/.cache/maef/oci`). A mismatch is refused and nothing is
+  written. `--dest DIR` chooses an exact folder; `--root DIR` sets the project for the default destination.
+- An agent's artifact holds `agent.yaml` and a lock fragment that names each component's reference, digest and
+  manifest digest. Pulling the agent pulls its components too, from `<repo>/<kind>/<name>:<version>`.
+- `--plain-http` is for a registry without TLS; localhost is http by default.
+
+Auth reuses the docker/podman config: `$REGISTRY_AUTH_FILE`, `~/.docker/config.json` or
+`~/.config/containers/auth.json`. `docker login ghcr.io` (or `podman login`) is enough. Credential helpers are
+refused, and a secret is never written to a manifest or a lock fragment. The media types and annotations are in
+[CONTRACTS.md](../packages/contracts/CONTRACTS.md).
+
+`make test-registry` runs the whole path (push, pull, resolve, run on the fake model) against a throwaway Zot, and
+checks with the plain `oras` CLI, when it is installed, that what MAEF pushed is an ordinary OCI artifact.
 
 ## The run manifest
 

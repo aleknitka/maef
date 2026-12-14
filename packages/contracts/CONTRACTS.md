@@ -174,6 +174,16 @@ component format, the tree digest ("maef tree digest v1") and the search path ar
 components. `PinnedDefinition.components` holds the same records (plus `provides`), and the component files are in `files`
 under `components/<kind>/<name>/`.
 
+## OCI artifacts for components and agents (implemented, A.4)
+`maef push <path> <registry>/<repo>:<tag>` stores a component folder (or an agent folder, or its `agent.yaml`) as an OCI artifact in any distribution-spec 1.1 registry; `maef pull <ref> [--dest DIR] [--root DIR] [--cache DIR]` verifies it and writes it back. Code in `oci.py`; the design (why a registry, aliases, referrers, plan/apply) is docs/AGENTS_AS_CODE.md section 4.
+- **Manifest:** OCI image manifest v1 (`application/vnd.oci.image.manifest.v1+json`), `artifactType application/vnd.maef.<kind>.v1` (kind: skill, prompt, plugin, mcp-server, model-profile, sandbox-profile, agent), `config` the empty descriptor (`application/vnd.oci.empty.v1+json`, `sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a`, 2 bytes), canonical JSON (sorted keys, no whitespace).
+- **Layers:** directory kinds are one tar+gzip of the folder (`application/vnd.maef.tree.v1.tar+gzip`; sorted entries, mtime 0, uid/gid 0, no owner names or xattrs), titled `<name>-<version>.tar.gz`; YAML kinds are one `application/yaml` layer per file, titled with the file name. An agent's layers are `agent.yaml` (`application/yaml`) and `maef.lock.fragment.json` (`application/vnd.maef.lock-fragment.v1+json`).
+- **Annotations:** `org.opencontainers.image.title` (name), `.version`, `.created` (RFC 3339 UTC), `.source` and `.revision` (git origin URL and HEAD, only when the path is in a git repository), `dev.maef.kind`, and `dev.maef.digest` (the component digest; for an agent, sha256 over the two layers as `<name>\0<len>\0<bytes>`). A pull recomputes it and refuses a mismatch.
+- **Lock fragment:** `{"version": 1, "components": [{"ref", "kind", "name", "version", "digest", "path", "reference", "manifest"}]}`: the reference as written, the content digest, and where the component was pushed (`<repo>/<kind>/<name>:<version>`) with its manifest digest.
+- **Tags are immutable:** pushing other content to an existing tag is refused; the same content is a no-op.
+- **Auth:** `$REGISTRY_AUTH_FILE`, `~/.docker/config.json`, `$XDG_RUNTIME_DIR/containers/auth.json`, `~/.config/containers/auth.json`; `auths` entries (`auth`, `username`/`password`, `identitytoken`), where a key may be `https://host/v1/`. Credential helpers (`credHelpers`, `credsStore`) are refused. Secrets are never written to a manifest or a lock fragment.
+- **Cache:** blobs under `<cache>/blobs/sha256/<hex>`, where `<cache>` is `$MAEF_CACHE_DIR`, else `$XDG_CACHE_HOME/maef/oci`, else `~/.cache/maef/oci`; every read and write is verified against its digest.
+
 ## PinnedDefinition (implemented, internal)
 An agent and its model profile pinned for a run (`Definitions.resolve`): `agent`, `profile`, `instructions` (decoded from the digested bytes), `git_rev`, `dirty`, `definition_digest` (sha256 over agent.yaml, instructions and skills), `profile_digest`, `overrides_bytes` (the inline overlay as canonical JSON, empty when there is none). Unknown git state counts as dirty.
 

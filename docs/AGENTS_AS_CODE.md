@@ -190,6 +190,8 @@ Based on OCI image-spec 1.1 artifacts and distribution-spec 1.1 referrers.
   also has `oras discover`, which the sidebar lists. Its page had no content in the check, so whether it is preview is
   **unconfirmed**. The other choice is `oras-py` 0.2.44, released 2026-11-18, with one maintainer. Its referrers
   support is **unconfirmed**. Decide in A.4.
+  - **Decided in A.4:** a stdlib client (`apps/api/maef_api/oci.py`). `oras` stays the external check in the registry
+    test. Zot serves the referrers API (checked in A.4, `oras discover` and the client both list an attached artifact).
 - **Referrers API and fallback.** The API is `GET /v2/<name>/referrers/<digest>`, with an optional `artifactType`
   filter. It returns an image index (verified 2026-12-13). If it returns 404, clients read the fallback tag
   `sha256-<hex>`, which holds an index with the same content.

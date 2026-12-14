@@ -1,4 +1,4 @@
-.PHONY: api worker studio studio-build tui docs docs-build docs-llm test test-oci test-pg test-s3 check
+.PHONY: api worker studio studio-build tui docs docs-build docs-llm test test-oci test-registry test-pg test-s3 check
 api:
 	uv run uvicorn maef_api.main:app --app-dir apps/api --reload --host 127.0.0.1 --port 8000
 worker:
@@ -19,6 +19,8 @@ test:
 	uv run pytest -q
 test-oci:
 	MAEF_ALLOW_UNPINNED_IMAGES=1 uv run pytest -q -m oci tests/test_sandbox_oci.py tests/test_harness_oci.py
+test-registry:
+	uv run pytest -q -m registry
 test-pg:
 	uv run pytest -q -m pg
 test-s3:
