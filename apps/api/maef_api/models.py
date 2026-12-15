@@ -499,6 +499,8 @@ class RunRequest(BaseModel):
     # An inline overlay applied after the named variant, validated and applied like a variant (it never widens
     # the agent). It is what an experiment arm's `overrides` become; its bytes are part of the definition digest.
     overrides: Variant | None = None
+    # Dev mode (A.2): admit an agent that declares components without a matching maef.lock; the manifest records it.
+    no_lock: bool = False
 
 
 class RunPreview(BaseModel):
@@ -637,6 +639,8 @@ class ExperimentCreate(BaseModel):
     # Acknowledges a plan that includes test-split seeds (maef#450); both are needed, or the create is refused 409.
     use_test_split: bool = False
     test_split_why: str | None = Field(default=None, max_length=500)
+    # Dev mode (A.2): do not require maef.lock for arms that declare components.
+    no_lock: bool = False
 
 
 class ExperimentStatusBody(BaseModel):

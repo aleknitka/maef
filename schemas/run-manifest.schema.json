@@ -64,6 +64,11 @@
           "title": "Tools",
           "type": "array"
         },
+        "unlocked": {
+          "default": false,
+          "title": "Unlocked",
+          "type": "boolean"
+        },
         "variant": {
           "anyOf": [
             {

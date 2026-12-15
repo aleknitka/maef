@@ -52,6 +52,18 @@ class ComponentError(ValueError):
     """A component cannot be read, validated or resolved."""
 
 
+class PinMismatch(ComponentError):
+    """A reference was resolved against a pinned digest (maef.lock) and the local content is not that digest."""
+
+
+# `kind/name@champion`: a label that is neither a version, a constraint nor a digest. Parsed, never resolved (A.6).
+_ALIAS = re.compile(r"^[A-Za-z][A-Za-z0-9._-]*$")
+
+
+def is_alias(constraint: str) -> bool:
+    return bool(_ALIAS.fullmatch(constraint)) and not _SEMVER.fullmatch(constraint)
+
+
 # --- schemas (exported to schemas/component-<kind>.schema.json) ---
 
 
@@ -423,13 +435,16 @@ def find_component_dirs(root: Path) -> list[Path]:
 
 def parse_ref(ref: str) -> tuple[str, str, str] | None:
     """`kind/name@constraint` -> (kind, name, constraint); None when `ref` is a path. The constraint is an exact
-    version, `^x.y.z`, `~x.y.z` or `sha256:<hex>`; anything else raises ComponentError."""
+    version, `^x.y.z`, `~x.y.z`, `sha256:<hex>` or an alias label (`champion`; refused when resolved, A.6); anything
+    else raises ComponentError."""
     m = _REF.fullmatch(ref)
     if not m:
         return None
     kind, name, constraint = m.groups()
     if not _NAME.fullmatch(name) or len(name) > 64:
         raise ComponentError(f"bad component name in {ref!r}")
+    if is_alias(constraint) and not _DIGEST.fullmatch(constraint):
+        return kind, name, constraint  # an alias: resolving it is refused in `ComponentIndex.lookup`
     if not (_DIGEST.fullmatch(constraint) or _SEMVER.fullmatch(constraint) or _CONSTRAINT.fullmatch(constraint)):
         raise ComponentError(f"bad version constraint in {ref!r}: use 1.2.3, ^1.2.3, ~1.2.3 or sha256:<hex>")
     return kind, name, constraint
@@ -474,6 +489,11 @@ class ComponentIndex:
         return [c for c in self.found if (c.kind, c.name, c.version) == (kind, name, version) and c.digest != digest]
 
     def lookup(self, kind: str, name: str, constraint: str) -> LoadedComponent:
+        if is_alias(constraint):
+            raise ComponentError(
+                f"{kind}/{name}@{constraint} is an alias; aliases arrive in A.6 (maef#480). "
+                "Use a version, a ^ or ~ constraint or a sha256 digest"
+            )
         same = [c for c in self.found if c.kind == kind and c.name == name]
         if _DIGEST.fullmatch(constraint):
             chosen = [c for c in same if c.digest == constraint]
@@ -495,12 +515,21 @@ class ComponentIndex:
         return c.path.relative_to(self.root).as_posix() if c.path.is_relative_to(self.root) else str(c.path)
 
 
-def resolve_ref(ref: str, root: Path, index: ComponentIndex | None = None) -> LoadedComponent:
+def resolve_ref(ref: str, root: Path, index: ComponentIndex | None = None, pin: str | None = None) -> LoadedComponent:
     """The component a reference in agent.yaml names. A path reference (anything that is not `kind/name@...`) is
-    relative to the project root and may not leave it."""
+    relative to the project root and may not leave it. With `pin` (a `sha256:` digest from maef.lock) only content
+    with that digest is accepted: PinMismatch otherwise."""
     index = index if index is not None else ComponentIndex(root)
     parsed = parse_ref(ref)
-    loaded = load_component(_inside(root, ref)) if parsed is None else index.lookup(*parsed)
+    if pin is not None:
+        try:
+            loaded = load_component(_inside(root, ref)) if parsed is None else index.lookup(parsed[0], parsed[1], pin)
+        except ComponentError as exc:
+            raise PinMismatch(f"{ref}: nothing on the search path has the locked digest {pin[:19]}...: {exc}") from None
+        if loaded.digest != pin:
+            raise PinMismatch(f"{ref}: the content is {loaded.digest[:19]}..., the lock has {pin[:19]}...")
+    else:
+        loaded = load_component(_inside(root, ref)) if parsed is None else index.lookup(*parsed)
     if clash := index.conflicts(loaded.kind, loaded.name, loaded.version, loaded.digest):
         raise ComponentError(
             f"{loaded.kind}/{loaded.name}@{loaded.version} also exists with different content at "
@@ -524,16 +553,18 @@ def virtual_dir(kind: str, name: str) -> str:
     return f"components/{kind}/{name}"
 
 
-def resolve_components(refs: Iterable[str], root: Path) -> ComponentSet:
+def resolve_components(refs: Iterable[str], root: Path, pins: Mapping[str, str] | None = None) -> ComponentSet:
     """Resolve every reference to a component and gather what a run pins. Raises ComponentError for an unknown or
     ambiguous reference, an invalid component, a path outside the project, a version with two contents, two
-    components of one kind and name, or more than one prompt, model profile or sandbox profile."""
+    components of one kind and name, or more than one prompt, model profile or sandbox profile. `pins` maps a
+    reference as written to the digest the lock holds for it: such a reference accepts only that content (PinMismatch)
+    and ignores newer versions; a reference without a pin resolves to the newest local version that satisfies it."""
     root = Path(root).resolve()
     index = ComponentIndex(root)
     out = ComponentSet()
     seen: set[tuple[str, str]] = set()
     for ref in refs:
-        c = resolve_ref(ref, root, index)
+        c = resolve_ref(ref, root, index, (pins or {}).get(ref))
         if (c.kind, c.name) in seen:
             raise ComponentError(f"component {c.kind}/{c.name} is referenced twice")
         seen.add((c.kind, c.name))
@@ -640,6 +671,7 @@ __all__ = [
     "COMPONENT_MODELS",
     "ComponentError",
     "ComponentIndex",
+    "PinMismatch",
     "ResolvedComponent",
     "apply_components",
     "inspect_component",

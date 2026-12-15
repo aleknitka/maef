@@ -15,7 +15,7 @@ import tempfile
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import TextIO
+from typing import Any, TextIO
 
 from ..bench import grade
 from ..bench.families import FAMILIES
@@ -92,6 +92,7 @@ def run_experiment(
     do_grade: bool = True,
     max_attempts: int = 3,
     test_split_why: str | None = None,
+    no_lock: bool = False,
     grader: Grader = grade.run_grader,
     history: HistoryLookup | None = None,
     poll_seconds: float = 1.0,
@@ -106,7 +107,7 @@ def run_experiment(
     def say(text: str, stream: TextIO = err) -> None:
         print(text, file=stream, flush=True)
 
-    backend = HttpBackend(client)
+    backend = HttpBackend(client, no_lock=no_lock)
     try:
         if resume is not None:
             experiment_id = resume
@@ -149,8 +150,11 @@ def run_experiment(
             if not confirmed:
                 say("cancelled, nothing was created")
                 return EXIT_FAILURE
+            lock: dict[str, Any] = {"no_lock": True} if no_lock else {}
             created = client.experiment_create(
-                Path(spec_path).read_text(encoding="utf-8"), test_split_why=test_split_why if test_seeds else None
+                Path(spec_path).read_text(encoding="utf-8"),
+                test_split_why=test_split_why if test_seeds else None,
+                **lock,
             )
             experiment_id = created["id"]
             say(f"created experiment {experiment_id}")

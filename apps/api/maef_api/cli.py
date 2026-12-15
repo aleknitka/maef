@@ -8,6 +8,7 @@ import sys
 from datetime import date
 from importlib import metadata
 from pathlib import Path
+from typing import Any
 
 from . import evals, otel
 from .client import TERMINAL_STATUSES, HttpTransport, MaefClient, MaefClientError
@@ -54,6 +55,11 @@ def _parser() -> argparse.ArgumentParser:
             s.add_argument("--revision", metavar="SHA|REF", help="run the definition committed at this revision")
             s.add_argument("--wait", action="store_true", help="follow events and print the result")
             s.add_argument("--timeout", type=float, default=600, metavar="SECONDS")
+            s.add_argument(
+                "--no-lock",
+                action="store_true",
+                help="dev only: run an agent with components without a matching maef.lock (recorded in the manifest)",
+            )
     for name in ("status", "cancel", "artifacts", "result"):
         s = sub.add_parser(name)
         s.add_argument("run_id")
@@ -195,6 +201,11 @@ def _parser() -> argparse.ArgumentParser:
         "--use-test-split", action="store_true", help="acknowledge a plan that includes held-out test-split seeds"
     )
     s.add_argument("--reason", metavar="TEXT", help="why the test split is used (required with --use-test-split)")
+    s.add_argument(
+        "--no-lock",
+        action="store_true",
+        help="dev only: do not require maef.lock for arms whose agent declares components (recorded in the manifest)",
+    )
     s = exp_sub.add_parser("stop", help="stop an experiment: a running driver submits nothing more (resumable)")
     s.add_argument("id")
     s.add_argument("--reason", metavar="TEXT")
@@ -259,6 +270,14 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--root", metavar="DIR", help="project root (default: the current project)")
     s.add_argument("--cache", metavar="DIR", help="blob cache (default: $MAEF_CACHE_DIR, else ~/.cache/maef/oci)")
     s.add_argument("--plain-http", action="store_true", help="use http, not https (a local Zot)")
+    s = sub.add_parser("lock", help="resolve component references to exact digests in maef.lock")
+    s.add_argument(
+        "--upgrade",
+        nargs="*",
+        metavar="REF",
+        help="move the named references (all when none are named) to the newest local version within the constraint",
+    )
+    s.add_argument("--check", action="store_true", help="exit 1 if maef.lock is stale or missing; write nothing")
     d = sub.add_parser("draft", help="Git-backed definition drafts (server: MAEF_AUTHORING_ENABLED=1)")
     draft_sub = d.add_subparsers(dest="draft_cmd", required=True)
     s = draft_sub.add_parser("new", help="start a draft of AGENT, or of a new agent with --new-agent")
@@ -404,7 +423,8 @@ def _run(client: MaefClient, args) -> int:
             f"budget {preview['effective_budget']}",
         )
         return EXIT_OK
-    run = client.submit(args.agent, instruction, _budget(args), args.revision)
+    extra: dict[str, Any] = {"no_lock": True} if args.no_lock else {}
+    run = client.submit(args.agent, instruction, _budget(args), args.revision, **extra)
     run_id = run["run_id"]
     if not args.wait:
         _out(args, run, f"{run_id} {run['status']}")
@@ -888,6 +908,7 @@ def _experiment_remote(client: MaefClient, args) -> int:
             do_grade=not args.no_grade,
             max_attempts=args.max_attempts,
             history=_history_lookup(),
+            no_lock=args.no_lock,
         )
     if cmd == "stop":
         record = client.experiment_stop(args.id, args.reason)
@@ -1044,6 +1065,49 @@ def _component(args) -> int:
     for problem in problems:
         _err(f"{args.path}: {problem}")
     return EXIT_FAILURE if problems else EXIT_OK
+
+
+def _lock(args) -> int:
+    from . import lockfile
+    from .experiments import project_definitions
+
+    root = project_root()
+    definitions = project_definitions(root)
+    if args.check:
+        if args.upgrade is not None:
+            _err("--check and --upgrade do not go together")
+            return EXIT_USAGE
+        problems = lockfile.check_lock(definitions)
+        for problem in problems:
+            _err(f"stale: {problem}")
+        if problems:
+            _err("run `maef lock` to update maef.lock")
+        return EXIT_FAILURE if problems else EXIT_OK
+    try:
+        old = lockfile.read_lock(root)
+    except lockfile.LockError as exc:
+        _err(f"error: {exc.message}")
+        return EXIT_FAILURE
+    try:
+        new, changes, warnings = lockfile.compute_lock(
+            definitions,
+            old,
+            upgrade=args.upgrade is not None,
+            only=frozenset(args.upgrade or ()),
+        )
+    except lockfile.LockingError as exc:
+        _err(f"error: {exc}")
+        return EXIT_FAILURE
+    for change in changes:
+        print(change.render())
+    for warning in warnings:
+        _err(f"warning: {warning}")
+    wrote = lockfile.write_lock(root, new)
+    _err(
+        f"{'wrote' if wrote else 'unchanged:'} {lockfile.LOCK_FILE}"
+        + (f" ({len(new.agents)} entries)" if wrote else "")
+    )
+    return EXIT_OK
 
 
 def _schema_export(args) -> int:
@@ -1425,6 +1489,8 @@ def main(argv: list[str] | None = None, client: MaefClient | None = None) -> int
             return _component(args)
         if args.cmd in ("push", "pull"):
             return _registry(args)
+        if args.cmd == "lock":
+            return _lock(args)
         if args.cmd == "schema":
             return _schema_export(args)
         if args.cmd == "admin":

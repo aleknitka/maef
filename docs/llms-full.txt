@@ -808,9 +808,10 @@ Implemented: live event stream over SSE (`GET /api/v1/runs/{id}/events`), run li
 
 # Components
 
-Status: implemented in A.1 (maef#475), and the OCI registry in A.4 (maef#477). The design is in
-[AGENTS_AS_CODE.md](AGENTS_AS_CODE.md). This page covers the component format, the digests, how an agent references
-components, what a run records, and how to push and pull them. The lock file (A.2) and plan/apply (A.3) are not built.
+Status: implemented in A.1 (maef#475), the lock file in A.2 (maef#476) and the OCI registry in A.4
+(maef#477). The design is in [AGENTS_AS_CODE.md](AGENTS_AS_CODE.md). This page covers the component format,
+the digests, how an agent references components, what a run records, the lock file, and how to push and pull
+components. Plan/apply (A.3) is not built.
 
 A component is a versioned, content-addressed piece an agent is composed of. Code: `apps/api/maef_api/components.py`.
 
@@ -955,7 +956,35 @@ Agents without `components:` (the ones with skills as plain files in their folde
 They are implicit local components of themselves: they have no component identity yet.
 
 The component identity (`sha256:` tree or model digest) is separate from `definition_digest` (bare hex over raw bytes). The
-one-time mapping from an old `definition_digest` to the new identity is recorded later, by the lock file (A.2), not here.
+one-time mapping from an old `definition_digest` to the new identity is recorded by the lock file (below).
+
+## Lock file
+
+`maef lock` writes `maef.lock` at the project root: every component reference of every agent that declares `components`
+(and of each valid variant), resolved to an exact version and digest. Like `.terraform.lock.hcl` and `uv.lock`, commit it.
+The format is in `packages/contracts/CONTRACTS.md`; code in `apps/api/maef_api/lockfile.py`.
+
+```
+maef lock                      # resolve what is missing or changed; print what moved
+maef lock --upgrade            # move every reference to the newest local version within its constraint
+maef lock --upgrade skill/tdd@^1.0.0   # move only the named references
+maef lock --check              # exit 1 if the lock is stale or missing (for CI); writes nothing
+```
+
+- It is JSON with sorted keys and a `"version": 1`, so it is deterministic: locking twice gives the same bytes, and a
+  change is a small diff. No network is used, and every path stays inside the project.
+- An entry that is current is kept as it is: a reference keeps its locked version even when a newer local version satisfies `^`.
+  Only `--upgrade` moves it, and it prints `old -> new` version and digest.
+- Each entry records the declaration hash (to see that `agent.yaml` changed), the sandbox profile with its image digest, and
+  the `definition_digest` at the first lock. That is the one-time mapping from the old identity to the component identities
+  (Q7); later locks keep it.
+- Aliases (`skill/tdd@champion`) parse but cannot be resolved: "aliases arrive in A.6 (maef#480)".
+
+**Enforcement.** When a run or an experiment starts for an agent that declares `components`, only the locked digests are
+used. A missing lock, an agent or variant that is not in it, a changed declaration, or local content that no longer has the
+locked digest is refused with 409 `lock_missing` or `lock_stale` and a message to run `maef lock`. Agents without `components`
+are unaffected and need no lock. For development, `maef run --no-lock`, `maef experiment run --no-lock`, `no_lock` in the
+request, or `MAEF_NO_LOCK=1` on the API skips the check; the run manifest then records `conditions.agent.unlocked: true`.
 
 ---
 
@@ -2359,6 +2388,7 @@ More: [BUDGETS_OBSERVABILITY.md](BUDGETS_OBSERVABILITY.md).
 | `MAEF_S3_*` | API, worker | — | S3 options (section 7) |
 | `MAEF_EXECUTION_ENABLED` | API | off | allow real runs (otherwise preview only) |
 | `MAEF_ALLOW_DIRTY` | API | off | allow runs with uncommitted agent changes |
+| `MAEF_NO_LOCK` | API | off | dev only: admit agents that declare `components` without a matching `maef.lock` |
 | `MAEF_ACCOUNT_LIMIT_TOKENS` | API | 5,000,000 | total token cap |
 | `MAEF_LEASE_SECONDS` | API | 60 | how long a silent worker keeps its run |
 | `MAEF_AUTH_DISABLED` | API | off | skip token checks for local requests |
@@ -3189,6 +3219,57 @@ under `components/<kind>/<name>/`.
 - **Tags are immutable:** pushing other content to an existing tag is refused; the same content is a no-op.
 - **Auth:** `$REGISTRY_AUTH_FILE`, `~/.docker/config.json`, `$XDG_RUNTIME_DIR/containers/auth.json`, `~/.config/containers/auth.json`; `auths` entries (`auth`, `username`/`password`, `identitytoken`), where a key may be `https://host/v1/`. Credential helpers (`credHelpers`, `credsStore`) are refused. Secrets are never written to a manifest or a lock fragment.
 - **Cache:** blobs under `<cache>/blobs/sha256/<hex>`, where `<cache>` is `$MAEF_CACHE_DIR`, else `$XDG_CACHE_HOME/maef/oci`, else `~/.cache/maef/oci`; every read and write is verified against its digest.
+
+### maef.lock (implemented, A.2)
+`maef.lock` at the project root, written by `maef lock`; canonical JSON: keys sorted, two-space indent, UTF-8, one
+trailing newline, so two locks of the same state are byte-identical. Unknown keys are refused when it is read.
+
+```json
+{
+  "agents": {
+    "demo": {
+      "components": [
+        {"digest": "sha256:<hex>", "kind": "skill", "name": "tdd", "ref": "skill/tdd@^1.0.0", "version": "1.0.0",
+         "source": {"type": "local", "path": "skills/tdd", "oci": null}}
+      ],
+      "declaration": "sha256:<hex>",
+      "definition_digest": "<hex>",
+      "sandbox": {"digest": "sha256:<hex>", "image": "ghcr.io/x/img@sha256:<hex>", "profile": "restricted-local"}
+    },
+    "demo@cheap": {"...": "one entry per valid variant"}
+  },
+  "version": 1
+}
+```
+
+- `agents` is keyed `<agent>` or `<agent>@<variant>`; only agents that declare `components` have entries (and each of
+  their valid variants). Components are in declared order.
+- Component: `ref` is the reference as written in `agent.yaml`; `version` and `digest` (`sha256:<hex>`, the component
+  identity of docs/COMPONENTS.md) are what it resolved to; `source` is `{"type": "local", "path": <project-relative>}`.
+  `oci` is reserved for the registry (A.4) and is null.
+- `declaration`: sha256 of the canonical JSON of the agent with the variant applied, before components are. It
+  changes when the agent's own settings or `components` list change; that is what makes an entry stale.
+- `definition_digest` (Q7): the `definition_digest` (bare hex, `compute_definition_digest`) of the agent or variant when
+  it was first locked, the old identity next to the new component identities. Written once, kept by later locks
+  even when the definition changes. Null while the entry cannot be fully pinned on the host (a model profile is missing);
+  a later `maef lock` fills it.
+- `sandbox`: the sandbox profile the effective agent uses, its digest and the (digest-pinned) image it names; null
+  fields when the agent needs no sandbox and none was found.
+
+Resolution: `maef lock` re-resolves only what is missing or changed. A reference whose locked digest still exists locally
+keeps its version even when a newer one satisfies the constraint; `--upgrade [REF...]` moves the named references (all
+when none are named) to the newest local version within the constraint, and every change is printed
+(`~ demo skill/tdd@^1.0.0: 1.0.0 sha256:aaaa... -> 1.1.0 sha256:bbbb...`). `--check` writes nothing and exits 1 when an
+entry is missing, its declaration changed, a locked digest is no longer on disk, or the lock holds an entry no longer
+declared. Aliases (`kind/name@champion`) parse but are refused ("aliases arrive in A.6 (maef#480)").
+
+Enforcement at admission (`Runs.submit`, and experiment create): an agent that declares `components` is resolved to the
+locked digests only. A missing lock, an agent or variant not in the lock, or an entry whose declaration changed gives
+409 `lock_missing` or `lock_stale`; local content that no longer has the locked digest gives 409 `lock_stale`. The
+message says to run `maef lock`. Agents without `components` need no lock. Dev override: `no_lock: true` on `RunRequest`
+and `ExperimentCreate` (CLI `maef run --no-lock`, `maef experiment run --no-lock`) or `MAEF_NO_LOCK=1` on the API;
+the run manifest then has `conditions.agent.unlocked: true` (omitted otherwise, so existing manifest digests are
+unchanged; `PinnedDefinition.unlocked`).
 
 ## PinnedDefinition (implemented, internal)
 An agent and its model profile pinned for a run (`Definitions.resolve`): `agent`, `profile`, `instructions` (decoded from the digested bytes), `git_rev`, `dirty`, `definition_digest` (sha256 over agent.yaml, instructions and skills), `profile_digest`, `overrides_bytes` (the inline overlay as canonical JSON, empty when there is none). Unknown git state counts as dirty.

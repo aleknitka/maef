@@ -1015,6 +1015,7 @@ More: [BUDGETS_OBSERVABILITY.md](BUDGETS_OBSERVABILITY.md).
 | `MAEF_S3_*` | API, worker | — | S3 options (section 7) |
 | `MAEF_EXECUTION_ENABLED` | API | off | allow real runs (otherwise preview only) |
 | `MAEF_ALLOW_DIRTY` | API | off | allow runs with uncommitted agent changes |
+| `MAEF_NO_LOCK` | API | off | dev only: admit agents that declare `components` without a matching `maef.lock` |
 | `MAEF_ACCOUNT_LIMIT_TOKENS` | API | 5,000,000 | total token cap |
 | `MAEF_LEASE_SECONDS` | API | 60 | how long a silent worker keeps its run |
 | `MAEF_AUTH_DISABLED` | API | off | skip token checks for local requests |
