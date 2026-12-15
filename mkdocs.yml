@@ -44,6 +44,7 @@ exclude_docs: |
   TRACKING.md
   USE_CASES.md
   adr/
+  research/
 
 # Some documents link to files outside docs/ (agents/, packages/contracts/): they work on GitHub but
 # cannot resolve inside the site, so those links are reported as info, not warnings.
