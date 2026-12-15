@@ -214,6 +214,10 @@ Based on OCI image-spec 1.1 artifacts and distribution-spec 1.1 referrers.
   It is attached as a referrer to the new target, and also stored in the ledger.
 - History is the chain of these records. Nothing is overwritten.
 - `@candidate` may move freely. `@champion` needs evidence.
+- **Implemented in A.6 (maef#480):** `maef alias set|show|history`, the `alias.<name>` tags, report and move
+  records as referrers, and the ledger's `alias_moves` table. The evidence check uses the report's paired
+  verdicts (`stats.py`); `--arm` ties a report arm to the digest, since arms are names, not digests. A forced
+  move needs `--force --reason`, and both are recorded. The regression gate of 6.3 is not built yet.
 
 ### 6. One source of truth: the OCI registry
 

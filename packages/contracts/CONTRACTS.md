@@ -183,6 +183,7 @@ under `components/<kind>/<name>/`.
 - **Tags are immutable:** pushing other content to an existing tag is refused; the same content is a no-op.
 - **Auth:** `$REGISTRY_AUTH_FILE`, `~/.docker/config.json`, `$XDG_RUNTIME_DIR/containers/auth.json`, `~/.config/containers/auth.json`; `auths` entries (`auth`, `username`/`password`, `identitytoken`), where a key may be `https://host/v1/`. Credential helpers (`credHelpers`, `credsStore`) are refused. Secrets are never written to a manifest or a lock fragment.
 - **Cache:** blobs under `<cache>/blobs/sha256/<hex>`, where `<cache>` is `$MAEF_CACHE_DIR`, else `$XDG_CACHE_HOME/maef/oci`, else `~/.cache/maef/oci`; every read and write is verified against its digest.
+- **Aliases (A.6):** a movable tag `alias.<name>` in the same repository, pointing at a manifest. An alias-move record is `{alias, from_digest, to_digest, experiment_id, report_digest, verdict, forced, reason, actor, at, repository, agent}`, media type `application/vnd.maef.alias-move.v1+json`; the experiment report is attached with `application/vnd.maef.experiment-report.v1+json`. Both are referrers: a manifest with `subject` (the target's descriptor), pushed under the tag `sha256-<hex>` of its own digest. The ledger keeps each move in `alias_moves` (append-only by use: `ts, agent, alias, repository, from_digest, to_digest, experiment_id, report_digest, verdict, forced, reason, actor`).
 
 ### maef.lock (implemented, A.2)
 `maef.lock` at the project root, written by `maef lock`; canonical JSON: keys sorted, two-space indent, UTF-8, one

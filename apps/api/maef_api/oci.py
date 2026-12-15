@@ -65,6 +65,7 @@ MAEF_DIGEST = "dev.maef.digest"
 
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
 _TAG = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$")
+_REPOSITORY = re.compile(r"^[a-z0-9]+(?:(?:[._-]|/)[a-z0-9]+)*$")
 _MAX_MANIFEST_BYTES = 4 * 1024 * 1024  # the distribution spec's recommended manifest size limit
 
 
@@ -103,7 +104,7 @@ class Reference:
             raise OciError(f"{self.tag!r} is not a valid tag")
         if self.digest and not _DIGEST.match(self.digest):
             raise OciError(f"{self.digest!r} is not a sha256 digest")
-        if not self.repository or ".." in self.repository.split("/"):
+        if not self.repository or not _REPOSITORY.match(self.repository):
             raise OciError(f"{self.repository!r} is not a repository name")
 
     @property
@@ -459,6 +460,8 @@ class Artifact:
     digest: str  # the content digest a pull verifies: a component digest, or an agent digest
     layers: tuple[Layer, ...]
     annotations: dict[str, str] = field(default_factory=dict)
+    subject: dict[str, Any] | None = None  # a referrer: the descriptor of the artifact it is attached to
+    artifact_type: str = ""  # when the artifactType is not `application/vnd.maef.<kind>.v1`
 
     def manifest(self) -> bytes:
         annotations = {
@@ -468,14 +471,16 @@ class Artifact:
             MAEF_DIGEST: self.digest,
             **self.annotations,
         }
-        document = {
+        document: dict[str, Any] = {
             "schemaVersion": 2,
             "mediaType": MANIFEST_MEDIA_TYPE,
-            "artifactType": artifact_type(self.kind),
+            "artifactType": self.artifact_type or artifact_type(self.kind),
             "config": {"mediaType": EMPTY_MEDIA_TYPE, "digest": EMPTY_DIGEST, "size": len(EMPTY_CONFIG)},
             "layers": [layer.descriptor() for layer in self.layers],
             "annotations": annotations,
         }
+        if self.subject is not None:
+            document["subject"] = self.subject
         return canonical_json(document)
 
     def manifest_digest(self) -> str:
@@ -707,6 +712,40 @@ def push_agent(
     final, _ = agent_artifact(path, project=project, created=created, lock=fragment)
     agent = _push_manifest(client, reference, final)
     return PushResult(agent.reference, agent.digest, agent.manifest_digest, agent.pushed, tuple(pushes))
+
+
+def attach(
+    client: RegistryClient,
+    subject: Reference,
+    artifact_type: str,
+    media_type: str,
+    title: str,
+    data: bytes,
+    *,
+    kind: str,
+) -> str:
+    """Attach `data` to the artifact at `subject` as an OCI 1.1 referrer; returns the referrer's manifest digest.
+
+    The referrer manifest carries `subject` (the target's descriptor) and is pushed under the conventional
+    `sha256-<hex>` tag, so a plain `oras discover` lists it.
+    """
+    subject_manifest, subject_digest = client.manifest(subject.repository, subject.reference)
+    layer = Layer(media_type, data, title=title)
+    artifact = Artifact(
+        kind=kind,
+        name=title,
+        version="",
+        digest=layer.digest,
+        layers=(layer,),
+        subject={"mediaType": MANIFEST_MEDIA_TYPE, "digest": subject_digest, "size": len(subject_manifest)},
+        artifact_type=artifact_type,
+    )
+    manifest = artifact.manifest()
+    digest = sha256_digest(manifest)
+    client.push_blob(subject.repository, data)
+    client.push_blob(subject.repository, EMPTY_CONFIG)
+    client.put_manifest(subject.repository, f"sha256-{digest.removeprefix('sha256:')}", manifest, MANIFEST_MEDIA_TYPE)
+    return digest
 
 
 # --- pull: verified blobs into the content-addressed cache, then extract ---

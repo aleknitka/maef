@@ -149,6 +149,93 @@ def test_a_version_tag_is_immutable(zot, tmp_path):
         push_component(skill(tmp_path / "three", body="Three."), target, client=client)
 
 
+@pytest.mark.skipif(ORAS is None, reason="the oras CLI is not installed")
+def test_alias_moves_with_evidence_and_oras_discovers_it(zot, tmp_path, monkeypatch, capsys):
+    from maef_api.aliases import read_alias
+    from maef_api.artifacts import LocalArtifactStore
+    from maef_api.cli import main
+    from maef_api.ledger import Ledger
+    from maef_api.oci import canonical_json
+    from test_experiment_report import build_experiment
+
+    project = tmp_path / "project"
+    write(project / "maef.toml", "")
+    (project / "runs").mkdir()
+    monkeypatch.setenv("MAEF_HOME", str(project))
+    for name in ("MAEF_DB", "MAEF_ARTIFACTS_DIR"):
+        monkeypatch.delenv(name, raising=False)
+    ledger = Ledger.open(project / "runs" / "maef.db")
+    experiment = build_experiment(ledger, seeds=(1,), noises=(0,), repeats=1, splits=None)
+    report = {
+        "experiment_id": experiment,
+        "status": "finished",
+        "arms_order": ["a", "b"],
+        "comparisons": [
+            {
+                "metric": "success",
+                "arm": "b",
+                "baseline": "a",
+                "verdict": "better",
+                "wording": "b vs a on success: better",
+            }
+        ],
+    }
+    stored = LocalArtifactStore(project / "artifacts").put(
+        canonical_json(report), name="experiment-report.json", mime="application/json"
+    )
+    ledger.record_experiment_report(experiment, stored.digest, "json", {}, "sha256:" + "c" * 64)
+
+    agent = tmp_path / "agent"
+    write(
+        agent / "agent.yaml",
+        yaml.safe_dump(
+            {
+                "schema_version": "maef.dev/v1alpha1",
+                "id": "demo",
+                "version": "0.1.0",
+                "display_name": "Demo",
+                "description": "Aliased.",
+            }
+        ),
+    )
+    client = RegistryClient(zot)
+    target = Reference(zot, "maef-test/aliased", tag="0.1.0")
+    pushed = push_agent(agent, target, client=client)
+    digest_ref = f"{target.registry}/{target.repository}@{pushed.manifest_digest}"
+    assert read_alias(client, target.repository, "champion") == ""
+
+    code = main(
+        [
+            "alias",
+            "set",
+            "demo",
+            "champion",
+            "--to",
+            digest_ref,
+            "--evidence",
+            experiment,
+            "--arm",
+            "b",
+            "--actor",
+            "tester",
+            "--plain-http",
+        ]
+    )
+    assert code == 0, capsys.readouterr().err
+    assert read_alias(client, target.repository, "champion") == pushed.manifest_digest
+
+    discovered = subprocess.run(
+        [ORAS, "discover", "--plain-http", digest_ref], capture_output=True, text=True, check=False
+    )
+    assert discovered.returncode == 0, discovered.stderr
+    assert "application/vnd.maef.experiment-report.v1+json" in discovered.stdout
+    assert "application/vnd.maef.alias-move.v1+json" in discovered.stdout
+
+    assert main(["alias", "history", "demo", "champion"]) == 0
+    printed = capsys.readouterr().out
+    assert experiment in printed and pushed.manifest_digest in printed and "tester" in printed
+
+
 def test_push_pull_resolve_and_run_on_the_fake_model(zot, tmp_path):
     from maef_api.adapters.base import ModelResponse
     from maef_api.definitions import Definitions

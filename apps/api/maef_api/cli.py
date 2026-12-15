@@ -286,6 +286,28 @@ def _parser() -> argparse.ArgumentParser:
         help="move the named references (all when none are named) to the newest local version within the constraint",
     )
     s.add_argument("--check", action="store_true", help="exit 1 if maef.lock is stale or missing; write nothing")
+    a = sub.add_parser("alias", help="registry aliases: movable pointers, moved with evidence").add_subparsers(
+        dest="alias_cmd", required=True
+    )
+    s = a.add_parser("set", help="move an alias to an artifact, with an experiment as evidence")
+    s.add_argument("agent")
+    s.add_argument("alias", help="champion, candidate, or a name you define")
+    s.add_argument("--to", required=True, metavar="REF", help="REGISTRY/REPO:TAG, or @sha256:... (with --repo)")
+    s.add_argument("--repo", metavar="REGISTRY/REPO", help="the repository, when --to is a bare digest")
+    s.add_argument("--evidence", required=True, metavar="EXPERIMENT", help="the experiment whose report justifies it")
+    s.add_argument("--arm", help="the experiment arm the new target corresponds to")
+    s.add_argument("--force", action="store_true", help="move without sufficient evidence (needs --reason)")
+    s.add_argument("--reason", default="", help="why a forced move was made (recorded)")
+    s.add_argument("--actor", default="", help="who moves it (recorded; default $USER)")
+    s.add_argument("--plain-http", action="store_true", help="use http, not https (a local Zot)")
+    s = a.add_parser("show", help="print where an alias points")
+    s.add_argument("agent")
+    s.add_argument("alias")
+    s.add_argument("--repo", required=True, metavar="REGISTRY/REPO")
+    s.add_argument("--plain-http", action="store_true", help="use http, not https (a local Zot)")
+    s = a.add_parser("history", help="each move of an alias, with its evidence")
+    s.add_argument("agent")
+    s.add_argument("alias")
     d = sub.add_parser("draft", help="Git-backed definition drafts (server: MAEF_AUTHORING_ENABLED=1)")
     draft_sub = d.add_subparsers(dest="draft_cmd", required=True)
     s = draft_sub.add_parser("new", help="start a draft of AGENT, or of a new agent with --new-agent")
@@ -1039,6 +1061,74 @@ def _registry(args) -> int:
     return EXIT_OK
 
 
+def _alias(args) -> int:
+    from .aliases import AliasError, history, move, read_alias
+    from .oci import OciError, RegistryClient, parse_reference
+
+    try:
+        if args.alias_cmd == "history":
+            ledger = _open_ledger()
+            if ledger is None:
+                _err("error: no ledger yet (run something first)")
+                return EXIT_FAILURE
+            rows = history(ledger, args.agent, args.alias)
+            if not rows:
+                _err(f"no moves of {args.agent}@{args.alias}")
+            for row in rows:
+                forced = f" forced: {row['reason']}" if row.get("forced") else ""
+                print(
+                    f"{row.get('ts', '')} {row.get('from_digest') or 'unset'} -> {row.get('to_digest')} "
+                    f"evidence={row.get('experiment_id')} report={row.get('report_digest')} "
+                    f"verdict={row.get('verdict')} by {row.get('actor') or '?'}{forced}"
+                )
+            return EXIT_OK
+        if args.alias_cmd == "show":
+            client = RegistryClient(args.repo.split("/")[0], plain_http=True if args.plain_http else None)
+            digest = read_alias(client, args.repo.split("/", 1)[1], args.alias)
+            print(digest or "unset")
+            return EXIT_OK
+        if args.to.startswith("sha256:"):
+            if not args.repo:
+                raise AliasError("a bare digest needs --repo")
+            target = parse_reference(f"{args.repo}@{args.to}")
+        else:
+            target = parse_reference(args.to)
+        if not target.tag and not target.digest:
+            raise AliasError("--to needs a tag or a digest")
+        ledger = _open_ledger()
+        if ledger is None:
+            raise AliasError("no ledger yet: an alias move needs the experiment record it cites")
+        stored = ledger.latest_experiment_report(args.evidence, "json")
+        if stored is None:
+            raise AliasError(f"experiment {args.evidence} has no stored json report")
+        from .artifacts import default_artifact_store
+
+        report = json.loads(default_artifact_store().read(stored["digest"]))
+        client = RegistryClient(target.registry, plain_http=True if args.plain_http else None)
+        moved = move(
+            agent=args.agent,
+            alias=args.alias,
+            target=target,
+            experiment_id=args.evidence,
+            report=report,
+            report_digest=stored.get("content_digest") or stored["digest"],
+            client=client,
+            ledger=ledger,
+            arm=args.arm,
+            force=args.force,
+            reason=args.reason,
+            actor=args.actor or os.environ.get("USER") or "",
+        )
+    except (AliasError, OciError) as exc:
+        _err(f"error: {exc}")
+        return EXIT_FAILURE
+    _err(
+        f"@{moved.alias} {moved.from_digest or 'unset'} -> {moved.to_digest} "
+        f"(evidence {moved.experiment_id}, {moved.verdict})"
+    )
+    return EXIT_OK
+
+
 def _component(args) -> int:
     from .components import find_component_dirs, inspect_component
 
@@ -1499,6 +1589,8 @@ def main(argv: list[str] | None = None, client: MaefClient | None = None) -> int
             return _registry(args)
         if args.cmd == "lock":
             return _lock(args)
+        if args.cmd == "alias":
+            return _alias(args)
         if args.cmd == "schema":
             return _schema_export(args)
         if args.cmd == "admin":

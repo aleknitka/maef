@@ -270,6 +270,24 @@ MIGRATIONS = [
     CREATE INDEX experiment_index_value ON experiment_index (kind, value);
     """,
     "ALTER TABLE api_tokens ADD COLUMN expires_at TEXT;",
+    """
+    CREATE TABLE alias_moves (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts TEXT NOT NULL,
+        agent TEXT NOT NULL,
+        alias TEXT NOT NULL,
+        repository TEXT NOT NULL,
+        from_digest TEXT NOT NULL,
+        to_digest TEXT NOT NULL,
+        experiment_id TEXT NOT NULL,
+        report_digest TEXT NOT NULL,
+        verdict TEXT NOT NULL,
+        forced INTEGER NOT NULL,
+        reason TEXT NOT NULL,
+        actor TEXT NOT NULL
+    );
+    CREATE INDEX alias_moves_target ON alias_moves (agent, alias);
+    """,
 ]
 
 

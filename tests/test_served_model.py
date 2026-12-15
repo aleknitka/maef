@@ -271,7 +271,7 @@ def test_served_columns_exist_after_migrating_a_v15_sqlite_database(tmp_path):
     conn.close()
     store = Ledger(path)
     with sqlite3.connect(path) as check:
-        assert check.execute("PRAGMA user_version").fetchone()[0] == 19
+        assert check.execute("PRAGMA user_version").fetchone()[0] == len(MIGRATIONS)
         assert {"served_consistent", "served_values"} <= {r[1] for r in check.execute("PRAGMA table_info(runs)")}
     store.ensure_account("default", 1_000_000)
     run, _ = run_turns(store, served("m"), served("m"))

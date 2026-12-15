@@ -1313,6 +1313,52 @@ class Ledger:
             rows = conn.execute("SELECT * FROM audit_log WHERE seq>? ORDER BY seq LIMIT ?", (after, limit)).fetchall()
         return [dict(r) for r in rows]
 
+    # --- registry aliases (A.6) ---
+
+    def record_alias_move(
+        self,
+        *,
+        agent: str,
+        alias: str,
+        repository: str,
+        from_digest: str,
+        to_digest: str,
+        experiment_id: str,
+        report_digest: str,
+        verdict: str,
+        forced: bool,
+        reason: str,
+        actor: str,
+    ) -> None:
+        """Append one alias move. The registry holds the same record as a referrer of the new target."""
+        with self._transaction() as conn:
+            conn.execute(
+                "INSERT INTO alias_moves (ts, agent, alias, repository, from_digest, to_digest, experiment_id, "
+                "report_digest, verdict, forced, reason, actor) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    now(),
+                    agent,
+                    alias,
+                    repository,
+                    from_digest,
+                    to_digest,
+                    experiment_id,
+                    report_digest,
+                    verdict,
+                    int(forced),
+                    reason,
+                    actor,
+                ),
+            )
+
+    def alias_moves(self, agent: str, alias: str) -> builtins.list[dict]:
+        """Every move of `agent@alias`, oldest first."""
+        with self.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM alias_moves WHERE agent=? AND alias=? ORDER BY seq", (agent, alias)
+            ).fetchall()
+        return [{**dict(r), "forced": bool(r["forced"])} for r in rows]
+
     # --- observability (step 14) ---
 
     def unexported_runs(self, limit: int = 20) -> builtins.list[str]:

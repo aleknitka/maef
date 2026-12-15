@@ -23,6 +23,10 @@ Phase 1 of the roadmap: runs you can trust.
   `components` is refused with 409 `lock_missing` / `lock_stale` unless locked; dev-mode `--no-lock`, `no_lock` or
   `MAEF_NO_LOCK=1` skips it and the manifest records `conditions.agent.unlocked`. Agents without `components` are
   unaffected.
+- Registry aliases with evidence (A.6, maef#480): `maef alias set|show|history` move `alias.<name>` tags. `@candidate`
+  moves freely; other aliases need an experiment report whose arm wins beyond noise and has no worse arm, or
+  `--force --reason`. Each move attaches the report and an alias-move record as OCI referrers and appends to the
+  ledger's `alias_moves` table (`apps/api/maef_api/aliases.py`).
 
 ### Fixed
 

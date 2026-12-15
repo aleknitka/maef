@@ -131,6 +131,26 @@ refused, and a secret is never written to a manifest or a lock fragment. The med
 `make test-registry` runs the whole path (push, pull, resolve, run on the fake model) against a throwaway Zot, and
 checks with the plain `oras` CLI, when it is installed, that what MAEF pushed is an ordinary OCI artifact.
 
+### Aliases
+
+An alias is a movable tag `alias.<name>` in the artifact's repository, pointing at one version:
+`@champion`, `@candidate`, or any name you define.
+
+```console
+maef alias set research-analyst candidate --to ghcr.io/acme/agents/research-analyst:0.3.0 --evidence exp-124
+maef alias set research-analyst champion --to ghcr.io/acme/agents/research-analyst:0.2.0 --evidence exp-123 --arm b
+maef alias show research-analyst champion --repo ghcr.io/acme/agents/research-analyst
+maef alias history research-analyst champion
+```
+
+- `@candidate` moves freely. Every other alias moves only with evidence: the experiment's stored report must
+  show an arm better than the baseline beyond noise (`--arm` picks the arm) and no arm worse. `--force --reason`
+  overrides, and the reason is recorded.
+- Each move attaches the experiment report and an alias-move record to the new target as OCI referrers
+  (`oras discover <ref>` lists them), moves the alias tag, and records the move in the ledger (`alias_moves`),
+  which `maef alias history` reads.
+- `--to` is the artifact reference (`REGISTRY/REPO:TAG` or `@sha256:...`, or a bare digest with `--repo`).
+
 ## The run manifest
 
 `conditions.agent.components` lists every component the agent uses, and is omitted when the agent lists none:
