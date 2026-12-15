@@ -7,9 +7,10 @@ The rule, per gated metric:
 - the paired difference candidate - released, oriented so positive means better (the metric registry says which
   direction is better; a lower-is-better metric is negated);
 - its confidence interval is the existing paired-by-instance percentile bootstrap (`experiments.stats.compare`,
-  repeats averaged within an instance, 10 000 resamples), at a level adjusted for the number of gated metrics: with
-  m metrics the level is 1 - 0.05 / m (Holm's smallest threshold, which is the one that protects a "every metric
-  must pass" decision; the other Holm steps only matter when some metrics may fail);
+  repeats averaged within an instance, 10 000 resamples), at 95% for every metric. No multiple-comparison
+  correction: the gate passes only when every metric passes (an intersection-union test), so testing each metric at
+  5% already keeps the chance of passing a regression under 5%. A correction would only widen the intervals and
+  refuse good candidates more often;
 - PASS when the interval's lower bound is above -margin. FAIL otherwise. A metric with fewer than two comparable
   instances is INSUFFICIENT: the gate has no verdict (exit 2), it never passes silently.
 
@@ -305,7 +306,7 @@ class GateResult:
         head = f"regression gate for {self.agent}: candidate {(self.candidate_revision or '?')[:12]} vs released "
         out = [
             head + f"{(self.released_revision or '?')[:12]} (experiment {self.experiment_id}, split {GATE_SPLIT})",
-            f"{self.ci * 100:g}% intervals (Holm-adjusted for {len(self.metrics)} metrics), paired bootstrap; "
+            f"{self.ci * 100:g}% intervals for each of {len(self.metrics)} metrics (all must pass), paired bootstrap; "
             "diff is candidate minus released, positive = better",
             "",
         ]
@@ -346,7 +347,10 @@ class GateResult:
 
 
 def ci_level(n_metrics: int) -> float:
-    return 1.0 - ALPHA / max(1, n_metrics)
+    """The interval level for each metric. It does not depend on how many metrics are gated: every metric must
+    pass, so each at 5% keeps the gate's chance of passing a regression under 5% (an intersection-union test)."""
+    del n_metrics
+    return 1.0 - ALPHA
 
 
 def evaluate(

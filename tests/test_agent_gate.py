@@ -207,7 +207,7 @@ def test_default_margins_and_overrides_in_build_margins():
 
 
 def test_interval_level_is_holm_adjusted_across_the_gated_metrics():
-    assert gate.ci_level(1) == pytest.approx(0.95) and gate.ci_level(3) == pytest.approx(1 - 0.05 / 3)
+    assert gate.ci_level(1) == pytest.approx(0.95) and gate.ci_level(3) == pytest.approx(0.95)
     result = evaluate({"hidden_pass_rate": GOOD, "cost_usd": COST, "tokens_total": TOKENS})
     assert result.ci == pytest.approx(1 - 0.05 / 3)
     # The interval is the existing paired bootstrap at that level: same numbers as stats.compare.
@@ -302,7 +302,7 @@ def test_worse_candidate_is_refused_with_exit_1_and_the_metric_named(stack, caps
     assert code == 1, out + err
     assert "FAIL hidden_pass_rate" in out and "below the allowed -0.05" in out and "FAIL:" in out
     assert "released:" in out and f"{AGENT} v1" in out  # the release was found from its tag
-    assert "split validation" in out and "Holm-adjusted for 3 metrics" in out
+    assert "split validation" in out and "for each of 3 metrics (all must pass)" in out
 
 
 def test_the_gate_experiment_is_a_two_arm_validation_split_spec(stack, capsys):

@@ -1185,8 +1185,9 @@ The rule, in plain words: for each gated metric MAEF takes the paired difference
 same task instances (repeats averaged), oriented so a positive number is better (a lower-is-better metric such as
 cost is negated). It builds a confidence interval with the same paired bootstrap as the experiment report. The
 candidate **passes** a metric when the interval's lower bound is above minus the margin: it may be a little worse,
-but not by more than the margin. With m gated metrics the interval level is `1 - 0.05 / m` (the Holm-adjusted
-level, so the chance of wrongly passing a regression stays under 5% across all of them). The experiment has two
+but not by more than the margin. Each interval is 95%. There is no Holm correction here, unlike the experiment
+report: the gate passes only when every metric passes, so testing each at 5% already keeps the chance of passing a
+regression under 5%, and a correction would only refuse good candidates more often. The experiment has two
 arms, `released` and `candidate` (the same agent pinned to two git revisions with `revision:`), and always runs on
 the `validation` split, never `test`.
 
