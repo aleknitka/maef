@@ -4080,6 +4080,11 @@ the standard library and `unittest`. It has no `pytest`, so use `python -m unitt
 other exit fails, and a command that runs past `timeout_s` is killed and fails. Exit codes 125, 126 and 127 mean the
 runtime could not start the command. That is a grading error, not a failed case.
 
+The agent controls every file in that copy, so do not let them decide how the test runs. Write the test outside the
+workspace (for example `/tmp/maef-test/`), run it with `python -I`, and add the workspace to `sys.path` only after the
+standard library is imported. Otherwise a file the agent leaves behind, such as `unittest.py` or `conftest.py`, can
+replace the test machinery and fake a pass. `maef task new --grader command` writes a test that does this.
+
 ```yaml
 cases_per_run: 1
 grader:

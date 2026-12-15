@@ -283,8 +283,13 @@ Edit these criteria to fit your task. The clearer the pass and fail lines, the l
 # test is written by the command itself (a heredoc) and stays hidden from the agent.
 _COMMAND_RUN = """\
   run: |
-    cat > test_solution.py <<'EOF'
+    mkdir -p /tmp/maef-test
+    cat > /tmp/maef-test/test_solution.py <<'EOF'
+    import os
+    import sys
     import unittest
+
+    sys.path.append(os.getcwd())  # last, after the standard library
     from solution import add
 
     class TestAdd(unittest.TestCase):
@@ -297,7 +302,7 @@ _COMMAND_RUN = """\
     if __name__ == "__main__":
         unittest.main()
     EOF
-    python -m unittest -q test_solution"""
+    python -I /tmp/maef-test/test_solution.py"""
 
 _COMMAND_YAML = """\
 # Task suite {id}: see docs/TASKS.md for the full format.
@@ -311,8 +316,9 @@ answer_format: "Write the code to solution.py in your workspace. Reply with a on
 cases_per_run: 1
 # grader: `run` is executed with `sh -c` in a copy of the files the agent left in its workspace. Exit 0 passes.
 # Your suite folder is NOT copied, so the test is written by the command itself (the heredoc below) and the agent
-# never sees it. Edit the test to match your task.
-# The default image is Python 3.12 with only the standard library, so use `python -m unittest`. It has no pytest:
+# never sees it. It is written outside the workspace and run with `python -I`, so files the agent leaves behind
+# (a fake unittest.py, a test_solution.py) cannot change how the test runs. Edit the test to match your task.
+# The default image is Python 3.12 with only the standard library, so the test uses `unittest`. It has no pytest:
 # to use pytest, build your own image and name it with `image: name@sha256:<digest>` (see "Custom grading image"
 # in docs/TASKS.md).
 grader:
