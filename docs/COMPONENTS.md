@@ -90,8 +90,9 @@ any inline overlay, so a variant can still edit the result:
   beside it and readable with `read_agent_file`;
 - prompt: replaces `instructions` (`components/prompt/<name>/prompt.md`); at most one;
 - plugin: its skills are appended to `skills` and its MCP servers to `mcp_servers`, in the order the agent declares
-  its components (never sorted); its prompt fragments and hooks are recorded in `contributes` (`prompt:...`, `hooks`)
-  for now. It references project MCP servers only - it never brings an unpinned image;
+  its components (never sorted); its prompt fragments are appended to the system prompt after the instructions and
+  skills, under a heading that names the plugin, and its hooks are recorded in `contributes` (only the Claude Code
+  harness would run them). It references project MCP servers only - it never brings an unpinned image;
 - mcp-server: `<id>@<version>` is appended to `mcp_servers` and the manifest is pinned like one from `mcp-servers/`;
 - model-profile and sandbox-profile: set `runtime.model_profile` and `runtime.sandbox_profile`; at most one of each.
 

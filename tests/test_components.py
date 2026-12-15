@@ -550,3 +550,17 @@ def test_plugin_import_refuses_a_non_semver_version(tmp_path):
     write(source / ".claude-plugin" / "plugin.json", json.dumps({"name": "kit", "version": "2026.12"}))
     with pytest.raises(comp.ComponentError, match="semantic version"):
         comp.import_plugin(source, root)
+
+
+def test_plugin_prompt_fragments_are_appended_in_declared_order(tmp_path):
+    root = project(tmp_path, ["plugin/b@1.0.0", "plugin/a@1.0.0"], extra={"permissions": {"network_open": True}})
+    write(root / "mcp-servers" / "fetch.yaml", (ROOT / "mcp-servers" / "fetch.yaml").read_bytes())
+    for name in ("a", "b"):
+        d = plugin(root, name)
+        write(d / "prompts" / "one.md", f"From {name} one.\n")
+        write(d / "prompts" / "two.md", f"From {name} two.\n")
+    pinned = defs(root).resolve("demo")
+    prompt = pinned.system_prompt()
+    assert prompt.startswith(pinned.instructions)  # a fragment never replaces the agent's instructions
+    assert prompt.index("## From plugin b") < prompt.index("## From plugin a")  # declared order
+    assert prompt.index("From b one.") < prompt.index("From b two.")  # file-name order within a plugin

@@ -132,13 +132,27 @@ class PinnedDefinition(BaseModel):
 
         preceded by a blank line, with one blank line between blocks. Only the files the agent lists as skills
         are included (a skill is a pinned file, so what is rendered is exactly what was digested). The file text
-        is inserted unmodified; a file containing `</skill>` is not escaped. read_agent_file stays available."""
-        if self.agent.runtime.skills_mode != "inline" or not self.agent.skills:
-            return self.instructions
-        blocks = [
-            f'<skill path="{path}">\n{self.files[path].decode("utf-8")}\n</skill>' for path in sorted(self.agent.skills)
-        ]
-        return self.instructions + "\n\n" + "\n\n".join(blocks)
+        is inserted unmodified; a file containing `</skill>` is not escaped. read_agent_file stays available.
+
+        Plugin prompt fragments are appended after all of that, one heading per plugin in the order the agent
+        declares its components, each plugin's fragments in file-name order: a plugin adds text, it never
+        replaces the agent's instructions."""
+        prompt = self.instructions
+        if self.agent.runtime.skills_mode == "inline" and self.agent.skills:
+            blocks = [
+                f'<skill path="{path}">\n{self.files[path].decode("utf-8")}\n</skill>'
+                for path in sorted(self.agent.skills)
+            ]
+            prompt = self.instructions + "\n\n" + "\n\n".join(blocks)
+        for record in self.components:
+            if record.kind != "plugin":
+                continue
+            fragments = [entry.split(":", 1)[1] for entry in record.contributes if entry.startswith("prompt:")]
+            fragments = [path for path in fragments if path in self.files]
+            if fragments:
+                prompt += f"\n\n## From plugin {record.name}"
+                prompt += "".join(f"\n\n{self.files[path].decode('utf-8')}" for path in fragments)
+        return prompt
 
 
 def skills_inline_problems(agent: AgentDefinition, files: Mapping[str, bytes]) -> list[str]:
