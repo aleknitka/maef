@@ -26,6 +26,7 @@ UNPUBLISHED = {
     "HARNESS_SENSITIVITY.md",
     "HER_BENCH.md",
     "M1_PLAN.md",
+    "OPTIMISER.md",
     "PLAN_OF_ACTION.md",
     "PLUGINS.md",
     "PRODUCT.md",
