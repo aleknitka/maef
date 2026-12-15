@@ -1245,6 +1245,27 @@ jobs:
 The job fails on exit 1 (regression) and on exit 2 (no verdict). The server needs a worker and a model profile, and
 the runs cost money: the plan and the estimate are printed (on stderr with `--json`) before anything starts.
 
+## Share an agent: bundles
+
+A bundle packages one released agent so it runs on another install, with no registry in between (6.2, maef#470). It is an OCI image layout: a folder holding `oci-layout`, `index.json` and `blobs/sha256/<hex>`, or a `.tar` of that folder. Every blob is named by its sha256 and listed in `index.json`.
+
+```bash
+maef agent bundle research-analyst@v1 -o research-analyst.tar   # or -o a-new-folder/
+maef agent install research-analyst.tar --dir ../other-project  # --force replaces files that differ
+```
+
+`bundle` reads the release tag `agent/<name>/vN` (see `maef agent promote` and `maef agent tag`), so the bundle holds the definition exactly as it was released; it refuses when the definition at the tag no longer hashes to the digest in the release notes. It packs:
+
+- the agent folder at the release revision (`agent.yaml`, instructions, skills, the release notes);
+- each component the agent uses, with its project path, version and digest;
+- the MCP server manifests and the sandbox profile (the sandbox image stays a reference, it is not packed);
+- `requirements.json`: the model capabilities the agent needs (tool calling, input modalities, streaming) and the id of the model profile it names, never an endpoint, credential reference or key;
+- the release evidence as an OCI referrer of the bundle manifest: the experiment, arm and verdict, the report digest (when this project's ledger holds the report), the release revision and the definition digest.
+
+It never packs model profiles, images, run data or anything that looks like a secret: a file named `.env`, `*.key`, `*.pem`, `id_rsa` and the like, or content with a private key block or a provider token, stops the bundle with the file's name.
+
+`install` verifies before it writes: every blob must hash to its name, and the chain `index.json` -> manifest -> layers must match in digests and sizes (a mismatch is refused as `checksum mismatch: blob sha256:...`). Tar members and layout paths must be plain relative paths: absolute paths, `..`, symlinks and hardlinks are refused. It then writes the agent and components into the project, refusing to overwrite a file whose content differs unless `--force` (identical files are left alone), updates `maef.lock` for an agent that uses components, and prints which model capability you must provide, for example `needs a model profile named local-default with tool calling`. The project needs that model profile; commit the installed files, then `maef run <name> "..."` records the same definition digest as the release.
+
 ## The run manifest
 
 `conditions.agent.components` lists every component the agent uses, and is omitted when the agent lists none:

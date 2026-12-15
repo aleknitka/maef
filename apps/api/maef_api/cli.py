@@ -77,6 +77,13 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--version", type=int, help="the release to tag (default: every untagged one)")
     s = a.add_parser("info", help="released versions, digests and evidence")
     s.add_argument("agent")
+    s = a.add_parser("bundle", help="package a released agent (NAME@vN) as an OCI image layout, for another install")
+    s.add_argument("agent", metavar="NAME@vN")
+    s.add_argument("-o", "--output", required=True, metavar="PATH", help="a new folder, or a file ending in .tar")
+    s = a.add_parser("install", help="verify a bundle and unpack the agent and its components into a project")
+    s.add_argument("path", metavar="PATH", help="a bundle folder or .tar")
+    s.add_argument("--dir", metavar="PROJECT", help="the project to install into (default: this project)")
+    s.add_argument("--force", action="store_true", help="overwrite files that differ")
     for name in ("preview", "run"):
         s = sub.add_parser(name, help=f"{name} a task (INSTRUCTION '-' reads stdin)")
         s.add_argument("agent")
@@ -1930,6 +1937,10 @@ def main(argv: list[str] | None = None, client: MaefClient | None = None) -> int
                 from .gate_cli import run as gate_run
 
                 return gate_run(args, client or MaefClient(HttpTransport()), history=_history_lookup())
+            if args.agent_cmd in ("bundle", "install"):
+                from .bundle import run_cli as bundle_cli
+
+                return bundle_cli(args, project_root)
             if args.agent_cmd in ("promote", "tag", "info"):
                 return _agent_release(args, client)
             return _agent_render(args)
