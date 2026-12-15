@@ -112,3 +112,94 @@ def test_an_unknown_arm_or_experiment_is_refused(project, tmp_path):
 def test_info_before_any_release(project):
     shown = "\n".join(info(project, "research-analyst"))
     assert "released     none" in shown and "HEAD digest" in shown
+
+
+# --- agents with components (6.1a, maef#593) ---
+
+
+@pytest.fixture
+def component_project(project):
+    """The project with research-analyst using the skill component skill/tdd@1.0.0, locked and committed."""
+    from maef_api import lockfile
+    from maef_api.experiments import project_definitions
+    from test_components import skill
+
+    skill(project)
+    agent_yaml = project / "agents" / "research-analyst" / "agent.yaml"
+    agent_yaml.write_text(agent_yaml.read_text() + "components: [skill/tdd@1.0.0]\n")
+    new, _changes, _warnings = lockfile.compute_lock(project_definitions(project), None)
+    lockfile.write_lock(project, new)
+    git(project, "add", "-A")
+    assert git(project, "commit", "-qm", "use a component").returncode == 0
+    return project
+
+
+def promoted_component_release(project, tmp_path):
+    ledger, artifacts, experiment = experiment_with(project, tmp_path)
+    promotion = promote(project, experiment, "b", ledger=ledger, artifacts=artifacts, actor="tester")
+    assert git(project, "merge", "--no-edit", promotion.branch).returncode == 0
+    return promotion
+
+
+def test_a_component_agent_is_promoted_and_the_notes_list_the_component_digests(component_project, tmp_path):
+    from maef_api.experiments import project_definitions
+
+    promotion = promoted_component_release(component_project, tmp_path)
+    digest = project_definitions(component_project).resolve("research-analyst").components[0].digest
+    notes = (component_project / "agents" / "research-analyst" / "RELEASES" / "v1.md").read_text()
+    assert f"- component: skill/tdd@1.0.0 skill/tdd 1.0.0 {digest}" in notes
+    assert (component_project / "maef.lock").is_file()
+    assert tag_release(component_project, "research-analyst") == [
+        f"agent/research-analyst/v1 -> {promotion.revision[:12]}"
+    ]
+    assert digest in "\n".join(info(component_project, "research-analyst"))
+
+
+def test_the_release_revision_resolves_the_same_after_the_working_tree_component_changes(component_project, tmp_path):
+    from maef_api.experiments import project_definitions
+
+    promotion = promoted_component_release(component_project, tmp_path)
+    tag_release(component_project, "research-analyst")
+    from test_components import skill
+
+    skill(component_project, body="Changed after the release.")
+    at_tag = project_definitions(component_project).resolve("research-analyst", revision="agent/research-analyst/v1")
+    assert at_tag.definition_digest == promotion.digest
+    assert project_definitions(component_project).resolve("research-analyst").definition_digest != promotion.digest
+
+
+def test_tag_refuses_a_release_whose_locked_digest_is_gone(component_project, tmp_path):
+    import json
+
+    promoted_component_release(component_project, tmp_path)
+    lock = component_project / "maef.lock"
+    data = json.loads(lock.read_text())
+    data["agents"]["research-analyst"]["components"][0]["digest"] = "sha256:" + "1" * 64
+    lock.write_text(json.dumps(data))
+    assert git(component_project, "commit", "-qam", "break the lock").returncode == 0
+    # the notes commit still holds the real lock, so tagging resolves there; breaking the lock afterwards changes
+    # nothing for the tag, but resolving the broken commit is refused
+    from maef_api.definitions import ResolveError
+    from maef_api.experiments import project_definitions
+
+    with pytest.raises(ResolveError, match="locked digest"):
+        project_definitions(component_project).resolve("research-analyst", revision="HEAD")
+
+
+def test_a_variant_editing_a_component_skill_is_refused_and_leaves_nothing(component_project, tmp_path):
+    """The variant adds a skill after the component's: baked first, the order (and so the prompt) would change."""
+    agent_yaml = component_project / "agents" / "research-analyst" / "agent.yaml"
+    agent_yaml.write_text(
+        agent_yaml.read_text().replace(
+            "    budget: {max_turns: 5}\n",
+            "    budget: {max_turns: 5}\n    skills: {add: [SYSTEM.md]}\n",
+        )
+    )
+    assert git(component_project, "commit", "-qam", "variant drops the component skill").returncode == 0
+    ledger, artifacts, experiment = experiment_with(component_project, tmp_path)
+    branches = git(component_project, "branch", "--list", "maef/draft/*").stdout
+    with pytest.raises(ReleaseError, match="would not be the agent that was tested"):
+        promote(component_project, experiment, "b", ledger=ledger, artifacts=artifacts)
+    assert git(component_project, "branch", "--list", "maef/draft/*").stdout == branches
+    assert git(component_project, "tag", "-l", "agent/*").stdout == ""
+    assert next_version(component_project, "research-analyst") == 1

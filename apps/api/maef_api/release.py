@@ -15,6 +15,8 @@ the git record the criteria also ask for:
 Interface: `promote`, `tag_release`, `info`, `next_version`. Git access is gitrepo.py, drafts are drafts.py.
 """
 
+import contextlib
+import hashlib
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -30,9 +32,13 @@ from .experiments import project_definitions
 from .experiments.spec import ExperimentSpec
 from .gitrepo import GitError, run_git
 from .ledger import Ledger
+from .models import AgentDefinition
+from .variants import VariantError, apply_overrides, apply_variant
 
 RELEASES = "RELEASES"
 DIGEST_LINE = re.compile(r"^- definition digest: ([0-9a-f]{64})$", re.M)
+# One line per locked component: reference as written, kind/name, version, content digest.
+COMPONENT_LINE = re.compile(r"^- component: (\S+) (\S+) (\S+) (sha256:[0-9a-f]{64})$", re.M)
 TAG_PREFIX = "agent"
 # Project-level files a definition pins: they stay in the project, not in the agent's draft folder.
 _PROJECT_PATHS = ("components/", "mcp-servers/")
@@ -146,7 +152,9 @@ def promote(
                 drafts.write(draft.id, f"{under}/{relpath}", data.decode("utf-8"))
             except UnicodeDecodeError:
                 raise ReleaseError(f"{relpath} is not text: a release draft carries text files only") from None
-        drafts.write(draft.id, f"{under}/agent.yaml", _agent_yaml(pinned))
+        drafts.write(draft.id, f"{under}/agent.yaml", _agent_yaml(pinned, arm.overrides))
+        if pinned.components:
+            drafts.relock(draft.id)  # maef.lock goes in the commit: a revision resolves each component by its digest
         version = next_version(root, pinned.agent.id)
         # The arm's digest names the variant and overlay, so it cannot equal the released (base) definition's.
         # Commit the definition, resolve it from that commit, and record that digest in the notes: the tag
@@ -157,13 +165,29 @@ def promote(
         )
         first = run_git(root, "rev-parse", draft.branch).decode().strip()
         released = definitions.resolve(pinned.agent.id, revision=first)
+        if pinned.components and (differs := _effective_differences(pinned, released)):
+            raise ReleaseError(
+                f"{', '.join(differs)} differ between the arm and the release: the release would not be the "
+                "agent that was tested; move the edit into the component (new version) or into agent.yaml, "
+                "then re-run"
+            )
         notes = _notes_text(
-            version, pinned, released.definition_digest, report, experiment_id, arm_name, verdict, gate_line
+            version,
+            pinned,
+            released.definition_digest,
+            report,
+            experiment_id,
+            arm_name,
+            verdict,
+            gate_line,
+            released.components,
         )
         drafts.write(draft.id, f"{under}/{RELEASES}/v{version}.md", notes)
         revision = drafts.publish(draft.id, f"Release {pinned.agent.id} v{version}: release notes")
     except (DraftRejected, ReleaseError):
         drafts.discard(draft.id)
+        with contextlib.suppress(GitError):  # a half-made release commit may be on the branch: drop it
+            run_git(root, "branch", "-D", draft.branch)
         raise
     ledger.audit(
         principal=actor or "unknown",
@@ -187,6 +211,28 @@ def promote(
         verdict=verdict,
         gate=gate_line,
     )
+
+
+def _effective_differences(tested, released) -> list[str]:
+    """What differs between the arm's effective definition and the released one, apart from naming (the variant
+    and the `variants` table): the agent's fields, the pinned files, MCP manifests and the model and sandbox
+    profiles."""
+    skip = {"variants"}
+    a = tested.agent.model_dump(mode="json")
+    b = released.agent.model_dump(mode="json")
+    out = [f"agent.{k}" for k in sorted(set(a) | set(b)) if k not in skip and a.get(k) != b.get(k)]
+    if tested.instructions != released.instructions:
+        out.append("instructions")
+    digest = lambda files: {n: hashlib.sha256(d).hexdigest() for n, d in files.items()}  # noqa: E731
+    if digest(tested.files) != digest(released.files):
+        out.append("files")
+    if digest(tested.mcp_bytes) != digest(released.mcp_bytes):
+        out.append("mcp servers")
+    if tested.profile_digest != released.profile_digest:
+        out.append("model profile")
+    if tested.sandbox_digest != released.sandbox_digest:
+        out.append("sandbox profile")
+    return out
 
 
 def _check_gate(definitions, pinned, arm, gate, skip_gate: bool) -> str:
@@ -219,10 +265,22 @@ def _check_gate(definitions, pinned, arm, gate, skip_gate: bool) -> str:
     return f"passed ({result.summary()})"
 
 
-def _agent_yaml(pinned) -> str:
+def _agent_yaml(pinned, overrides=None) -> str:
     """The arm's effective definition as agent.yaml: the variant and overlay are baked in, and the variant they
-    came from is dropped (re-applying it later would double-apply it)."""
+    came from is dropped (re-applying it later would double-apply it). An agent with components keeps its
+    `components:` list, not what they added (a resolve adds that again): the variant and overlay are applied to the
+    definition as written."""
     agent = pinned.agent
+    if pinned.components:
+        try:
+            declared = AgentDefinition.model_validate(yaml.safe_load(pinned.definition_bytes))
+            agent = apply_overrides(apply_variant(declared, pinned.variant), overrides)
+        except (VariantError, ValueError) as exc:
+            raise ReleaseError(
+                f"cannot bake the arm's variant into the components agent: {exc}: the release would not be the "
+                "agent that was tested; move the edit into the component (new version) or into agent.yaml, "
+                "then re-run"
+            ) from None
     if pinned.variant:
         variants = {k: v for k, v in agent.variants.items() if k != pinned.variant}
         agent = agent.model_copy(update={"variants": variants})
@@ -238,6 +296,7 @@ def _notes_text(
     arm_name: str,
     verdict: str,
     gate_line: str = "none (first release)",
+    components=(),
 ) -> str:
     """The release notes: the evidence link and the headline comparison for the arm, in a form `tag_release` reads."""
     comparisons = [c for c in report.get("comparisons") or [] if isinstance(c, dict) and c.get("arm") == arm_name]
@@ -248,6 +307,7 @@ def _notes_text(
         f"- definition digest: {release_digest}",
         f"- evidence: experiment {experiment_id}, arm {arm_name} ({verdict}), arm digest {pinned.definition_digest}",
         f"- gate: {gate_line}",
+        *[f"- component: {c.source} {c.kind}/{c.name} {c.version} {c.digest}" for c in components],
         f"- tag: {TAG_PREFIX}/{pinned.agent.id}/v{version} "
         f"(created by `maef agent tag {pinned.agent.id}` after the merge)",
         "",
@@ -301,6 +361,9 @@ def tag_release(root: Path, agent: str, version: int | None = None) -> list[str]
                 f"{agent} v{v}: commit {revision[:12]} has definition {released.definition_digest}, "
                 f"the release notes say {digest}: refusing to tag"
             )
+        recorded = sorted((m.group(1), m.group(4)) for m in COMPONENT_LINE.finditer(path.read_text(encoding="utf-8")))
+        if recorded != sorted((c.source, c.digest) for c in released.components):
+            raise ReleaseError(f"{agent} v{v}: the components at {revision[:12]} differ from the release notes")
         tag = f"{TAG_PREFIX}/{agent}/v{v}"
         run_git(root, "tag", *(["-f"] if v in tagged else []), tag, revision)
         created.append(f"{tag} -> {revision[:12]}")
@@ -326,6 +389,6 @@ def info(root: Path, agent: str) -> list[str]:
         lines.append(f"       digest   {digest}" + ("  = HEAD" if digest == current.definition_digest else ""))
         if path:
             for line in path.read_text(encoding="utf-8").splitlines():
-                if line.startswith(("- evidence:", "- released:")):
+                if line.startswith(("- evidence:", "- released:", "- component:")):
                     lines.append(f"       {line[2:]}")
     return lines

@@ -1068,8 +1068,11 @@ any inline overlay, so a variant can still edit the result:
 The component files are part of `files`, so `definition_digest` covers them. The worker re-derives the effective agent
 from `agent.yaml`, the pinned component records, the variant and the overlay (`definitions.derive_agent`).
 
-Not yet: an agent with `components` cannot be pinned to a git `revision` (`ResolveError`); resolve it from the working
-tree. A registry reference in `agent.yaml` is resolved by the lock file (A.2); until then, `maef pull` fetches a
+An agent with `components` can be pinned to a git `revision`. The definition, its component folders and `maef.lock`
+are all read from that commit's object store (never the working tree), and each reference resolves to exactly the
+digest the lock holds there. A commit without a current `maef.lock` entry, or one that does not hold a locked
+digest, is refused (`ResolveError`, `PinRefused`): the same revision always gives the same definition digest. A
+registry reference in `agent.yaml` is resolved by the lock file (A.2); until then, `maef pull` fetches a
 component or agent by tag or digest into the project.
 
 ## Publishing to a registry
@@ -1164,6 +1167,12 @@ maef agent info research-analyst           # released versions, digests and evid
   `within noise` or worse arm is refused unless `--force --reason`, and the promotion is audited in the ledger.
 - The notes record the released definition digest; `tag` refuses a commit whose definition differs from it, and
   creates `agent/<name>/vN`.
+- An agent with `components:` is released like any other. The draft keeps the `components:` list (the variant and
+  overlay are baked into the declaration, not the skills a component adds) and carries a fresh `maef.lock`, and the
+  notes list each locked component as `- component: <ref> <kind>/<name> <version> sha256:<digest>`. `tag` checks
+  those lines against the commit, so a release pins its components by digest: resolving the tag later gives the
+  same definition even after the working-tree component changes, and `maef agent bundle` and `maef agent gate`
+  work on it.
 - The arm's own digest (which includes the variant name) is the evidence link, not the tag check: the released
   revision is the baked base definition.
 - For a registry, the same promotion also moves the alias: `maef alias set champion <ref> --evidence <experiment>`

@@ -279,8 +279,27 @@ class Drafts:
             tmp.write_bytes(data)
             os.replace(tmp, target)
 
+    def relock(self, draft_id: str) -> bool:
+        """Lock the draft's components again (`maef.lock` at the project root of the draft's tree), so a revision
+        of the draft resolves each component by its locked digest. True when the lock changed. Raises
+        DraftRejected when the components cannot be locked."""
+        from . import lockfile
+        from .experiments import project_definitions
+
+        tree = self._tree(draft_id)
+        with self._lock:
+            try:
+                new, _changes, _warnings = lockfile.compute_lock(project_definitions(tree), lockfile.read_lock(tree))
+            except (lockfile.LockError, lockfile.LockingError) as exc:
+                raise DraftRejected(
+                    "lock_failed", f"Cannot lock the components: {getattr(exc, 'message', exc)}"
+                ) from None
+            return lockfile.write_lock(tree, new)
+
     def _stage(self, draft: Draft) -> None:
         self._git("add", "-A", "--", f"agents/{draft.agent_id}", cwd=self._tree(draft.id))
+        if (self._tree(draft.id) / "maef.lock").is_file():
+            self._git("add", "--", "maef.lock", cwd=self._tree(draft.id))
 
     def review(self, draft_id: str) -> Review:
         draft = self._load(draft_id)
@@ -350,7 +369,9 @@ class Drafts:
                 )
                 raise DraftRejected("lint_failed", f"Lint errors: {shown}")
             self._stage(draft)
-            if not self._git("diff", "--cached", "--name-only", "HEAD", "--", f"agents/{draft.agent_id}", cwd=tree):
+            if not self._git(
+                "diff", "--cached", "--name-only", "HEAD", "--", f"agents/{draft.agent_id}", "maef.lock", cwd=tree
+            ):
                 raise DraftRejected("no_changes", "The draft has no changes to publish.")
             name = os.environ.get("MAEF_AUTHORING_NAME", "MAEF Authoring")
             email = os.environ.get("MAEF_AUTHORING_EMAIL", "maef@localhost")
