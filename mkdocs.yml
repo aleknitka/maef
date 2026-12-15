@@ -57,6 +57,7 @@ validation:
 nav:
   - Home: index.md
   - User manual: MANUAL.md
+  - Concepts: CONCEPTS.md
   - Running MAEF: RUNNING.md
   - Harnesses: HARNESSES.md
   - Components: COMPONENTS.md

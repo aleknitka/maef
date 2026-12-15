@@ -10,6 +10,7 @@ everyday workflows.
 | If you want to... | Read |
 |---|---|
 | use MAEF for the first time | [MANUAL.md](MANUAL.md) |
+| learn the words MAEF uses | [CONCEPTS.md](CONCEPTS.md) |
 | set it up in a particular way (models, containers, Postgres, S3, tokens, TUI) | [RUNNING.md](RUNNING.md) |
 | understand how the pieces fit | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | compare agent arms honestly | [STATISTICS.md](STATISTICS.md) |

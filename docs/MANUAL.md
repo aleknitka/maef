@@ -76,6 +76,8 @@ Prefer a screen? `make tui` (needs [Bun](https://bun.sh); `cd apps/tui && bun in
 | **Artifact** | A result file, stored under its sha256 fingerprint and checked every time it is read. |
 | **Harness** | The loop that drives the model. `maef` is built in; `deepagents`, `strands`, `claude-code` and `codex` run as sandboxed containers (see HARNESSES.md). |
 
+For the full list of terms, with plain definitions, see [CONCEPTS.md](CONCEPTS.md).
+
 ## Everyday workflows
 
 ### Run a task and read the result
