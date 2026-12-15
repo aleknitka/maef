@@ -16,9 +16,11 @@ Interface: `promote`, `tag_release`, `info`, `next_version`. Git access is gitre
 """
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import yaml
 
@@ -53,15 +55,20 @@ class Promotion:
     experiment: str
     arm: str
     verdict: str
+    gate: str = "none (first release)"  # the regression gate evidence recorded in the notes
 
     def lines(self) -> list[str]:
-        return [
+        out = [
             f"promoted {self.agent} v{self.version} from {self.experiment} arm {self.arm} ({self.verdict})",
             f"  digest   {self.digest} (the arm was {self.evidence_digest})",
+            f"  gate     {self.gate}",
             f"  draft    {self.draft_id} on {self.branch} (revision {self.revision[:12]})",
             f"  review   maef draft review {self.draft_id}",
             f"  merge it, then: maef agent tag {self.agent}",
         ]
+        if self.gate.startswith("skipped"):
+            out.insert(0, "warning: the regression gate was skipped; the release notes say so")
+        return out
 
 
 def _tags(root: Path, agent: str) -> list[int]:
@@ -96,8 +103,14 @@ def promote(
     force: bool = False,
     reason: str = "",
     actor: str = "",
+    gate: Callable[[str, Any], Any] | None = None,
+    skip_gate: bool = False,
 ) -> Promotion:
-    """Write the arm's effective definition and release notes into a draft branch, and publish it."""
+    """Write the arm's effective definition and release notes into a draft branch, and publish it.
+
+    A release over an existing one needs a passing regression gate (6.3): `gate(agent_ref, arm)` returns a
+    `gate.GateResult` (evaluating a finished gate experiment, or running one now). Without a `gate` the promotion is
+    refused, unless `skip_gate`, which is recorded in the notes as skipped. A first release is not gated."""
     if force and not reason:
         raise ReleaseError("--force needs --reason")
     record = ledger.get_experiment(experiment_id)
@@ -116,9 +129,12 @@ def promote(
         raise ReleaseError(f"arm {arm_name} has no clear win: {verdict}: {detail} (or --force --reason)")
     definitions = project_definitions(root)
     try:
-        pinned = definitions.resolve(arm.agent, overrides=arm.overrides)
+        pinned = definitions.resolve(arm.agent, revision=arm.revision, overrides=arm.overrides)
     except Exception as exc:  # noqa: BLE001  # ResolveError, VariantRefused, PinRefused: one message for the user
         raise ReleaseError(f"cannot resolve arm {arm_name}: {exc}") from None
+    gate_line = "none (first release)"
+    if next_version(root, pinned.agent.id) > 1:
+        gate_line = _check_gate(definitions, pinned, arm, gate, skip_gate)
     drafts = Drafts(root)
     draft = drafts.create(pinned.agent.id)
     under = f"agents/{pinned.agent.id}"
@@ -141,7 +157,9 @@ def promote(
         )
         first = run_git(root, "rev-parse", draft.branch).decode().strip()
         released = definitions.resolve(pinned.agent.id, revision=first)
-        notes = _notes_text(version, pinned, released.definition_digest, report, experiment_id, arm_name, verdict)
+        notes = _notes_text(
+            version, pinned, released.definition_digest, report, experiment_id, arm_name, verdict, gate_line
+        )
         drafts.write(draft.id, f"{under}/{RELEASES}/v{version}.md", notes)
         revision = drafts.publish(draft.id, f"Release {pinned.agent.id} v{version}: release notes")
     except (DraftRejected, ReleaseError):
@@ -151,7 +169,7 @@ def promote(
         principal=actor or "unknown",
         action="agent.promote",
         target=f"{pinned.agent.id}/v{version}",
-        outcome=f"{experiment_id} arm={arm_name} verdict={verdict} forced={bool(force)}"
+        outcome=f"{experiment_id} arm={arm_name} verdict={verdict} forced={bool(force)} gate={gate_line[:80]}"
         + (f" reason={reason[:60]}" if reason else ""),
         client="maef agent promote",
     )
@@ -167,7 +185,38 @@ def promote(
         experiment=experiment_id,
         arm=arm_name,
         verdict=verdict,
+        gate=gate_line,
     )
+
+
+def _check_gate(definitions, pinned, arm, gate, skip_gate: bool) -> str:
+    """The gate evidence line for a release over an existing one, or ReleaseError. The gate must have tested the
+    definition being promoted, not another."""
+    from . import gate as gate_mod
+
+    agent = pinned.agent.id
+    if skip_gate:
+        return "skipped (--skip-gate)"
+    if gate is None:
+        raise ReleaseError(
+            f"{agent} already has a release: a new one needs a passing regression gate. Give --gate-experiment ID "
+            f"(from `maef agent gate {agent} --candidate REV`), or run the gate now (it asks first), "
+            "or --skip-gate (recorded in the release notes)"
+        )
+    try:
+        result = gate(arm.agent, arm)
+    except gate_mod.GateError as exc:
+        raise ReleaseError(f"regression gate: {exc}") from None
+    if result.agent.split("@")[0] != agent:
+        raise ReleaseError(f"the gate experiment {result.experiment_id} gates {result.agent}, not {agent}")
+    if result.spec is None or not gate_mod.same_definition(definitions, result.spec, pinned):
+        raise ReleaseError(
+            f"the gate experiment {result.experiment_id} tested a different definition than the arm being promoted "
+            "(commit the arm's definition, then gate that revision)"
+        )
+    if not result.passed:
+        raise ReleaseError("the regression gate did not pass, so nothing was promoted:\n" + "\n".join(result.lines()))
+    return f"passed ({result.summary()})"
 
 
 def _agent_yaml(pinned) -> str:
@@ -181,7 +230,14 @@ def _agent_yaml(pinned) -> str:
 
 
 def _notes_text(
-    version: int, pinned, release_digest: str, report: dict, experiment_id: str, arm_name: str, verdict: str
+    version: int,
+    pinned,
+    release_digest: str,
+    report: dict,
+    experiment_id: str,
+    arm_name: str,
+    verdict: str,
+    gate_line: str = "none (first release)",
 ) -> str:
     """The release notes: the evidence link and the headline comparison for the arm, in a form `tag_release` reads."""
     comparisons = [c for c in report.get("comparisons") or [] if isinstance(c, dict) and c.get("arm") == arm_name]
@@ -191,6 +247,7 @@ def _notes_text(
         f"- released: {datetime.now(UTC).isoformat(timespec='seconds')}",
         f"- definition digest: {release_digest}",
         f"- evidence: experiment {experiment_id}, arm {arm_name} ({verdict}), arm digest {pinned.definition_digest}",
+        f"- gate: {gate_line}",
         f"- tag: {TAG_PREFIX}/{pinned.agent.id}/v{version} "
         f"(created by `maef agent tag {pinned.agent.id}` after the merge)",
         "",

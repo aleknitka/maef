@@ -216,9 +216,17 @@ class MaefClient:
         return self._call("GET", "/api/v1/agents")
 
     def preview(
-        self, agent_id: str, instruction: str, budget: dict | None = None, overrides: dict | None = None
+        self,
+        agent_id: str,
+        instruction: str,
+        budget: dict | None = None,
+        overrides: dict | None = None,
+        agent_revision: str | None = None,
     ) -> dict:
-        return self._call("POST", "/api/v1/runs/preview", self._run_body(agent_id, instruction, budget, overrides))
+        body = self._run_body(agent_id, instruction, budget, overrides)
+        if agent_revision:
+            body["agent_revision"] = agent_revision
+        return self._call("POST", "/api/v1/runs/preview", body)
 
     def submit(
         self,

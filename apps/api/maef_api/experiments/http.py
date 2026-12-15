@@ -70,6 +70,7 @@ class HttpBackend:
         budget: BudgetOverride | None,
         slot: SlotKey,
         overrides: Variant | None = None,
+        revision: str | None = None,
     ) -> str:
         lock: dict[str, Any] = {"no_lock": True} if self.no_lock else {}
         try:
@@ -77,6 +78,7 @@ class HttpBackend:
                 agent_ref,
                 instruction,
                 budget.model_dump(exclude_none=True) if budget else None,
+                agent_revision=revision,
                 experiment=slot.model_dump(),
                 overrides=_overlay_json(overrides),
                 **lock,
@@ -105,13 +107,19 @@ class HttpBackend:
         return {name: ModelEndpointProfile.model_validate(p) for name, p in arms.items()}
 
     def reservation(
-        self, agent_ref: str, instruction: str, budget: BudgetOverride | None, overrides: Variant | None = None
+        self,
+        agent_ref: str,
+        instruction: str,
+        budget: BudgetOverride | None,
+        overrides: Variant | None = None,
+        revision: str | None = None,
     ) -> int:
         preview = self.client.preview(
             agent_ref,
             instruction,
             budget.model_dump(exclude_none=True) if budget else None,
             overrides=_overlay_json(overrides),
+            agent_revision=revision,
         )
         return int(preview["reserved_tokens"])
 

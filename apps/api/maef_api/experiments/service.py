@@ -76,6 +76,8 @@ def create(ledger: Ledger, definitions: Definitions, body, created_by: str, clie
     spec = result.spec
     if not (body.no_lock or lockfile.unlocked_by_env()):
         for arm in spec.arms.values():
+            if arm.revision is not None:
+                continue  # a committed revision is pinned by git, and a run at a revision skips the lock too
             try:
                 lockfile.enforce(definitions, arm.agent)
             except lockfile.LockError as exc:
