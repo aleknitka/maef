@@ -4,6 +4,7 @@ Runs admits and queues; it never executes. A worker claims the queued run (see w
 
 import time
 from collections.abc import Callable
+from typing import Any
 
 from . import lockfile
 from .adapters.decision import DecisionRequest, DecisionRunRequest
@@ -173,7 +174,7 @@ class Runs:
         agent, variant = self._agent(req.agent_id, req.overrides)
         budget = effective_budget(agent.budget, req.budget)
         try:
-            reserved = self.reservation(req.agent_id, req.instruction, req.budget, req.overrides)
+            reserved = self.reservation(req.agent_id, req.instruction, req.budget, req.overrides, req.agent_revision)
         except (ResolveError, ValueError):
             # A definition that cannot be pinned here (no model profile on this host, say) still previews:
             # the budget's token cap is the most admission could ever reserve.
@@ -274,15 +275,21 @@ class Runs:
         return self.definitions.resolve(req.agent_id, pins=pins)
 
     def reservation(
-        self, agent_id: str, instruction: str, override: BudgetOverride | None, overrides: Variant | None = None
+        self,
+        agent_id: str,
+        instruction: str,
+        override: BudgetOverride | None,
+        overrides: Variant | None = None,
+        revision: str | None = None,
     ) -> int:
         """The tokens `submit` would reserve for this run (the worst-case bound capped by the budget), without
         admitting anything. Raises ResolveError for an agent that cannot be pinned."""
         # `overrides` is passed only when there is one, so a resolver that predates overlays keeps working.
+        extra: dict[str, Any] = {} if revision is None else {"revision": revision}
         pinned = (
-            self.definitions.resolve(agent_id)
+            self.definitions.resolve(agent_id, **extra)
             if overrides is None
-            else self.definitions.resolve(agent_id, overrides=overrides)
+            else self.definitions.resolve(agent_id, overrides=overrides, **extra)
         )
         budget = effective_budget(pinned.agent.budget, override)
         bound = worst_case_tokens(

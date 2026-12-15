@@ -328,7 +328,7 @@ def worst_case_tokens(definitions, spec, arms) -> int:
     task_bytes = cost._task_bytes(spec)
     per_arm = {}
     for arm in arms:
-        pinned = definitions.resolve(arm.agent_ref, overrides=spec.arms[arm.name].overrides)
+        pinned = definitions.resolve(arm.agent_ref, revision=arm.revision, overrides=spec.arms[arm.name].overrides)
         prompt = _prompt_bytes(pinned, "", builtin_specs(pinned.agent.tools)) + task_bytes
         per_arm[arm.name] = min(arm.budget.max_tokens, bound(arm.budget, pinned.profile.max_output_tokens, prompt))
     return sum(per_arm[r.arm] for r in spec_mod.plan_runs(spec))
@@ -430,8 +430,6 @@ def run(
     history=None,
     interactive: bool | None = None,
 ) -> int:
-    from .lint import lint_experiments
-
     root = project_root()
     out = sys.stdout
     a = Answers(
@@ -471,6 +469,42 @@ def run(
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_USAGE
 
+    return write_plan_and_run(
+        root,
+        definitions,
+        path,
+        text,
+        differing=design.differing,
+        size=a.size or "",
+        no_run=args.no_run,
+        yes=args.yes,
+        run_fn=run_fn,
+        history=history,
+        tty=tty,
+        out=out,
+    )
+
+
+def write_plan_and_run(
+    root: Path,
+    definitions,
+    path: Path,
+    text: str,
+    *,
+    differing: str,
+    size: str,
+    no_run: bool,
+    yes: bool,
+    run_fn: Callable[[Path], int] | None,
+    history=None,
+    tty: bool = False,
+    out=None,
+) -> int:
+    """Write the spec, show the plan (runs, power, worst-case tokens, cost estimate, lint) and, unless `no_run`,
+    ask before running it with `run_fn` (`yes` skips the question). Shared by `experiment new` and the gate."""
+    from .lint import lint_experiments
+
+    out = out or sys.stdout
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
     shown = path.relative_to(root).as_posix()
@@ -482,17 +516,18 @@ def run(
         print(f"error: the spec just written does not load: {'; '.join(map(str, loaded.errors))}", file=sys.stderr)
         return EXIT_FAILURE
     runs = spec_mod.plan_runs(spec)
-    seeds, repeats = SIZES[a.size or ""]
-    print(f"arms: {', '.join(spec.arms)} (under test: {design.differing})", file=out)
+    seeds, repeats = SIZES[size]
+    print(f"arms: {', '.join(spec.arms)} (under test: {differing})", file=out)
     print(
         f"runs: {len(runs)} ({len(spec.arms)} arms x {len(spec.planned_seeds())} seeds x {repeats} repeats)", file=out
     )
-    for line in power_lines(a.size or "", len(spec.arms), seeds, repeats):
+    for line in power_lines(size, len(spec.arms), seeds, repeats):
         print(line, file=out)
     if loaded.ok:
         print(f"worst-case tokens: {worst_case_tokens(definitions, spec, loaded.arms):,}", file=out)
         profiles = {
-            x.name: definitions.resolve(x.agent_ref, overrides=spec.arms[x.name].overrides).profile for x in loaded.arms
+            x.name: definitions.resolve(x.agent_ref, revision=x.revision, overrides=spec.arms[x.name].overrides).profile
+            for x in loaded.arms
         }
         print(cost.render(cost.estimate(spec, loaded.arms, profiles, history)), file=out)
     else:
@@ -506,9 +541,9 @@ def run(
 
     if any(f.severity == "error" for f in findings):
         return EXIT_FAILURE
-    if args.no_run or run_fn is None:
+    if no_run or run_fn is None:
         return EXIT_OK
-    if not args.yes:
+    if not yes:
         if not tty:
             print(f"not running (no terminal); start it with `maef experiment run {shown}`", file=out)
             return EXIT_OK

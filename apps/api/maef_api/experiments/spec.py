@@ -99,6 +99,9 @@ class Arm(BaseModel):
     agent: str = Field(min_length=1)  # `<agent>` or `<agent>@<variant>`
     # An inline agent-variant overlay applied after the named variant; same envelope rule (never widens).
     overrides: Variant | None = None
+    # Run the definition as committed at this revision (a 40-hex commit sha, or a branch or tag name resolved when
+    # a run is submitted) instead of the working tree. The regression gate (6.3) pins both of its arms this way.
+    revision: str | None = Field(default=None, pattern=r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$")
     description: str = ""
 
 
@@ -302,6 +305,7 @@ class ResolvedArm:
     fingerprint: str
     factors: dict[str, Any]
     budget: Budget
+    revision: str | None = None
 
 
 @dataclass
@@ -448,7 +452,7 @@ def _resolve_arm(
     definitions: Definitions, spec: ExperimentSpec, name: str, arm: Arm, errors: list[SpecError]
 ) -> ResolvedArm | None:
     try:
-        pinned = definitions.resolve(arm.agent)
+        pinned = definitions.resolve(arm.agent, revision=arm.revision)
     except ResolveError as exc:
         code = _NO_MODEL_PROFILES if str(exc).startswith("Model profile not found") else "invalid"
         errors.append(SpecError(f"arms.{name}.agent", str(exc), code))
@@ -456,7 +460,7 @@ def _resolve_arm(
     if arm.overrides is not None:
         # The same resolution a run of this arm takes, so the planned digest is the run's digest.
         try:
-            pinned = definitions.resolve(arm.agent, overrides=arm.overrides)
+            pinned = definitions.resolve(arm.agent, revision=arm.revision, overrides=arm.overrides)
         except ResolveError as exc:
             errors.append(SpecError(f"arms.{name}.overrides", str(exc)))
             return None
@@ -471,6 +475,7 @@ def _resolve_arm(
         fingerprint=_fingerprint(pinned, effective),
         factors=arm_factors(pinned, effective, budget),
         budget=budget,
+        revision=arm.revision,
     )
 
 

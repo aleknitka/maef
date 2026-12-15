@@ -99,8 +99,10 @@ class ExperimentBackend(Protocol):
         budget: BudgetOverride | None,
         slot: SlotKey,
         overrides: Variant | None = None,
+        revision: str | None = None,
     ) -> str:
-        """Admit a run for the slot and return its id (`overrides`: the arm's inline overlay, if it has one).
+        """Admit a run for the slot and return its id (`overrides`: the arm's inline overlay, if it has one;
+        `revision`: the committed definition the arm is pinned to, if it has one).
         Raises SubmitRefused when admission says no."""
         ...
 
@@ -111,7 +113,12 @@ class ExperimentBackend(Protocol):
         ...
 
     def reservation(
-        self, agent_ref: str, instruction: str, budget: BudgetOverride | None, overrides: Variant | None = None
+        self,
+        agent_ref: str,
+        instruction: str,
+        budget: BudgetOverride | None,
+        overrides: Variant | None = None,
+        revision: str | None = None,
     ) -> int:
         """The tokens admission would reserve for this run."""
         ...
@@ -163,11 +170,17 @@ class LocalBackend:
         budget: BudgetOverride | None,
         slot: SlotKey,
         overrides: Variant | None = None,
+        revision: str | None = None,
     ) -> str:
         try:
             record = self.runs.submit(
                 RunRequest(
-                    agent_id=agent_ref, instruction=instruction, budget=budget, experiment=slot, overrides=overrides
+                    agent_id=agent_ref,
+                    instruction=instruction,
+                    budget=budget,
+                    experiment=slot,
+                    overrides=overrides,
+                    agent_revision=revision,
                 )
             )
         except AdmissionRejected as exc:
@@ -183,7 +196,7 @@ class LocalBackend:
         spec = self.spec(experiment_id)
         try:
             profiles = {
-                name: self.runs.definitions.resolve(arm.agent, overrides=arm.overrides).profile
+                name: self.runs.definitions.resolve(arm.agent, revision=arm.revision, overrides=arm.overrides).profile
                 for name, arm in spec.arms.items()
             }
         except ResolveError as exc:
@@ -192,10 +205,15 @@ class LocalBackend:
         return profiles
 
     def reservation(
-        self, agent_ref: str, instruction: str, budget: BudgetOverride | None, overrides: Variant | None = None
+        self,
+        agent_ref: str,
+        instruction: str,
+        budget: BudgetOverride | None,
+        overrides: Variant | None = None,
+        revision: str | None = None,
     ) -> int:
         try:
-            return self.runs.reservation(agent_ref, instruction, budget, overrides)
+            return self.runs.reservation(agent_ref, instruction, budget, overrides, revision)
         except ResolveError as exc:
             raise SchedulerError("definition_unresolved", str(exc)) from exc
 
@@ -215,6 +233,17 @@ class _Slotlike(Protocol):
 
 
 S = TypeVar("S", bound=_Slotlike)
+
+
+def _arm_extras(arm: Any) -> dict[str, Any]:
+    """The optional keywords of an arm's submit and reservation: only the ones it has, so a backend that predates
+    overlays or revisions keeps working."""
+    extra: dict[str, Any] = {}
+    if arm.overrides is not None:
+        extra["overrides"] = arm.overrides
+    if getattr(arm, "revision", None) is not None:
+        extra["revision"] = arm.revision
+    return extra
 
 
 def order_slots(slots: Iterable[S], arms_in_spec_order: Sequence[str], shuffle_seed: int) -> list[S]:
@@ -444,7 +473,7 @@ class Scheduler:
         try:
             arm = self._spec.arms[k[0]]
             # An overlay goes as a keyword only when the arm has one: a backend without overrides keeps working.
-            extra = {"overrides": arm.overrides} if arm.overrides is not None else {}
+            extra = _arm_extras(arm)
             run_id = self.backend.submit(
                 arm.agent, self._instruction(k[1], k[2]), self._spec.budget_per_run, key, **extra
             )
@@ -474,7 +503,7 @@ class Scheduler:
             reservation_usd(tokens, self._profiles[arm]) for arm, tokens in spend.reserved_by_arm.items()
         )
         arm = self._spec.arms[k[0]]
-        extra = {"overrides": arm.overrides} if arm.overrides is not None else {}
+        extra = _arm_extras(arm)
         reserve = self.backend.reservation(arm.agent, self._instruction(k[1], k[2]), self._spec.budget_per_run, **extra)
         return committed + reservation_usd(reserve, self._profiles[k[0]]) > self._ceiling
 

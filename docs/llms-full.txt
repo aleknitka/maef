@@ -1169,6 +1169,82 @@ maef agent info research-analyst           # released versions, digests and evid
 - For a registry, the same promotion also moves the alias: `maef alias set champion <ref> --evidence <experiment>`
   (above). The git tag and the alias are two views of the same release.
 
+### Regression gate
+
+A new release over an existing one must show it is not worse than the release it replaces. `maef agent gate`
+tests that, and `promote` requires it.
+
+```console
+maef agent gate research-analyst --candidate my-branch            # plans, estimates, asks, runs, prints the table
+maef agent gate research-analyst --candidate 3f2a9c1 --size smoke --yes --json    # for CI
+maef agent gate research-analyst --experiment gate-research-analyst-3f2a9c1-a41d0e2   # evaluate a finished one
+maef agent promote <experiment> <arm> --gate-experiment <gate experiment>
+```
+
+The rule, in plain words: for each gated metric MAEF takes the paired difference candidate minus released on the
+same task instances (repeats averaged), oriented so a positive number is better (a lower-is-better metric such as
+cost is negated). It builds a confidence interval with the same paired bootstrap as the experiment report. The
+candidate **passes** a metric when the interval's lower bound is above minus the margin: it may be a little worse,
+but not by more than the margin. Each interval is 95%. There is no Holm correction here, unlike the experiment
+report: the gate passes only when every metric passes, so testing each at 5% already keeps the chance of passing a
+regression under 5%, and a correction would only refuse good candidates more often. The experiment has two
+arms, `released` and `candidate` (the same agent pinned to two git revisions with `revision:`), and always runs on
+the `validation` split, never `test`.
+
+| Metric | Default margin |
+| --- | --- |
+| `hidden_pass_rate` | 0.05, absolute |
+| `cost_usd`, `tokens_total` | 10% of the released arm's mean, relative |
+
+Any other metric is not gated unless you ask: `--metric NAME` adds one (10% relative unless you set it), and
+`--margin METRIC=VALUE` overrides a margin (`--margin hidden_pass_rate=0.02`, `--margin cost_usd=15%`; a trailing
+`%` means relative to the released mean). `--released` takes a git revision or `vN` (default: the newest release
+tag); `--task` names the task family (default: the one the release was tested on); `--size` is `smoke`, `standard`
+(default) or `thorough`, as in `maef experiment new`.
+
+Exit codes: **0** pass, **1** fail (the report names each failing metric and how far its lower bound is below the
+margin), **2** no verdict. A metric with fewer than two comparable instances is "no data": the gate never passes
+silently, and tells you to raise the seeds or repeats (a bigger `--size`). Exit 2 also covers a usage error, an
+unfinished experiment, and a gate that was not run (declined, or no terminal and no `--yes`). If one metric fails and
+another has no data, the exit code is 1.
+
+`promote` over an existing release (any `RELEASES/vN.md` or `agent/<name>/vN` tag) needs one of:
+- `--gate-experiment ID`: a finished gate experiment, evaluated now with the default margins. It must pass, and it
+  must have tested the definition being promoted (commit the arm's definition and gate that revision), or the
+  promotion is refused;
+- no flag: the gate runs now (the arm at `HEAD` against the newest release; `--gate-size`, `--task`, and `--yes` to
+  skip the question); a failure refuses the promotion before anything is drafted;
+- `--skip-gate`: allowed, with a warning, and recorded as `- gate: skipped (--skip-gate)` in the release notes and in
+  the audit log.
+
+The notes record `- gate: passed (...)` with the gate experiment. A first release has nothing to compare with and
+is not gated (`- gate: none (first release)`). `--force` does not skip the gate.
+
+GitHub Actions: run the gate on every pull request against a MAEF server; the token comes from a secret.
+
+```yaml
+name: agent-gate
+on: pull_request
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}          # the released and candidate revisions must be in the clone
+      - uses: astral-sh/setup-uv@v5
+      - name: Regression gate
+        env:
+          MAEF_API_URL: ${{ vars.MAEF_API_URL }}
+          MAEF_API_TOKEN: ${{ secrets.MAEF_API_TOKEN }}
+        run: uvx --from maef-control-plane maef agent gate research-analyst --candidate "$GITHUB_SHA" --size standard --yes --json | tee gate.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: gate, path: gate.json}
+```
+
+The job fails on exit 1 (regression) and on exit 2 (no verdict). The server needs a worker and a model profile, and
+the runs cost money: the plan and the estimate are printed (on stderr with `--json`) before anything starts.
+
 ## The run manifest
 
 `conditions.agent.components` lists every component the agent uses, and is omitted when the agent lists none:

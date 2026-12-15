@@ -162,7 +162,7 @@ def run_experiment(
                 legacy = {p.seed for p in planned if p.split == "test"}
                 if legacy:
                     say(sp.unguarded_test_warning(len(legacy), len({p.seed for p in planned})))
-            profiles = {a.name: definitions.resolve(a.agent_ref).profile for a in checked.arms}
+            profiles = {a.name: definitions.resolve(a.agent_ref, revision=a.revision).profile for a in checked.arms}
             try:
                 confirmed = confirm_estimate(
                     estimate(checked.spec, checked.arms, profiles, history), yes=yes, input_fn=input_fn

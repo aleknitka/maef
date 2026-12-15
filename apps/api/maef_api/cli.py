@@ -49,6 +49,29 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--force", action="store_true", help="promote without a clear win (needs --reason)")
     s.add_argument("--reason", default="", help="why a forced promotion was made (recorded)")
     s.add_argument("--actor", default="", help="who promotes (recorded; default $USER)")
+    s.add_argument(
+        "--gate-experiment",
+        metavar="ID",
+        help="a finished gate experiment that must pass (a release over an existing one needs a passing gate)",
+    )
+    s.add_argument(
+        "--skip-gate", action="store_true", help="promote over an existing release without a gate (recorded as skipped)"
+    )
+    s.add_argument(
+        "--gate-size",
+        choices=("smoke", "standard", "thorough"),
+        default="standard",
+        help="size of the gate that runs now when there is no --gate-experiment",
+    )
+    s.add_argument("--task", metavar="FAMILY", help="the gate's task family (default: the release's)")
+    s.add_argument("--yes", action="store_true", help="run the gate without asking")
+    s = a.add_parser(
+        "gate",
+        help="regression gate: is a candidate revision no worse than the release? (exit 0 pass, 1 fail, 2 no verdict)",
+    )
+    from .gate_cli import add_arguments as _gate_arguments
+
+    _gate_arguments(s)
     s = a.add_parser("tag", help="tag a merged release: agent/<name>/vN")
     s.add_argument("agent")
     s.add_argument("--version", type=int, help="the release to tag (default: every untagged one)")
@@ -687,7 +710,7 @@ def _load_overrides(path: str):
         ) from None
 
 
-def _agent_release(args) -> int:
+def _agent_release(args, client=None) -> int:
     from .artifacts import default_artifact_store
     from .gitrepo import GitError
     from .release import ReleaseError, info, promote, tag_release
@@ -699,15 +722,18 @@ def _agent_release(args) -> int:
             if ledger is None:
                 _err("error: no ledger yet: a promotion reads the experiment record")
                 return EXIT_FAILURE
+            artifacts = default_artifact_store()
             promotion = promote(
                 root,
                 args.experiment,
                 args.arm,
                 ledger=ledger,
-                artifacts=default_artifact_store(),
+                artifacts=artifacts,
                 force=args.force,
                 reason=args.reason,
                 actor=args.actor or os.environ.get("USER", ""),
+                gate=_promote_gate(args, client, root, ledger, artifacts),
+                skip_gate=args.skip_gate,
             )
             lines = promotion.lines()
         elif args.agent_cmd == "tag":
@@ -720,6 +746,31 @@ def _agent_release(args) -> int:
     for line in lines:
         print(line)
     return EXIT_OK
+
+
+def _promote_gate(args, client, root, ledger, artifacts):
+    """What `promote` calls to get a gate result for the arm it promotes: evaluate `--gate-experiment`, or run the
+    gate now (the arm's definition at HEAD against the newest release)."""
+    from . import gate, gate_cli
+
+    margins = gate.build_margins()
+
+    def check(agent_ref: str, arm) -> gate.GateResult:
+        if args.gate_experiment:
+            return gate.evaluate_ledger(ledger, artifacts, args.gate_experiment, margins)
+        agent = agent_ref.split("@")[0]
+        released_rev, _ = gate.released_revision(root, agent)
+        overrides = arm.overrides.model_dump(mode="json", exclude_unset=True) if arm.overrides is not None else None
+        target = gate.GateTarget(agent_ref, gate.candidate_revision(root, "HEAD"), overrides)
+        experiment_id = gate_cli.plan_and_run(
+            client or MaefClient(HttpTransport()), root, agent, released_rev, target, margins,
+            size=args.gate_size, family=args.task, yes=args.yes, no_run=False, history=_history_lookup(),
+        )  # fmt: skip
+        if experiment_id is None:
+            raise gate.GateError("the gate was not run, so there is no verdict")
+        return gate.evaluate_ledger(ledger, artifacts, experiment_id, margins)
+
+    return check
 
 
 def _agent_render(args) -> int:
@@ -929,7 +980,10 @@ def _experiment_estimate(args, spec, arms) -> int:
     from .experiments.cost import estimate, render
 
     definitions = project_definitions(project_root())
-    profiles = {a.name: definitions.resolve(a.agent_ref, overrides=spec.arms[a.name].overrides).profile for a in arms}
+    profiles = {
+        a.name: definitions.resolve(a.agent_ref, revision=a.revision, overrides=spec.arms[a.name].overrides).profile
+        for a in arms
+    }
     result = estimate(spec, arms, profiles, _history_lookup())
     if args.json:
         value = result.to_dict()
@@ -1872,8 +1926,12 @@ def main(argv: list[str] | None = None, client: MaefClient | None = None) -> int
         if args.cmd == "doctor":
             return _doctor(args)
         if args.cmd == "agent":
+            if args.agent_cmd == "gate":
+                from .gate_cli import run as gate_run
+
+                return gate_run(args, client or MaefClient(HttpTransport()), history=_history_lookup())
             if args.agent_cmd in ("promote", "tag", "info"):
-                return _agent_release(args)
+                return _agent_release(args, client)
             return _agent_render(args)
         if args.cmd == "experiment":
             if args.experiment_cmd in ("validate", "plan", "estimate", "power"):
