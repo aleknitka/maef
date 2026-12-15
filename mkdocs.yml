@@ -58,6 +58,7 @@ validation:
 nav:
   - Home: index.md
   - Quickstart: QUICKSTART.md
+  - Cookbook: COOKBOOK.md
   - User manual: MANUAL.md
   - Concepts: CONCEPTS.md
   - Analyse results in Python: ANALYSIS.md

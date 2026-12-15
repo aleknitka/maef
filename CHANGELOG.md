@@ -44,6 +44,10 @@ Phase 1 of the roadmap: runs you can trust.
   factor keeps plugin contributions out of the `skills`/`mcp_servers` factors for `fixed:`, and
   `maef plugin import` converts a Claude Code plugin folder (listing what it cannot represent). The design is
   docs/PLUGINS.md.
+- Cookbook (U.5, maef#523): six worked examples in `examples/` - prompt A/B, skill ablation, model A/B, a runtime
+  setting, harness comparison, and your own task suite - each a README (question, setup, command, expected shape,
+  how to read it, cost) plus a minimal spec, indexed by question in docs/COOKBOOK.md. Every spec is validated in CI
+  against a real project, and one example runs end-to-end on the fake model (tests/test_cookbook.py).
 - Quickstart and README (U.3, maef#521): `docs/QUICKSTART.md`, first after Home in the site nav - the demo, a free
   local or hosted model, a 10-line experiment and how to read its report. The README now leads with the problem
   ("did it help, or was it noise?"), the demo as its first command and a 3-step path, with the doc links trimmed to

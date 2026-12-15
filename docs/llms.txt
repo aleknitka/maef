@@ -10,6 +10,7 @@
 - [Budgets, monitoring and observability](docs/BUDGETS_OBSERVABILITY.md)
 - [Components](docs/COMPONENTS.md)
 - [MAEF concepts](docs/CONCEPTS.md)
+- [Cookbook: did my change help?](docs/COOKBOOK.md)
 - [Decision models (BACKEND_PLAN step 9)](docs/DECISION_MODELS.md)
 - [FAQ](docs/FAQ.md)
 - [Harnesses: Deep Agents and AWS Strands](docs/HARNESSES.md)
