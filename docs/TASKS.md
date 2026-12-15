@@ -22,6 +22,12 @@ tasks/
    maef task new mytask --grader exact
    ```
 
+   `--grader` is one of `exact`, `contains`, `regex`, `number`, `choice`, `json_fields`, or the code graders `python`,
+   `command` and `judge`. The code graders also write `grade.py` (python) or `rubric.md` (judge); the command
+   scaffold is a small coding task with its test inside `task.yaml`. For `judge`, `grader.profile` is set to your first
+   model profile in `model-profiles/`, or to the placeholder `set-your-profile` when there is none. In that case set it
+   yourself: `maef task lint` fails until you do. The command prints that, and warns that judging costs money and is noisy.
+
 2. Edit `tasks/mytask/task.yaml` (the question and the grader) and `tasks/mytask/cases.jsonl` (one case per line).
 3. Check the suite:
 
@@ -41,7 +47,7 @@ To start from a finished example instead, copy `examples/tasks/capitals/` into `
 
 | Command | What it does | Key flags |
 |---|---|---|
-| `maef task new ID` | Writes `tasks/ID/task.yaml` and `cases.jsonl` with a starting template. | `--grader` (one of the six graders), `--dir` |
+| `maef task new ID` | Writes `tasks/ID/task.yaml` and `cases.jsonl` with a starting template, plus `grade.py` or `rubric.md` for `python` and `judge`. | `--grader` (`exact`, `contains`, `regex`, `number`, `choice`, `json_fields`, `python`, `command`, `judge`), `--dir` |
 | `maef task lint ID\|PATH` | Checks a suite and lists every problem. | `--json`, `--dir` |
 | `maef task preview ID\|PATH` | Shows the task text an agent gets for a seed, and the expected answers. | `--seed`, `--noise`, `--dir` |
 | `maef task import ID FILE` | Makes a suite from a local CSV or JSONL file. | `--input`, `--expected`, `--id`, `--tags`, `--grader`, `--delimiter`, `--force`, `--dir` |
@@ -68,7 +74,7 @@ maef task import qa data.csv --input question --expected answer
 - `--id` names the column that holds the case id. Without it, ids are numbered.
 - `--tags` names a column of tags. Split tags on `;` or `|`.
 - Column names must be letters, digits and underscores.
-- `--grader` takes only `exact`, `contains`, `number` or `choice`. Other graders need a hand-written `task.yaml`.
+- `--grader` takes `exact`, `contains`, `number`, `choice`, `python` or `judge`. `python` and `judge` also write a starting `grade.py` or `rubric.md` (an existing one is kept); for `judge` see the profile note under [Start in one minute](#start-in-one-minute). `command` is refused: its test checks the files an agent writes, which a table of cases cannot supply, so use `maef task new ID --grader command`. `regex` and `json_fields` need a hand-written `task.yaml`.
 - An existing suite folder is not overwritten unless you pass `--force`. `--force` replaces the two files only.
 - The command runs lint on the new suite and reports its problems.
 

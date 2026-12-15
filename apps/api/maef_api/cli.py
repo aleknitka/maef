@@ -311,7 +311,7 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--expected", required=True, metavar="COL")
     s.add_argument("--id", metavar="COL", help="column holding the case id")
     s.add_argument("--tags", metavar="COL", help="column of tags separated by ; or |")
-    s.add_argument("--grader", choices=IMPORT_GRADERS, default="exact")
+    s.add_argument("--grader", choices=(*IMPORT_GRADERS, "command"), default="exact")
     s.add_argument("--delimiter", default=",", help="CSV delimiter (default comma)")
     s.add_argument("--force", action="store_true", help="overwrite an existing suite folder's two files")
     s.add_argument("--dir", metavar="DIR", help="tasks folder (default: tasks/ in the project)")
