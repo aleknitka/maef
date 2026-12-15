@@ -1,6 +1,7 @@
 """`maef task` (B.2, maef#527): new, lint, preview, import."""
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -144,3 +145,97 @@ def test_import_refusals(proj, capsys):
     code, _, err = run(capsys, "import", "bowling", str(f), "--input", "q", "--expected", "a")
     assert code == 1 and "built-in" in err
     assert not (Path(proj) / "tasks/t1").exists()
+
+
+# --- python, command and judge graders (B.4b, maef#585) ---
+
+CODE = ("python", "command", "judge")
+
+
+def _profile(proj, name="judge-model"):
+    """A valid model profile, made from the shipped demo example, under a new id."""
+    example = next(Path(__file__).resolve().parent.parent.glob("examples/model-profiles/*.yaml"))
+    d = proj / "model-profiles"
+    d.mkdir(exist_ok=True)
+    text = example.read_text()
+    (d / f"{name}.yaml").write_text(re.sub(r"(?m)^id: .*$", f"id: {name}", text, count=1))
+
+
+def test_new_python_and_command_pass_lint_and_preview(proj, capsys):
+    for grader in ("python", "command"):
+        code, out, _ = run(capsys, "new", f"t-{grader}", "--grader", grader)
+        assert code == 0, out
+        code, out, _ = run(capsys, "lint", f"t-{grader}")
+        assert code == 0 and "warning" not in out, out
+        code, out, _ = run(capsys, "preview", f"t-{grader}")
+        assert code == 0, out
+
+
+def test_new_judge_with_and_without_profile(proj, capsys):
+    code, out, _ = run(capsys, "new", "j1", "--grader", "judge")
+    assert code == 0 and "you must set grader.profile" in out and "judging costs money" in out and "is noisy" in out
+    assert (proj / "tasks/j1/rubric.md").read_text().count("Pass only if") == 1
+    code, out, _ = run(capsys, "lint", "j1")
+    assert code == 1 and "set-your-profile" in out
+    assert out.count("no model profile") == 1  # the only problem is the placeholder profile
+    _profile(proj)
+    code, out, _ = run(capsys, "new", "j2", "--grader", "judge")
+    assert code == 0 and "'judge-model'" in out and "you must set" not in out
+    code, out, _ = run(capsys, "lint", "j2")
+    assert code == 0 and "costs money" in out, out  # a warning, not a problem
+    assert run(capsys, "preview", "j2")[0] == 0
+
+
+def test_python_scaffold_grade_function(proj, capsys):
+    import ast
+
+    run(capsys, "new", "py", "--grader", "python")
+    d = proj / "tasks/py"
+    tree = ast.parse((d / "grade.py").read_text())
+    fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef))
+    assert fn.name == "grade" and [a.arg for a in fn.args.args] == ["output", "case"]
+    assert {k.value for r in ast.walk(fn) if isinstance(r, ast.Dict) for k in r.keys} >= {"passed", "score", "note"}
+    # our own template string, not user code: run it on the three sample cases
+    from maef_api.task_cli import _GRADE_PY
+
+    ns: dict = {}
+    exec(_GRADE_PY, ns)  # noqa: S102
+    cases = [json.loads(x) for x in (d / "cases.jsonl").read_text().splitlines()]
+    assert len(cases) == 3
+    for c in cases:
+        assert ns["grade"](f"It is {c['expected']}.", c)["passed"] is True
+        assert ns["grade"]("no idea", c)["passed"] is False
+
+
+def test_command_scaffold_one_case_default_image(proj, capsys):
+    import yaml
+
+    run(capsys, "new", "cmd", "--grader", "command")
+    task = yaml.safe_load((proj / "tasks/cmd/task.yaml").read_text())
+    assert task["cases_per_run"] == 1 and "image" not in task["grader"]
+    assert "unittest" in task["grader"]["run"] and "pytest" not in task["grader"]["run"]
+    assert "image:" in (proj / "tasks/cmd/task.yaml").read_text()  # the commented pointer to a custom image
+    assert len((proj / "tasks/cmd/cases.jsonl").read_text().splitlines()) == 1
+
+
+def test_import_python_and_judge(proj, capsys):
+    f = proj / "d.jsonl"
+    f.write_text('{"q": "Capital of France?", "a": "Paris"}\n{"q": "Capital of Peru?", "a": "Lima"}\n')
+    code, out, _ = run(capsys, "import", "imp-py", str(f), "--input", "q", "--expected", "a", "--grader", "python")
+    assert code == 0 and "lint: ok" in out, out
+    assert "def grade(output, case)" in (proj / "tasks/imp-py/grade.py").read_text()
+    code, out, _ = run(capsys, "import", "imp-j", str(f), "--input", "q", "--expected", "a", "--grader", "judge")
+    assert code == 1 and "set-your-profile" in out and "costs money" in out
+    assert (proj / "tasks/imp-j/rubric.md").is_file()
+    _profile(proj)
+    code, out, _ = run(
+        capsys, "import", "imp-j", str(f), "--input", "q", "--expected", "a", "--grader", "judge", "--force"
+    )
+    assert code == 0 and "lint: ok" in out, out
+
+
+def test_import_command_refused(proj, capsys):
+    f = proj / "d.jsonl"
+    f.write_text('{"q": "x", "a": "y"}\n')
+    code, _, err = run(capsys, "import", "imp-c", str(f), "--input", "q", "--expected", "a", "--grader", "command")
+    assert code == 1 and "cannot be imported" in err and not (proj / "tasks/imp-c").exists()

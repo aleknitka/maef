@@ -96,8 +96,10 @@ def _code_problems(kind: str, g: dict) -> list[str]:
         v = g.get(key)
         if v is None and not required:
             return
-        if not isinstance(v, str) or not v.strip() or len(v) > 500:
+        if not isinstance(v, str) or not v.strip():
             out.append(f"grader.{key} is required for type {kind} (a non-empty string)")
+        elif len(v) > 500:
+            out.append(f"grader.{key} is too long ({len(v)} characters; at most 500)")
 
     if kind == "python":
         text("file")
