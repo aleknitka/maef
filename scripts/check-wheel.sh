@@ -71,7 +71,7 @@ maef init --model-id fake --base-url "http://127.0.0.1:$MODEL_PORT/v1"
 [ -f agents/research-analyst/agent.yaml ] || fail "init did not copy the starter agents"
 maef lint
 
-step "add an agent that needs only model calls (the shipped `hello` agent does this too)"
+step "add an agent that needs only model calls (the shipped hello agent does this too)"
 mkdir agents/wheel-smoke
 cat >agents/wheel-smoke/agent.yaml <<'YAML'
 schema_version: maef.dev/v1alpha1
@@ -131,5 +131,89 @@ CODE=$?
 set -e
 cat "$WORK/fail.err"
 [ "$CODE" -eq 1 ] || fail "expected exit code 1 for an unknown agent, got $CODE"
+
+# The definition digest a run recorded: the `run.manifest` event of the run.
+run_digest() {
+  maef events "$1" --json | python3 -c '
+import json, sys
+for line in sys.stdin:
+    line = line.strip()
+    if not line:
+        continue
+    event = json.loads(line)
+    if event.get("type") == "run.manifest":
+        print(event["payload"]["definition_digest"])
+        break
+'
+}
+
+step "release the smoke agent offline (release notes and a tag, as promote and tag leave them)"
+TOOL_PYTHON="$(ls "$UV_TOOL_DIR"/*/bin/python | head -n 1)"
+RELEASE_DIGEST="$("$TOOL_PYTHON" -c '
+from maef_api.experiments import project_definitions
+print(project_definitions(".").resolve("wheel-smoke").definition_digest)
+')"
+FIRST_DIGEST="$(run_digest "$RUN_ID")"
+[ "$RELEASE_DIGEST" = "$FIRST_DIGEST" ] || fail "run digest $FIRST_DIGEST is not the pinned $RELEASE_DIGEST"
+mkdir agents/wheel-smoke/RELEASES
+printf '# wheel-smoke v1\n\n- definition digest: %s\n- evidence: experiment wheel-check-1, arm b (better), arm digest %s\n- gate: none (first release)\n' \
+  "$RELEASE_DIGEST" "$RELEASE_DIGEST" >agents/wheel-smoke/RELEASES/v1.md
+git add agents/wheel-smoke
+git -c user.name=check-wheel -c user.email=check-wheel@localhost -c commit.gpgsign=false commit --quiet -m "Release wheel-smoke v1"
+git tag agent/wheel-smoke/v1
+
+step "bundle the release, install it into a second empty folder, and run it there"
+maef agent bundle wheel-smoke@v1 -o "$WORK/wheel-smoke.tar"
+maef agent bundle wheel-smoke@v1 -o "$WORK/wheel-smoke-layout"
+[ -f "$WORK/wheel-smoke-layout/oci-layout" ] || fail "the bundle folder has no oci-layout"
+PROJECT2="$WORK/project2"
+mkdir "$PROJECT2"
+cd "$PROJECT2"
+maef init --model-id fake --base-url "http://127.0.0.1:$MODEL_PORT/v1"
+maef agent install "$WORK/wheel-smoke.tar" | tee "$WORK/install.txt"
+grep -q 'tool calling' "$WORK/install.txt" || fail "install did not say which model capability is needed"
+git add -A
+git -c user.name=check-wheel -c user.email=check-wheel@localhost -c commit.gpgsign=false commit --quiet -m "Install wheel-smoke v1"
+maef lint
+for pid in "${PIDS[@]}"; do
+  # keep the fake model (the first pid); stop the first project's API and worker
+  [ "$pid" = "${PIDS[0]}" ] || { kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; }
+done
+PIDS=("${PIDS[0]}")
+API_PORT="$(free_port)"
+export MAEF_API_URL="http://127.0.0.1:$API_PORT"
+MAEF_API_TOKEN="$(maef admin token create --name wheel-check-2 --scopes read,runs:write 2>/dev/null)"
+export MAEF_API_TOKEN
+MAEF_WORKER_CREDENTIAL="$(maef admin worker create --id wheel-worker-2 2>/dev/null)"
+export MAEF_WORKER_CREDENTIAL
+MAEF_EXECUTION_ENABLED=1 maef api --port "$API_PORT" >"$WORK/api2.log" 2>&1 &
+PIDS+=("$!")
+wait_for "maef agents" "$WORK/api2.log"
+maef worker >"$WORK/worker2.log" 2>&1 &
+PIDS+=("$!")
+RESULT2="$(maef run wheel-smoke "What time is it?" --wait --timeout 90 --json)" || {
+  sed 's/^/  api    | /' "$WORK/api2.log" >&2
+  sed 's/^/  worker | /' "$WORK/worker2.log" >&2
+  fail "maef run on the installed bundle exited non-zero"
+}
+RUN2_ID="$(printf '%s' "$RESULT2" | python3 -c 'import json, sys; d = json.load(sys.stdin); assert d["status"] == "succeeded", d; print(d["run_id"])')"
+INSTALLED_DIGEST="$(run_digest "$RUN2_ID")"
+[ "$INSTALLED_DIGEST" = "$FIRST_DIGEST" ] || fail "installed run digest $INSTALLED_DIGEST differs from the release $FIRST_DIGEST"
+echo "definition digest of the installed run matches the release: $INSTALLED_DIGEST"
+
+step "a damaged bundle is refused"
+mkdir "$WORK/bad"
+cp -r "$WORK/wheel-smoke-layout" "$WORK/bad/layout"
+VICTIM="$(ls -S "$WORK"/bad/layout/blobs/sha256/* | head -n 1)"
+printf 'x' >>"$VICTIM"
+mkdir "$WORK/project3"
+set +e
+maef agent install "$WORK/bad/layout" --dir "$WORK/project3" 2>"$WORK/bad.err"
+CODE=$?
+set -e
+cat "$WORK/bad.err"
+[ "$CODE" -eq 1 ] || fail "expected exit code 1 for a damaged bundle, got $CODE"
+grep -q 'checksum mismatch' "$WORK/bad.err" || fail "the damaged bundle was not refused with a checksum error"
+[ -z "$(ls -A "$WORK/project3")" ] || fail "a refused install wrote files"
 
 printf '\ncheck-wheel: OK\n'
