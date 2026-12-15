@@ -157,6 +157,9 @@ Like Terraform's configuration, lock file and state.
   - moves aliases, and only with evidence (section 5).
 - There is no rollback of a partial apply, as in Terraform. Re-running apply converges, because each step is idempotent.
 - **Invariant:** after `apply`, `plan` prints no changes and exits 0. A test enforces this in A.3.
+- **Implemented in A.3 (maef#478):** `maef plan`, `maef apply` and `maef state` (apps/api/maef_api/plan.py); the
+  state is the ledger's `artifact_state` table. A component change is a new agent build, so the agent version must
+  be bumped too - the agent artifact digest covers its lock fragment.
 
 ### 4. OCI layout
 

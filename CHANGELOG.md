@@ -38,6 +38,11 @@ Phase 1 of the roadmap: runs you can trust.
   ("did it help, or was it noise?"), the demo as its first command and a 3-step path, with the doc links trimmed to
   the user-facing pages. `experiments/examples/hello-ab.yaml` is the shipped 2-run example, and
   `tests/test_quickstart.py` runs every local command block of both pages (and fails on an unaccounted one).
+- Plan, apply and state (A.3, maef#478): `maef plan [-out FILE] [--repo REGISTRY/REPO] [--detailed-exitcode]` diffs
+  the declared components and agents against what was published - and the registry tags - with Terraform-style
+  marks and exit codes (0/2/1); `maef apply PLAN` pushes exactly a saved plan (refusing a stale one or an immutable
+  version), refreshes `maef.lock` and records the state in the ledger's `artifact_state` table, which
+  `maef state list|show` reads.
 
 ### Fixed
 

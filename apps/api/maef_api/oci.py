@@ -596,7 +596,7 @@ def agent_artifact(
         }
     )
     lock_bytes = canonical_json(fragment)
-    digest = _agent_digest(raw, lock_bytes)
+    digest = agent_digest(raw, lock_bytes)
     annotations = {
         ANNOTATION_CREATED: created or rfc3339(),
         **_source_annotations(agent_yaml),
@@ -608,7 +608,7 @@ def agent_artifact(
     return Artifact("agent", definition.id, definition.version, digest, layers, annotations), lock_bytes
 
 
-def _agent_digest(agent_yaml: bytes, lock: bytes) -> str:
+def agent_digest(agent_yaml: bytes, lock: bytes) -> str:
     """The agent artifact digest: sha256 over the two layers, as components.py hashes a tree."""
     h = hashlib.sha256()
     for name, data in (("agent.yaml", agent_yaml), ("lock", lock)):
@@ -647,7 +647,7 @@ class PushResult:
         return [f"{state} {self.reference} ({self.digest}, manifest {self.manifest_digest})"]
 
 
-def _push_manifest(client: RegistryClient, reference: Reference, artifact: Artifact) -> PushResult:
+def push_artifact(client: RegistryClient, reference: Reference, artifact: Artifact) -> PushResult:
     """Push the layers, then the manifest; a tag that already holds this content is left alone, and a tag holding
     different content is refused (a version is immutable)."""
     manifest = artifact.manifest()
@@ -677,7 +677,7 @@ def push_component(
     if not reference.tag:
         raise OciError("a push needs a tag (<registry>/<repo>:<version>)")
     client = client or RegistryClient(reference.registry)
-    return _push_manifest(client, reference, component_artifact(path, created=created))
+    return push_artifact(client, reference, component_artifact(path, created=created))
 
 
 def push_agent(
@@ -710,7 +710,7 @@ def push_agent(
         entries.append({**entry, "reference": str(component_target), "manifest": result.manifest_digest})
     fragment = canonical_json({"version": 1, "components": entries})
     final, _ = agent_artifact(path, project=project, created=created, lock=fragment)
-    agent = _push_manifest(client, reference, final)
+    agent = push_artifact(client, reference, final)
     return PushResult(agent.reference, agent.digest, agent.manifest_digest, agent.pushed, tuple(pushes))
 
 
@@ -918,7 +918,7 @@ def _verify(kind: str, dest: Path, digest: str) -> None:
     if kind == "agent":
         agent_yaml = (dest / "agent.yaml").read_bytes()
         lock = (dest / "maef.lock.fragment.json").read_bytes()
-        actual = _agent_digest(agent_yaml, lock)
+        actual = agent_digest(agent_yaml, lock)
     else:
         loaded = load_component(dest)
         actual = loaded.digest

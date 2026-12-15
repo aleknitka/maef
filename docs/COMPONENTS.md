@@ -151,6 +151,30 @@ maef alias history research-analyst champion
   which `maef alias history` reads.
 - `--to` is the artifact reference (`REGISTRY/REPO:TAG` or `@sha256:...`, or a bare digest with `--repo`).
 
+### Plan, apply and state
+
+`maef plan` compares what the project declares now with what was published, and shows the diff:
+
+```console
+maef plan --repo 127.0.0.1:5000/maef --detailed-exitcode
++ create component/skill/tdd - -> 1.0.0 sha256:848d...
++ create agent/research-analyst - -> 0.1.0 sha256:5caa...  (affected by component/skill/tdd)
+Plan: 2 to change. Apply it with: maef apply maef.plan.json
+```
+
+- Each address is `component/<kind>/<name>` or `agent/<id>`, marked `+ create`, `~ update`, `- remove` or
+  `= unchanged`. An agent whose components changed lists them, so a skill edit shows which agents it affects.
+- `--repo REGISTRY/REPO` also reads the registry: a version that already exists there with different content is a
+  `! conflict` (exit 1) - a version is immutable, so bump it.
+- `--detailed-exitcode` follows Terraform: 0 no changes, 2 changes, 1 error.
+- `maef plan -out p.plan` saves the plan; `maef apply p.plan` applies exactly it (the default file is
+  `maef.plan.json`): it pushes the new versions, refreshes `maef.lock`, and records the state. If the registry
+  changed since planning, apply refuses the plan as stale. After an apply, `maef plan` reports no changes.
+- `maef state list` shows every published artifact; `maef state show <address>` adds its registry reference, the
+  aliases pointing at it, and the experiments and recent runs that used it.
+- The state lives in the project's ledger (`artifact_state`), next to the run history, not in a separate file.
+  Without `--repo`, apply only records the state and refreshes the lock.
+
 ## The run manifest
 
 `conditions.agent.components` lists every component the agent uses, and is omitted when the agent lists none:

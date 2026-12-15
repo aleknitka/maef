@@ -236,6 +236,61 @@ def test_alias_moves_with_evidence_and_oras_discovers_it(zot, tmp_path, monkeypa
     assert experiment in printed and pushed.manifest_digest in printed and "tester" in printed
 
 
+def test_plan_apply_state_round_trip_on_zot(zot, tmp_path, monkeypatch, capsys):
+    from maef_api.cli import main
+    from maef_api.ledger import Ledger
+    from maef_api.oci import RegistryClient
+    from test_api import PROFILE
+    from test_components import skill, write
+
+    project = tmp_path / "project"
+    write(project / "maef.toml", "")
+    write(project / "model-profiles" / "local-default.yaml", PROFILE.format(id="local-default", extra=""))
+    skill(project)
+    agent_yaml = (
+        "schema_version: maef.dev/v1alpha1\n"
+        "id: demo\nversion: 0.1.0\ndisplay_name: Demo\ndescription: Plan probe.\n"
+        "components: [skill/tdd@1.0.0]\n"
+    )
+    write(project / "agents" / "demo" / "agent.yaml", agent_yaml)
+    (project / "runs").mkdir()
+    Ledger.open(project / "runs" / "maef.db")
+    monkeypatch.setenv("MAEF_HOME", str(project))
+    repo = f"{zot}/maef-test/plan"
+    first, second, third = (tmp_path / n for n in ("first.plan", "second.plan", "third.plan"))
+
+    planned = main(["plan", "--repo", repo, "--plain-http", "-out", str(first), "--detailed-exitcode"])
+    assert planned == 2, capsys.readouterr().err
+    assert main(["apply", str(first), "--plain-http"]) == 0
+    assert main(["plan", "--repo", repo, "--plain-http", "--detailed-exitcode"]) == 0  # the invariant: no changes
+
+    capsys.readouterr()
+    assert main(["state", "list"]) == 0
+    listed = capsys.readouterr().out
+    assert "agent/demo" in listed and repo in listed
+    assert main(["state", "show", "component/skill/tdd"]) == 0
+    assert "digest" in capsys.readouterr().out
+
+    # a version that already exists with different content is refused
+    write(project / "skills" / "tdd" / "SKILL.md", "---\nname: tdd\ndescription: Test first.\n---\nChanged.\n")
+    assert main(["plan", "--repo", repo, "--plain-http", "--detailed-exitcode"]) == 1
+
+    # bump the versions (a component change is a new agent build): a normal update, planned...
+    write(project / "skills" / "tdd" / "component.yaml", "kind: skill\nname: tdd\nversion: 1.0.1\ndescription: TDD.\n")
+    write(
+        project / "agents" / "demo" / "agent.yaml",
+        agent_yaml.replace("1.0.0", "1.0.1").replace("version: 0.1.0", "version: 0.2.0"),
+    )
+    assert main(["plan", "--repo", repo, "--plain-http", "-out", str(second), "--detailed-exitcode"]) == 2
+    # ...then someone publishes that version before the apply: the plan is stale and refused
+    push_component(project / "skills" / "tdd", f"{repo}/components/skill/tdd:1.0.1", client=RegistryClient(zot))
+    assert main(["apply", str(second), "--plain-http"]) == 1
+    # a fresh plan converges
+    assert main(["plan", "--repo", repo, "--plain-http", "-out", str(third), "--detailed-exitcode"]) == 2
+    assert main(["apply", str(third), "--plain-http"]) == 0
+    assert main(["plan", "--repo", repo, "--plain-http", "--detailed-exitcode"]) == 0
+
+
 def test_push_pull_resolve_and_run_on_the_fake_model(zot, tmp_path):
     from maef_api.adapters.base import ModelResponse
     from maef_api.definitions import Definitions

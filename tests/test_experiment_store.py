@@ -328,6 +328,6 @@ def test_an_existing_database_gains_the_tables(tmp_path):
     exp_id = create(ledger)
     assert ledger.get_experiment(exp_id) is not None
     with sqlite3.connect(path) as check:
-        assert check.execute("PRAGMA user_version").fetchone()[0] == len(MIGRATIONS) == 20
+        assert check.execute("PRAGMA user_version").fetchone()[0] == len(MIGRATIONS)
         cols = {r[1] for r in check.execute("PRAGMA table_info(runs)")}
     assert {"experiment_id", "experiment_arm", "experiment_seed", "experiment_attempt"} <= cols

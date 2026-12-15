@@ -270,6 +270,18 @@ MIGRATIONS = [
     );
     CREATE INDEX alias_moves_target ON alias_moves (agent, alias);
     """,
+    """
+    CREATE TABLE artifact_state (
+        address TEXT PRIMARY KEY,
+        kind TEXT NOT NULL,
+        name TEXT NOT NULL,
+        version TEXT NOT NULL,
+        digest TEXT NOT NULL,
+        manifest_digest TEXT NOT NULL,
+        reference TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    );
+    """,
 ]
 
 _MIGRATION_LOCK = 727_001  # pg_advisory_xact_lock key: serialises concurrent first starts

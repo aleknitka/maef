@@ -11,7 +11,6 @@ import pytest
 import yaml
 
 from maef_api import main
-from maef_api._sql_postgres import MIGRATIONS as PG_MIGRATIONS
 from maef_api.artifacts import InMemoryArtifactStore
 from maef_api.cli import main as cli_main
 from maef_api.experiments import ExperimentSpec, plan_runs
@@ -355,7 +354,7 @@ def test_experiment_report_is_stored_listed_and_downloadable_by_digest(store):
 
 
 def test_experiment_report_table_and_migrations_on_both_backends(store, tmp_path):
-    assert len(MIGRATIONS) == 20 and len(PG_MIGRATIONS) == 13
+    assert len(MIGRATIONS) >= 14  # the slice below
     exp = build_experiment(store, seeds=(1,), noises=(0,), repeats=1, splits=None)
     store.record_experiment_report(exp, "sha256:" + "a" * 64, "json", {"m": 1, "x": None})
     store.record_experiment_report(exp, "sha256:" + "a" * 64, "json", {"m": 2})  # idempotent: the first row stays

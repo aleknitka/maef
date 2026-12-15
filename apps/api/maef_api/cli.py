@@ -293,6 +293,20 @@ def _parser() -> argparse.ArgumentParser:
         help="move the named references (all when none are named) to the newest local version within the constraint",
     )
     s.add_argument("--check", action="store_true", help="exit 1 if maef.lock is stale or missing; write nothing")
+    s = sub.add_parser("plan", help="show what would change (registry, state, lock), like terraform plan")
+    s.add_argument("--repo", metavar="REGISTRY/REPO", help="also read the registry, and push there on apply")
+    s.add_argument("-out", "--out", metavar="FILE", help="save the plan for `maef apply`")
+    s.add_argument(
+        "--detailed-exitcode", action="store_true", help="exit 2 when there are changes, 0 when none, 1 on error"
+    )
+    s.add_argument("--plain-http", action="store_true", help="use http, not https (a local Zot)")
+    s = sub.add_parser("apply", help="apply a saved plan: push versions, refresh the lock, record the state")
+    s.add_argument("plan", metavar="PLAN", nargs="?", default="maef.plan.json")
+    s.add_argument("--plain-http", action="store_true", help="use http, not https (a local Zot)")
+    st = sub.add_parser("state", help="what this project has published").add_subparsers(dest="state_cmd", required=True)
+    st.add_parser("list", help="every recorded artifact")
+    s = st.add_parser("show", help="one address: digest, reference, aliases, experiments, runs")
+    s.add_argument("address", metavar="ADDRESS", help="component/<kind>/<name> or agent/<id>")
     a = sub.add_parser("alias", help="registry aliases: movable pointers, moved with evidence").add_subparsers(
         dest="alias_cmd", required=True
     )
@@ -1230,6 +1244,80 @@ def _lock(args) -> int:
     return EXIT_OK
 
 
+def _plan(args) -> int:
+    from .experiments import project_definitions
+    from .oci import OciError, RegistryClient
+    from .plan import PlanError, build_plan, save_plan
+
+    root = project_root()
+    definitions = project_definitions(root)
+    client = (
+        RegistryClient(args.repo.split("/")[0], plain_http=True if args.plain_http else None) if args.repo else None
+    )
+    try:
+        plan = build_plan(definitions, _open_ledger(), registry=args.repo, client=client)
+    except (PlanError, OciError) as exc:
+        _err(f"error: {exc}")
+        return EXIT_FAILURE
+    for line in plan.render():
+        print(line)
+    if args.out:
+        save_plan(plan, Path(args.out))
+        _err(f"wrote {args.out}")
+    if plan.conflicts:
+        return EXIT_FAILURE
+    return 2 if args.detailed_exitcode and plan.changes else EXIT_OK
+
+
+def _apply(args) -> int:
+    from . import lockfile
+    from .experiments import project_definitions
+    from .oci import OciError, RegistryClient
+    from .plan import PlanError, apply_plan, load_plan
+
+    ledger = _open_ledger()
+    if ledger is None:
+        _err("error: no ledger yet: apply records the state there")
+        return EXIT_FAILURE
+    try:
+        plan = load_plan(Path(args.plan))
+        client = (
+            RegistryClient(plan.registry.split("/")[0], plain_http=True if args.plain_http else None)
+            if plan.registry
+            else None
+        )
+        lines = apply_plan(plan, project_definitions(project_root()), ledger, client=client)
+    except (PlanError, OciError, lockfile.LockError, lockfile.LockingError) as exc:
+        _err(f"error: {exc}")
+        return EXIT_FAILURE
+    for line in lines:
+        _err(line)
+    return EXIT_OK
+
+
+def _state(args) -> int:
+    from .plan import PlanError, show_state
+
+    ledger = _open_ledger()
+    if ledger is None:
+        _err("error: no ledger yet")
+        return EXIT_FAILURE
+    if args.state_cmd == "list":
+        rows = ledger.artifact_state()
+        if not rows:
+            _err("nothing recorded")
+        for row in rows:
+            print(f"{row['address']} {row['version']} {row['digest'][:19]}... {row['reference']}")
+        return EXIT_OK
+    try:
+        for line in show_state(args.address, ledger):
+            print(line)
+    except PlanError as exc:
+        _err(f"error: {exc}")
+        return EXIT_FAILURE
+    return EXIT_OK
+
+
 def _schema_export(args) -> int:
     from .schemas import check_schemas, default_check_dir, schemas_dir, write_schemas
 
@@ -1629,6 +1717,12 @@ def main(argv: list[str] | None = None, client: MaefClient | None = None) -> int
             return _registry(args)
         if args.cmd == "lock":
             return _lock(args)
+        if args.cmd == "plan":
+            return _plan(args)
+        if args.cmd == "apply":
+            return _apply(args)
+        if args.cmd == "state":
+            return _state(args)
         if args.cmd == "alias":
             return _alias(args)
         if args.cmd == "schema":

@@ -1359,6 +1359,88 @@ class Ledger:
             ).fetchall()
         return [{**dict(r), "forced": bool(r["forced"])} for r in rows]
 
+    # --- artifact state (A.3): what this project has published ---
+
+    def set_artifact_state(
+        self,
+        *,
+        address: str,
+        kind: str,
+        name: str,
+        version: str,
+        digest: str,
+        manifest_digest: str,
+        reference: str,
+    ) -> None:
+        """Record (or update) one published artifact. The registry holds the content; this is the local record of
+        what was published, by address (`component/skill/tdd`, `agent/research-analyst`)."""
+        with self._transaction() as conn:
+            conn.execute(
+                "INSERT INTO artifact_state (address, kind, name, version, digest, manifest_digest, reference, "
+                "updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (address) DO UPDATE SET "
+                "kind=excluded.kind, name=excluded.name, version=excluded.version, digest=excluded.digest, "
+                "manifest_digest=excluded.manifest_digest, reference=excluded.reference, "
+                "updated_at=excluded.updated_at",
+                (address, kind, name, version, digest, manifest_digest, reference, now()),
+            )
+
+    def artifact_state(self, address: str | None = None) -> builtins.list[dict]:
+        """The recorded artifacts, one address or all, by address."""
+        with self.connect() as conn:
+            if address is None:
+                rows = conn.execute("SELECT * FROM artifact_state ORDER BY address").fetchall()
+            else:
+                rows = conn.execute("SELECT * FROM artifact_state WHERE address=?", (address,)).fetchall()
+        return [dict(r) for r in rows]
+
+    def forget_artifact_state(self, address: str) -> None:
+        """Drop the record of an artifact that is no longer declared (the registry keeps its content)."""
+        with self._transaction() as conn:
+            conn.execute("DELETE FROM artifact_state WHERE address=?", (address,))
+
+    def alias_moves_of_digest(self, digest: str) -> builtins.list[dict]:
+        """The latest move of each alias that ended on `digest`."""
+        with self.connect() as conn:
+            rows = conn.execute("SELECT * FROM alias_moves WHERE to_digest=? ORDER BY seq DESC", (digest,)).fetchall()
+        latest: dict[tuple[str, str], dict] = {}
+        for row in rows:
+            latest.setdefault((row["agent"], row["alias"]), {**dict(row), "forced": bool(row["forced"])})
+        return sorted(latest.values(), key=lambda r: (r["agent"], r["alias"]))
+
+    def experiments_using(
+        self, *, agent: str | None = None, digest: str | None = None, limit: int = 200
+    ) -> builtins.list[str]:
+        """Experiment ids that used an agent (the experiment index) or mention a digest in their stored spec or
+        arms. The digest scan is over the newest `limit` experiments, in Python, so it works on every backend."""
+        found: set[str] = set()
+        with self.connect() as conn:
+            if agent is not None:
+                rows = conn.execute(
+                    "SELECT experiment_id FROM experiment_index WHERE kind='agent' AND value=?",
+                    (agent,),
+                ).fetchall()
+                found |= {r["experiment_id"] for r in rows}
+            if digest is not None:
+                rows = conn.execute(
+                    f"SELECT id, spec_yaml, arms FROM experiments ORDER BY created_at DESC LIMIT {int(limit)}"
+                ).fetchall()
+                found |= {r["id"] for r in rows if digest in str(r["spec_yaml"]) or digest in str(r["arms"])}
+        return sorted(found)
+
+    def runs_using(self, *, agent: str | None = None, digest: str | None = None, limit: int = 10) -> builtins.list[str]:
+        """Recent runs of an agent, or recent runs whose stored task mentions a digest (the pinned components
+        are inside the task JSON; the scan is in Python so it works on every backend)."""
+        with self.connect() as conn:
+            if agent is not None:
+                rows = conn.execute(
+                    "SELECT id, status FROM runs WHERE agent_id=? ORDER BY created_at DESC LIMIT ?",
+                    (agent, limit),
+                ).fetchall()
+                return [f"{r['id']} ({r['status']})" for r in rows]
+            rows = conn.execute("SELECT id, status, task FROM runs ORDER BY created_at DESC LIMIT 1000").fetchall()
+        hits = [f"{r['id']} ({r['status']})" for r in rows if r["task"] and digest and digest in str(r["task"])]
+        return hits[:limit]
+
     # --- observability (step 14) ---
 
     def unexported_runs(self, limit: int = 20) -> builtins.list[str]:
