@@ -8,7 +8,7 @@ definition files and preview a delegation. It is read-only today.
 ```bash
 cd apps/studio
 npm install
-npm run dev        # http://127.0.0.1:5173, proxying /api and /health to 127.0.0.1:8000
+npm run dev        # http://127.0.0.1:5173, proxying /api and /health to 127.0.0.1:8765
 ```
 
 Start the API first (`make api` from the repository root), or Studio shows its error state.

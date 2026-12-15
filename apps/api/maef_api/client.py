@@ -19,7 +19,7 @@ from urllib.parse import quote, urlencode, urlparse
 from .adapters.http import opener
 from .egress import EgressDenied, EgressPolicy
 
-DEFAULT_URL = "http://127.0.0.1:8000"
+DEFAULT_URL = "http://127.0.0.1:8765"
 TERMINAL_STATUSES = ("succeeded", "failed", "cancelled")
 TERMINAL_EVENTS = ("task.succeeded", "task.failed", "task.cancelled")
 RESULT_NAME = "output.md"

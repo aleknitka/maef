@@ -10,6 +10,12 @@ Phase 1 of the roadmap: runs you can trust.
 ### Added
 
 - `maef demo` (U.2, maef#520): a one-minute, offline two-arm experiment on a built-in fake model (`api_dialect: demo`, refused by the ordinary API and worker) with a container-free `demo` task family; prints the report, a short "how to read this" and next steps. `--keep`, `--seeds`, `--repeats`, `--json`.
+- First-run fixes (U.7, maef#525): `maef doctor` (OK/WARN/FAIL checks with a fix line; `--containers`, `--remote`, `--json`), a
+  container-free starter agent `hello`, one default API port (8765) with `make api PORT=`, `maef lint --strict`, and worker
+  log lines that name the URL and HTTP status and back off up to 60 s. `maef lint` now warns (not errors) about a missing
+  model profile in an experiment spec; the example specs use `split: dev`; `init` prints the same next steps as the docs
+  and no longer claims the container runtime works; a failed run with `mcp_unavailable` points at `maef doctor --containers`.
+
 - Components (A.1, maef#475): versioned, content-addressed skills, prompts, plugins, MCP servers, model profiles and
   sandbox profiles (`apps/api/maef_api/components.py`, docs/COMPONENTS.md). `maef component digest|lint`, an optional
   `components:` list in `agent.yaml` and `conditions.agent.components` in the run manifest, both omitted when empty so

@@ -93,18 +93,28 @@ Windows, add `--base-url http://<windows-ip>:11434/v1` (find the IP with `ip rou
 Now create access keys and start the two processes:
 
 ```bash
-export MAEF_API_TOKEN=$(maef admin token create --name me --scopes read,runs:write)
+export MAEF_API_TOKEN=$(maef admin token create --name me --scopes read,runs:write,experiments:write)
 export MAEF_WORKER_CREDENTIAL=$(maef admin worker create --id worker-1)
 
 MAEF_EXECUTION_ENABLED=1 MAEF_ALLOW_DIRTY=1 make api    # terminal 1: the API
 make worker                                             # terminal 2: the worker (same exports)
 ```
 
-And give an agent a task:
+The API listens on port 8765 (`make api PORT=9000` changes it; then set `MAEF_API_URL=http://127.0.0.1:9000` for the
+worker and the CLI). And give the starter agent a task. `hello` needs only the model: no container, no MCP server.
+
+```bash
+maef run hello "What time is it?" --wait
+```
+
+Next, `research-analyst` reads web pages through an MCP `fetch` server, so it needs a working container runtime:
 
 ```bash
 maef run research-analyst "Summarise what HTTP caching headers do" --wait
 ```
+
+Something not working? `maef doctor` checks the project, model server, API port and tokens (add `--containers` to
+test Podman or Docker with a tiny container).
 
 Prefer a screen? Run `make tui` for the terminal interface (needs [Bun](https://bun.sh); `cd apps/tui && bun install`
 once).
@@ -299,7 +309,7 @@ Commands below are written as `maef ...`; inside the checkout run them as `uv ru
 3. **Create the keys** the API and the worker authenticate with:
 
    ```bash
-   export MAEF_API_TOKEN=$(maef admin token create --name me --scopes read,runs:write)
+   export MAEF_API_TOKEN=$(maef admin token create --name me --scopes read,runs:write,experiments:write)
    export MAEF_WORKER_CREDENTIAL=$(maef admin worker create --id worker-1)
    ```
 
@@ -311,9 +321,17 @@ Commands below are written as `maef ...`; inside the checkout run them as `uv ru
    ```
 
    `MAEF_EXECUTION_ENABLED=1` is what allows runs to start; without it the API answers 501.
-   `MAEF_ALLOW_DIRTY=1` allows a checkout with uncommitted changes.
+   `MAEF_ALLOW_DIRTY=1` allows a checkout with uncommitted changes. The API listens on port 8765
+   (`make api PORT=9000` changes it; set `MAEF_API_URL` to match for the worker and the CLI).
 
-5. **Give an agent a task.**
+5. **Give the starter agent a task.** `hello` needs only the model: no container, no MCP server.
+
+   ```bash
+   maef run hello "What time is it?" --wait
+   ```
+
+   Next, try `research-analyst`. It reads web pages through an MCP `fetch` server, so it needs a working container
+   runtime (check with `maef doctor --containers`):
 
    ```bash
    maef run research-analyst "Summarise what HTTP caching headers do" --wait
@@ -453,6 +471,11 @@ Every command takes `-h`; `maef <group> <command> -h` prints its options.
 | The worker starts but no run moves | It has no credential (`MAEF_WORKER_CREDENTIAL`) or the API is not reachable. |
 | `429 budget_exhausted` | The run or the account is out of tokens: raise the budget or reset the account period. |
 | `sandbox_unavailable` | No usable container runtime, or a rootless requirement the runtime does not meet (see SECURITY.md). |
+| `Address already in use` from `make api` | Port 8765 belongs to another program. Run `make api PORT=9000` and `export MAEF_API_URL=http://127.0.0.1:9000` in the worker's and CLI's shell. `maef doctor` shows who answers. |
+| The worker logs `connection_error`, `HTTP 404` or `HTTP 401` with a URL | It backs off (2 s up to 60 s) and keeps trying. Connection error: the API is not running or `MAEF_API_URL` has the wrong port. 404: another program owns that port. 401: wrong `MAEF_WORKER_CREDENTIAL`. |
+| `run failed: mcp_unavailable:fetch` | The agent needs an MCP server in a container and the container runtime failed. Run `maef doctor --containers`, or try the `hello` agent, which needs none. |
+| Podman: `netavark` / `nft` error | Podman networking needs nftables. Install it (`sudo apt install nftables`), then run `maef doctor --containers`. |
+| `maef lint` warns `Model profile not found` for an example experiment | `maef init` writes only `local-default`. Copy `examples/model-profiles/openrouter.yaml` to `model-profiles/` or run `maef init --backend openrouter`. `maef lint --strict` makes this an error. |
 | The model call fails with a connection error | The model server is not running, or the profile's URL is wrong. |
 | The run has no transcript | The worker was not started with `MAEF_RECORD_TRANSCRIPT=1`; transcripts are opt-in. |
 
@@ -2002,9 +2025,14 @@ send no token, and never grants `admin`.
 ## 4. Start the API and a worker
 
 ```bash
-MAEF_EXECUTION_ENABLED=1 make api    # terminal 1, http://127.0.0.1:8000 (docs at /docs)
+MAEF_EXECUTION_ENABLED=1 make api    # terminal 1, http://127.0.0.1:8765 (docs at /docs)
 make worker                          # terminal 2, with MAEF_WORKER_CREDENTIAL exported
 ```
+
+The default port is 8765 everywhere (`maef api --port`, `make api PORT=9000`, `MAEF_API_URL`, the TUI and Studio).
+`maef doctor [--containers] [--remote] [--json]` checks the setup: Python and uv, project files, the local model
+server (loopback only unless `--remote`), the container runtime (`--containers` runs a tiny container), the API port
+and the tokens. It prints OK, WARN or FAIL with a one-line fix and exits 1 on any FAIL.
 
 - `maef api --host` refuses a non-loopback `--host` such as `0.0.0.0` unless TLS is configured with
   `--ssl-certfile` and `--ssl-keyfile`. For a reverse proxy that terminates TLS, set `MAEF_ALLOW_INSECURE_BIND=1`
@@ -2015,7 +2043,7 @@ make worker                          # terminal 2, with MAEF_WORKER_CREDENTIAL e
 - Without `MAEF_EXECUTION_ENABLED=1` the API only previews runs (useful for browsing).
 - Runs pin the agent's Git revision. With uncommitted changes in `agents/` the API refuses the run unless
   `MAEF_ALLOW_DIRTY=1` (fine for development; the run is marked `dirty`).
-- The worker finds the API at `MAEF_API_URL` (default `http://127.0.0.1:8000`; set `MAEF_API_ALLOW_PRIVATE=1` for a
+- The worker finds the API at `MAEF_API_URL` (default `http://127.0.0.1:8765`; set `MAEF_API_ALLOW_PRIVATE=1` for a
   LAN address). Model keys (`env:NAME`) are read from the **worker's** environment; the API never sends secrets.
 - Ctrl+C on the worker finishes the current run first. If a worker disappears, its run fails as `worker_lost` after
   the lease runs out (`MAEF_LEASE_SECONDS`, default 60) and the full reservation is charged.
@@ -2044,11 +2072,11 @@ maef get sha256:<digest> -o out.bin          # downloads and checks the fingerpr
 `Enter` select; in a new run `Tab` next field, `ctrl+p` preview, `ctrl+s` submit; in a run `c` cancel, `r` result,
 `a` artifacts; `Esc` back; `q` quit. Works over SSH and in WSL2, macOS and Linux terminals.
 
-**HTTP:** the API is documented at http://127.0.0.1:8000/docs. Live events are server-sent events:
+**HTTP:** the API is documented at http://127.0.0.1:8765/docs. Live events are server-sent events:
 
 ```bash
-curl -N -H "Authorization: Bearer $MAEF_API_TOKEN" http://127.0.0.1:8000/api/v1/runs/$RUN_ID/events
-curl -X POST -H "Authorization: Bearer $MAEF_API_TOKEN" http://127.0.0.1:8000/api/v1/runs/$RUN_ID/cancel
+curl -N -H "Authorization: Bearer $MAEF_API_TOKEN" http://127.0.0.1:8765/api/v1/runs/$RUN_ID/events
+curl -X POST -H "Authorization: Bearer $MAEF_API_TOKEN" http://127.0.0.1:8765/api/v1/runs/$RUN_ID/cancel
 ```
 
 Reconnect with the header `Last-Event-ID: <last seq>` to continue where you left off. A queued run cancels at once;
@@ -2790,7 +2818,7 @@ A coding assistant can hand tasks to MAEF agents through a small MCP gateway. Th
 MCP servers, secrets or instructions.
 
 ```bash
-claude mcp add maef --env MAEF_API_URL=http://127.0.0.1:8000 --env MAEF_API_TOKEN=$MAEF_API_TOKEN -- maef mcp
+claude mcp add maef --env MAEF_API_URL=http://127.0.0.1:8765 --env MAEF_API_TOKEN=$MAEF_API_TOKEN -- maef mcp
 ```
 
 Codex (`~/.codex/config.toml`):
@@ -2799,7 +2827,7 @@ Codex (`~/.codex/config.toml`):
 [mcp_servers.maef]
 command = "maef"
 args = ["mcp"]
-env = { MAEF_API_URL = "http://127.0.0.1:8000", MAEF_API_TOKEN = "<token>" }
+env = { MAEF_API_URL = "http://127.0.0.1:8765", MAEF_API_TOKEN = "<token>" }
 ```
 
 Agent output is treated as untrusted: the gateway wraps it in `<maef-result-NONCE run_id=... status=...>` ... `</maef-result-NONCE>` (a fresh random
@@ -2875,7 +2903,7 @@ More: [BUDGETS_OBSERVABILITY.md](BUDGETS_OBSERVABILITY.md).
 | `MAEF_AUTHORING_ENABLED` | API | off | allow agent drafts |
 | `MAEF_AUTHORING_NAME`, `MAEF_AUTHORING_EMAIL` | API | MAEF Authoring | author of draft commits |
 | `MAEF_OTLP_ENDPOINT`, `MAEF_OTLP_HEADERS_REF`, `MAEF_OTLP_ALLOW_PRIVATE` | API | unset | automatic trace export |
-| `MAEF_API_URL` | worker, CLI, TUI | `http://127.0.0.1:8000` | where the API is |
+| `MAEF_API_URL` | worker, CLI, TUI | `http://127.0.0.1:8765` | where the API is |
 | `MAEF_API_ALLOW_PRIVATE` | worker | off | allow an API on a LAN address |
 | `MAEF_API_TOKEN` | CLI, TUI, gateway | — | your access token |
 | `MAEF_WORKER_CREDENTIAL` | worker | — | the worker's credential |

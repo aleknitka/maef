@@ -1,0 +1,20 @@
+schema_version: maef.dev/v1alpha1
+id: hello
+version: 0.1.0
+display_name: Hello
+description: Asks the model for the time once and reports it. The first agent to try, needing only a model (no container runtime, no MCP server).
+capabilities: [starter]
+instructions: SYSTEM.md
+skills: []
+tools: [current_time]
+mcp_servers: []
+permissions:
+  network_open: false
+runtime:
+  model_profile: local-default
+  sandbox_profile: restricted-local
+budget:
+  max_tokens: 20000
+  max_duration_seconds: 120
+  max_turns: 4
+outputs: [report-markdown]

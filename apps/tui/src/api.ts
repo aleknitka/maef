@@ -1,7 +1,7 @@
 /** The only module that knows MAEF API URLs. Mirrors apps/api/maef_api/client.py semantics. */
 import { safe } from "./text.ts"
 
-export const DEFAULT_URL = "http://127.0.0.1:8000"
+export const DEFAULT_URL = "http://127.0.0.1:8765"
 export const TERMINAL_STATUSES = ["succeeded", "failed", "cancelled"]
 export const TERMINAL_EVENTS = ["task.succeeded", "task.failed", "task.cancelled"]
 export const RESULT_NAME = "output.md"

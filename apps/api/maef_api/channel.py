@@ -136,9 +136,10 @@ class HttpChannel:
                 raise ArtifactRejected(code if isinstance(code, str) else "rejected") from None
             if exc.code == 507 and "/artifacts" in path:
                 raise ArtifactStoreError() from None
-            raise ChannelError(f"http_error (HTTP {exc.code})", status=exc.code) from None
-        except (urllib.error.URLError, TimeoutError, ConnectionError):
-            raise ChannelError("connection_error") from None
+            raise ChannelError(f"http_error (HTTP {exc.code}) from {url}", status=exc.code, url=url) from None
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
+            reason = getattr(exc, "reason", exc)
+            raise ChannelError(f"connection_error ({type(reason).__name__}) to {url}", url=url) from None
 
     def claim(self, worker_id: str) -> Lease | None:
         raw = self._post("claim", {"worker_id": worker_id})
