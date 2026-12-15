@@ -280,6 +280,35 @@ def _parser() -> argparse.ArgumentParser:
     s = schema_sub.add_parser("export", help="write schemas/*.schema.json")
     s.add_argument("--check", action="store_true", help="exit 1 if committed files differ; write nothing")
     s.add_argument("--dir", metavar="DIR", help="target directory (default: schemas/ in this repository)")
+    t = sub.add_parser("task", help="bring-your-own-task suites: new, lint, preview, import").add_subparsers(
+        dest="task_cmd", required=True
+    )
+    from .task_cli import GRADER_CHOICES, IMPORT_GRADERS
+
+    s = t.add_parser("new", help="scaffold tasks/ID/task.yaml and cases.jsonl")
+    s.add_argument("id")
+    s.add_argument("--grader", choices=GRADER_CHOICES, default="exact")
+    s.add_argument("--dir", metavar="DIR", help="tasks folder (default: tasks/ in the project)")
+    s = t.add_parser("lint", help="check a suite (id or folder) and list every problem with file, line and a fix")
+    s.add_argument("target", metavar="ID|PATH")
+    s.add_argument("--dir", metavar="DIR", help="tasks folder (default: tasks/ in the project)")
+    s.add_argument("--json", action="store_true")
+    s = t.add_parser("preview", help="show the exact task text an agent gets for a seed, and the expected answers")
+    s.add_argument("target", metavar="ID|PATH")
+    s.add_argument("--seed", type=int, default=0)
+    s.add_argument("--noise", type=int, default=0, metavar="LEVEL")
+    s.add_argument("--dir", metavar="DIR", help="tasks folder (default: tasks/ in the project)")
+    s = t.add_parser("import", help="make a suite from a local CSV or JSONL file (never fetches a URL)")
+    s.add_argument("id_arg", metavar="id")
+    s.add_argument("file", metavar="FILE")
+    s.add_argument("--input", required=True, metavar="COL[,COL...]", help="columns that become prompt fields")
+    s.add_argument("--expected", required=True, metavar="COL")
+    s.add_argument("--id", metavar="COL", help="column holding the case id")
+    s.add_argument("--tags", metavar="COL", help="column of tags separated by ; or |")
+    s.add_argument("--grader", choices=IMPORT_GRADERS, default="exact")
+    s.add_argument("--delimiter", default=",", help="CSV delimiter (default comma)")
+    s.add_argument("--force", action="store_true", help="overwrite an existing suite folder's two files")
+    s.add_argument("--dir", metavar="DIR", help="tasks folder (default: tasks/ in the project)")
     c = sub.add_parser("component", help="versioned components: content digests and lint").add_subparsers(
         dest="component_cmd", required=True
     )
@@ -1794,6 +1823,10 @@ def main(argv: list[str] | None = None, client: MaefClient | None = None) -> int
             if args.metrics_cmd == "list":
                 return _metrics_list(args)
             return _metrics_rescore(client or MaefClient(HttpTransport()), args)
+        if args.cmd == "task":
+            from .task_cli import run as task_run
+
+            return task_run(args)
         if args.cmd == "component":
             return _component(args)
         if args.cmd in ("push", "pull"):
