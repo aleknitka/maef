@@ -206,10 +206,10 @@ def test_default_margins_and_overrides_in_build_margins():
         gate.build_margins(extra_metrics=["test_runs"])
 
 
-def test_interval_level_is_holm_adjusted_across_the_gated_metrics():
+def test_interval_level_is_95_for_every_metric_without_correction():
     assert gate.ci_level(1) == pytest.approx(0.95) and gate.ci_level(3) == pytest.approx(0.95)
     result = evaluate({"hidden_pass_rate": GOOD, "cost_usd": COST, "tokens_total": TOKENS})
-    assert result.ci == pytest.approx(1 - 0.05 / 3)
+    assert result.ci == pytest.approx(0.95)
     # The interval is the existing paired bootstrap at that level: same numbers as stats.compare.
     obs = [st.Observation("released", i + 1, 0, 1, v) for i, v in enumerate(GOOD)]
     obs += [st.Observation("candidate", i + 1, 0, 1, v) for i, v in enumerate(GOOD)]
@@ -369,7 +369,7 @@ def test_json_output_for_ci(stack, capsys):
     assert set(by) == {"hidden_pass_rate", "cost_usd", "tokens_total"}
     assert by["hidden_pass_rate"]["status"] == "fail" and by["hidden_pass_rate"]["margin"]["relative"] is False
     assert by["cost_usd"]["margin"] == {"value": 0.1, "relative": True, "text": "10% of the released mean"}
-    assert data["released_revision"] == stack.revisions["released"] and data["ci"] == pytest.approx(1 - 0.05 / 3)
+    assert data["released_revision"] == stack.revisions["released"] and data["ci"] == pytest.approx(0.95)
 
 
 def test_json_run_keeps_stdout_clean_and_no_run_runs_nothing(stack, capsys):
