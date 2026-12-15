@@ -838,6 +838,18 @@
           "title": "Digest",
           "type": "string"
         },
+        "grader_image": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Grader Image"
+        },
         "judge": {
           "anyOf": [
             {

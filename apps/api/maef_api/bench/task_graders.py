@@ -8,9 +8,14 @@ so a hostile `task.yaml` or a hostile answer cannot hang the grading process.
 
 import json
 import math
+import os
 import re
 import string
+from collections.abc import Mapping
 from typing import Any
+
+from ..models import is_pinned_image
+from ..sandbox import ALLOW_UNPINNED_ENV
 
 BUILTIN_TYPES = ("exact", "contains", "regex", "number", "choice", "json_fields")
 # python (a grade function), command (a shell command over the agent's workspace) and judge (a model) are not pure
@@ -51,8 +56,8 @@ def check_options(grader: dict) -> list[str]:
         "number": {"abs_tol", "rel_tol", "extract"},
         "choice": set(),
         "json_fields": {"fields"},
-        "python": {"file", "function", "timeout_s"},
-        "command": {"run", "timeout_s"},
+        "python": {"file", "function", "timeout_s", "image"},
+        "command": {"run", "timeout_s", "image"},
         "judge": {"profile", "rubric", "repeats"},
     }[kind]
     problems = [
@@ -106,6 +111,8 @@ def _code_problems(kind: str, g: dict) -> list[str]:
         r = g.get("repeats", 1)
         if isinstance(r, bool) or not isinstance(r, int) or not 1 <= r <= MAX_REPEATS:
             out.append(f"grader.repeats must be a whole number from 1 to {MAX_REPEATS}")
+    if kind in ("python", "command") and "image" in g:
+        out += image_problems(g["image"])
     if kind in ("python", "command"):
         t = g.get("timeout_s", DEFAULT_TIMEOUT_S if kind == "python" else None)
         if kind == "command" and t is None:
@@ -113,6 +120,21 @@ def _code_problems(kind: str, g: dict) -> list[str]:
         elif isinstance(t, bool) or not isinstance(t, int) or not 1 <= t <= MAX_TIMEOUT_S:
             out.append(f"grader.timeout_s must be a whole number of seconds from 1 to {MAX_TIMEOUT_S}")
     return out
+
+
+def image_problems(image: Any, env: Mapping[str, str] | None = None) -> list[str]:
+    """Problems with a grader's `image`: it must be pinned by digest, like a sandbox profile image, unless the
+    environment allows tags (`MAEF_ALLOW_UNPINNED_IMAGES=1`)."""
+    env = os.environ if env is None else env
+    if not isinstance(image, str) or not image.strip() or len(image) > 300:
+        return ["grader.image must be an image reference (a non-empty string)"]
+    if not is_pinned_image(image) and env.get(ALLOW_UNPINNED_ENV) != "1":
+        return [
+            f"grader.image {image!r} is not pinned by digest. Fix: use `name@sha256:<64 hex>` "
+            f"(`docker inspect --format '{{{{index .RepoDigests 0}}}}' IMAGE` after pushing it), "
+            f"or set {ALLOW_UNPINNED_ENV}=1 for a local image"
+        ]
+    return []
 
 
 def _regex_problems(grader: dict) -> list[str]:

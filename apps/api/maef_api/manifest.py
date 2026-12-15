@@ -213,6 +213,7 @@ class TaskConditions(_Strict):
     cases: int
     cases_per_run: int
     judge: JudgeConditions | None = Field(default=None, exclude_if=lambda v: v is None)
+    grader_image: str | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class Conditions(_Strict):
@@ -352,7 +353,12 @@ def _task(pinned: PinnedDefinition) -> TaskConditions | None:
         return None
     judge = JudgeConditions(**pin.judge.model_dump()) if pin.judge else None
     return TaskConditions(
-        suite=pin.id, digest=pin.digest, cases=pin.cases, cases_per_run=pin.cases_per_run, judge=judge
+        suite=pin.id,
+        digest=pin.digest,
+        cases=pin.cases,
+        cases_per_run=pin.cases_per_run,
+        judge=judge,
+        grader_image=pin.grader_image,
     )
 
 
