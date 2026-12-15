@@ -1,5 +1,21 @@
 {
   "$defs": {
+    "AllSeeds": {
+      "additionalProperties": false,
+      "description": "`seeds: all` (or `seeds: {all: true}`): one seed per case of a task suite from files (maef#526).",
+      "properties": {
+        "all": {
+          "const": true,
+          "title": "All",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "all"
+      ],
+      "title": "AllSeeds",
+      "type": "object"
+    },
     "Arm": {
       "additionalProperties": false,
       "properties": {
@@ -353,6 +369,9 @@
             },
             {
               "$ref": "#/$defs/SeedRange"
+            },
+            {
+              "$ref": "#/$defs/AllSeeds"
             }
           ],
           "title": "Seeds"

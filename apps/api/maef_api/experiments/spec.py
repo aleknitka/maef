@@ -26,6 +26,7 @@ from pydantic import (
     ConfigDict,
     Discriminator,
     Field,
+    PrivateAttr,
     Tag,
     ValidationError,
     field_validator,
@@ -33,7 +34,7 @@ from pydantic import (
 )
 from pydantic_core import InitErrorDetails
 
-from ..bench.families import FAMILIES
+from ..bench import suites
 from ..definitions import Definitions, PinnedDefinition, ResolveError
 from ..models import VARIANT_NAME_PATTERN, AgentDefinition, Budget, BudgetOverride, Variant
 from ..runs import effective_budget
@@ -66,12 +67,28 @@ class SeedRange(BaseModel):
     count: int = Field(ge=1)
 
 
+class AllSeeds(BaseModel):
+    """`seeds: all` (or `seeds: {all: true}`): one seed per case of a task suite from files (maef#526)."""
+
+    model_config = ConfigDict(extra="forbid")
+    all: Literal[True]
+
+    @model_validator(mode="before")
+    @classmethod
+    def _word(cls, value: Any) -> Any:
+        return {"all": True} if value == "all" else value
+
+
 def _seed_kind(value: Any) -> str:
+    if value == "all" or isinstance(value, AllSeeds) or (isinstance(value, dict) and "all" in value):
+        return "seed_all"
     return "seed_range" if isinstance(value, (dict, SeedRange)) else "seed_list"
 
 
 Seeds = Annotated[
-    Annotated[list[Annotated[int, Field(ge=0)]], Tag("seed_list")] | Annotated[SeedRange, Tag("seed_range")],
+    Annotated[list[Annotated[int, Field(ge=0)]], Tag("seed_list")]
+    | Annotated[SeedRange, Tag("seed_range")]
+    | Annotated[AllSeeds, Tag("seed_all")],
     Discriminator(_seed_kind),
 ]
 
@@ -90,7 +107,18 @@ class TaskSpec(BaseModel):
     noise_levels: list[int] = Field(min_length=1)
     seeds: Seeds
 
-    def seed_list(self) -> list[int]:
+    @property
+    def all_seeds(self) -> bool:
+        return isinstance(self.seeds, AllSeeds)
+
+    def seed_list(self, root: Path | None = None) -> list[int]:
+        """The seeds before any split filter. `all` needs the suite (its case count): seeds 0..seed_count-1."""
+        if isinstance(self.seeds, AllSeeds):
+            try:
+                suite = suites.project_suite(self.family, root)
+            except suites.SuiteError:
+                suite = None
+            return list(range(suite.seed_count)) if suite is not None else []
         if isinstance(self.seeds, SeedRange):
             return list(range(self.seeds.start, self.seeds.start + self.seeds.count))
         return list(self.seeds)
@@ -130,6 +158,8 @@ class ExperimentSpec(BaseModel):
     # lists that override the hash rule (`splits.split_of`) for this spec. Seeds in no list use the hash rule.
     split: split_rules.Split | list[split_rules.Split] | None = None
     splits: dict[split_rules.Split, list[int]] | None = None
+    # Where the project lives, set by `inspect_spec` so `seeds: all` finds the task suite; None: `project_root()`.
+    _root: Path | None = PrivateAttr(default=None)
 
     @field_validator("arms")
     @classmethod
@@ -236,14 +266,15 @@ class ExperimentSpec(BaseModel):
     def planned_seeds(self) -> list[int]:
         """The seeds the plan runs. Without `split:` all of `task.seeds`. With it: for a seed list, the listed seeds
         in the selected splits; for `{start, count}`, `count` seeds OF THE SELECTED SPLITS scanning upward from
-        `start` (so `count` is the number of seeds run, not the width of the range)."""
+        `start` (so `count` is the number of seeds run, not the width of the range). `seeds: all` is the suite's
+        seeds 0..n-1 filtered the same way as a list: the cases whose seed falls in the chosen splits."""
         selected = self.selected_splits()
         if selected is None:
-            return self.task.seed_list()
+            return self.task.seed_list(self._root)
         if isinstance(self.task.seeds, SeedRange):
             r = self.task.seeds
             return split_rules.take_seeds(self.task.family, r.start, r.count, selected, self.splits)
-        return split_rules.select_seeds(self.task.family, self.task.seeds, selected, self.splits)
+        return split_rules.select_seeds(self.task.family, self.task.seed_list(self._root), selected, self.splits)
 
 
 def _cell_description(levels: dict[str, str]) -> str:
@@ -293,8 +324,8 @@ class PlannedRun:
 
 
 def _loc_path(loc: tuple[Any, ...]) -> str:
-    # Drop the tags of the seeds union (`seed_list`, `seed_range`): they are not part of the YAML.
-    return ".".join(str(p) for p in loc if p not in ("seed_list", "seed_range"))
+    # Drop the tags of the seeds union (`seed_list`, `seed_range`, `seed_all`): they are not part of the YAML.
+    return ".".join(str(p) for p in loc if p not in ("seed_list", "seed_range", "seed_all"))
 
 
 def _canonical(value: Any) -> bytes:
@@ -349,9 +380,28 @@ def _fingerprint(pinned: PinnedDefinition, effective: AgentDefinition) -> str:
 
 
 def _check_task(spec: ExperimentSpec, errors: list[SpecError]) -> None:
-    family = FAMILIES.get(spec.task.family)
+    root = spec._root
+    family = None
+    if suites.clashes(spec.task.family, root):
+        errors.append(
+            SpecError(
+                "task.family",
+                f"tasks/{spec.task.family} has the id of a built-in task family; rename the suite folder and its id",
+            )
+        )
+    try:
+        family = suites.resolve_family(spec.task.family, root)
+    except suites.SuiteError as exc:
+        errors.append(SpecError("task.family", str(exc)))
+        return
     if family is None:
-        errors.append(SpecError("task.family", f"unknown family {spec.task.family!r}; known: {', '.join(FAMILIES)}"))
+        known = ", ".join(suites.known_family_ids(root))
+        errors.append(SpecError("task.family", f"unknown family {spec.task.family!r}; known: {known}"))
+    if spec.task.all_seeds and family is not None and not hasattr(family, "seed_count"):
+        errors.append(
+            SpecError("task.seeds", "`all` needs a task suite from files (tasks/<id>/); this family has none")
+        )
+        return
     supported = tuple(getattr(family, "noise_levels", (0, 1, 2))) if family is not None else None
     seen: set[int] = set()
     for i, level in enumerate(spec.task.noise_levels):
@@ -373,7 +423,7 @@ def _check_task(spec: ExperimentSpec, errors: list[SpecError]) -> None:
                 SpecError("split", f"only {got} seed(s) fall in split {', '.join(spec.selected_splits() or ())}")
             )
     elif spec.splits:
-        known = set(spec.task.seed_list())
+        known = set(spec.task.seed_list(spec._root))
         for name, seeds in spec.splits.items():
             for i, seed in enumerate(seeds):
                 if seed not in known:
@@ -531,6 +581,7 @@ def inspect_spec(spec_or_data: ExperimentSpec | Mapping[str, Any] | Any, definit
             spec = ExperimentSpec.model_validate(spec_or_data)
         except ValidationError as exc:
             return Validation(None, [SpecError(_loc_path(e["loc"]), e["msg"]) for e in exc.errors()])
+    spec._root = definitions.repo_root
     _check_task(spec, errors)
     resolved: dict[str, ResolvedArm] = {}
     for name, arm in spec.arms.items():

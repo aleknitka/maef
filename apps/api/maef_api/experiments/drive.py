@@ -18,8 +18,8 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from ..bench import grade
-from ..bench.families import FAMILIES
 from ..bench.runner import download_artifacts
+from ..bench.suites import require_family
 from ..client import MaefClient, MaefClientError
 from ..endings import CONFIGURATION_HINTS, reason_base
 from ..models import ExperimentSlot, RunRecord
@@ -56,7 +56,11 @@ def grade_slot(client: MaefClient, experiment_id: str, family, slot: ExperimentS
     variant = family.sample(slot.seed, slot.noise)
     with tempfile.TemporaryDirectory(prefix="maef-exp-grade-") as tmp:
         download_artifacts(client, run.id, Path(tmp))
-        result = grader(family.grader_source(variant), family.hidden_cases(variant), Path(tmp))
+        if getattr(family, "grades_in_process", False):
+            # A task suite from files with a built-in grader: graded here from output.md, no container (maef#526).
+            result = family.grade_run(variant, Path(tmp))
+        else:
+            result = grader(family.grader_source(variant), family.hidden_cases(variant), Path(tmp))
     client.run_grade(run.id, GRADE_NAME, result)  # even a failed grading is kept: the metric is then None
     checked = int(result.get("passed", 0)) + int(result.get("failed", 0))
     if result.get("error") or checked == 0:
@@ -161,7 +165,7 @@ def run_experiment(
         print(f"experiment: {experiment_id}", file=out, flush=True)
 
         spec = backend.spec(experiment_id)
-        family = FAMILIES[spec.task.family]
+        family = require_family(spec.task.family, spec._root)
 
         def on_finished(slot: ExperimentSlot, run: RunRecord) -> None:
             if not do_grade:

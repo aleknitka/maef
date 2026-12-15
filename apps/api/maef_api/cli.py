@@ -600,9 +600,9 @@ def _run_failed(final: dict) -> None:
 
 
 def _lint(args) -> int:
-    from .lint import lint_experiments, lint_repo
+    from .lint import lint_experiments, lint_repo, lint_task_suites
 
-    roots = ("agents", "sandbox-profiles", "mcp-servers", "model-profiles", "experiments")
+    roots = ("agents", "sandbox-profiles", "mcp-servers", "model-profiles", "experiments", "tasks")
     errors = 0
     for raw in args.paths or [str(project_root())]:
         path = Path(raw).resolve()
@@ -613,7 +613,7 @@ def _lint(args) -> int:
             continue
         # Experiment specs are linted beside, not inside, lint_repo: they need the model profiles, which a
         # clean checkout lacks, and lint_repo stays clean there.
-        for finding in [*lint_repo(top), *lint_experiments(top, strict=args.strict)]:
+        for finding in [*lint_repo(top), *lint_experiments(top, strict=args.strict), *lint_task_suites(top)]:
             if (top / finding.path).resolve().is_relative_to(path) or path == top:
                 print(f"{os.path.relpath(top / finding.path)}: " + str(finding).partition(": ")[2])
                 errors += finding.severity == "error"

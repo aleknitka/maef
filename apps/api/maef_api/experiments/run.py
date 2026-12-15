@@ -37,7 +37,7 @@ from typing import Any, Protocol, TypeVar
 
 import yaml
 
-from ..bench.families import FAMILIES
+from ..bench.suites import require_family
 from ..definitions import ResolveError
 from ..endings import is_loss
 from ..ledger import Ledger, Spend
@@ -143,7 +143,9 @@ class LocalBackend:
         data = self.ledger.experiment_spec(experiment_id)
         if data is None:
             raise SchedulerError("experiment_unknown", f"Unknown experiment: {experiment_id}")
-        return ExperimentSpec.model_validate(yaml.safe_load(data))
+        spec = ExperimentSpec.model_validate(yaml.safe_load(data))
+        spec._root = getattr(self.runs.definitions, "repo_root", None)  # task suites live in the API's project
+        return spec
 
     def set_status(self, experiment_id: str, status: str, reason: str | None = None) -> None:
         self.ledger.set_experiment_status(experiment_id, status, reason)
@@ -338,7 +340,7 @@ class Scheduler:
         if record.status == "finished":
             raise SchedulerError("experiment_finished", f"Experiment {self.experiment_id} is finished.")
         spec = self.backend.spec(self.experiment_id)
-        family = FAMILIES[spec.task.family]
+        family = require_family(spec.task.family, spec._root)
         self._spec, self._family, self._tasks = spec, family, {}
         self._ceiling = record.ceiling_usd
         self._profiles = self.backend.arm_profiles(self.experiment_id)

@@ -79,7 +79,7 @@ class Env:
                 schema_version="maef.dev/v1alpha1", id=ref, version="0.1.0", display_name="R", description="d"
             )
         )
-        definitions = SimpleNamespace(agents=agents, resolve=resolve)
+        definitions = SimpleNamespace(agents=agents, resolve=resolve, repo_root=None)
         self.runs = Runs(definitions, self.ledger, execution_enabled=lambda: True, allow_dirty=lambda: True)  # ty: ignore[invalid-argument-type]
         self.adapter = ScriptedAdapter()
         self.worker = Worker(LocalChannel(self.ledger), lambda profile: self.adapter, worker_id="w1")

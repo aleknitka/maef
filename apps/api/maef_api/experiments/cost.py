@@ -18,7 +18,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from typing import Literal
 
-from ..bench.families import FAMILIES
+from ..bench.suites import require_family
 from ..models import ModelEndpointProfile, Pricing
 from .spec import ExperimentSpec, ResolvedArm
 
@@ -128,7 +128,7 @@ class Estimate:
 
 def _task_bytes(spec: ExperimentSpec) -> int:
     """The longest rendered task over the spec's seeds and noise levels, in bytes."""
-    family = FAMILIES[spec.task.family]
+    family = require_family(spec.task.family, spec._root)
     return max(
         len(family.render_task(family.sample(seed, noise)).encode())
         for seed in spec.planned_seeds()
