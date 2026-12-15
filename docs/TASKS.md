@@ -212,4 +212,5 @@ whose id equals a built-in family (`bowling`, `settings`, `demo`) is refused, an
 ## Where this fits
 
 `maef bench run` still takes only the built-in families; suites run through experiments (`maef experiment run`). To see how
-an experiment is planned and read, see [Concepts](CONCEPTS.md) and [Statistics](STATISTICS.md).
+an experiment is planned and read, see [Concepts](CONCEPTS.md) and [Statistics](STATISTICS.md). To compare arms on your suite, make
+the task with `maef task new`, then run `maef experiment new --task <id>` to write the experiment.

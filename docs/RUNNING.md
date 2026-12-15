@@ -391,6 +391,44 @@ What render does not do:
 `--format json` is the first request body that a run sends. A test checks that it matches the body the fake model
 receives, compared as canonical JSON.
 
+### Ask a question: `maef experiment new`
+
+`maef experiment new` writes an experiment spec from a question, so you do not write the YAML by hand. The question
+picks the one factor that differs between arms:
+
+```bash
+maef experiment new --agent hello --question skill --skill NAME --task capitals --size smoke
+```
+
+| question | flags | arms compare |
+| --- | --- | --- |
+| `prompt` | `--a FILE --b FILE` | two instructions files. Both must be inside the agent's folder. |
+| `model` | `--a PROFILE --b PROFILE` | two model profiles |
+| `skill` | `--skill NAME` | the agent with the skill against the agent without it |
+| `setting` | `--setting KEY --values V1,V2` | two or more values of one model setting, for example `--setting temperature --values 0,0.7` |
+| `harness` | `--a HARNESS --b HARNESS` | two harnesses |
+
+Every question also needs `--agent`, `--task` and `--size`. Leave out the flags in a terminal and the command asks
+for each one.
+
+`--size` sets the seeds and repeats per arm:
+
+| size | seeds x repeats | smallest difference detected with 80% power |
+| --- | --- | --- |
+| `smoke` | 5 x 1 | about 0.53 |
+| `standard` | 20 x 2 | about 0.19 |
+| `thorough` | 40 x 3 | about 0.11 |
+
+These figures assume a spread (SD) of 0.3 on a 0 to 1 pass rate, because no pilot exists yet. Run a pilot, then
+`maef experiment power` for a measured value. `smoke` checks that the experiment runs. It does not give a verdict.
+
+The command writes the arms as `overrides:` in `experiments/<name>.yaml`. It never changes `agent.yaml`. The
+`fixed:` line lists every other factor, so the spec is refused if an arm changes one of them. The spec uses
+`split: dev`. Pass `--force` to overwrite an existing `experiments/<name>.yaml`.
+
+Before the command runs anything, it shows the run count, a cost estimate and the lint result, and asks to proceed.
+`--yes` runs the experiment without asking. `--no-run` writes the spec and stops.
+
 ### Experiment specs
 
 An experiment spec is a YAML file that says what two or more arms are compared on. The example is
