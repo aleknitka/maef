@@ -315,3 +315,17 @@ def lint_experiments(root: Path | str, strict: bool = False) -> list[Finding]:
             message = f"{err}. Fix: {fix}" if missing else str(err)
             out.append(Finding(path=rel, message=message, severity="warning" if missing else "error"))
     return out
+
+
+def lint_task_suites(root: Path | str) -> list[Finding]:
+    """Findings for the task suites under `tasks/` (B.1): a finding per problem, at the file it is in, with the line
+    number of a bad `cases.jsonl` line in the message."""
+    from .bench.suites import check_project
+
+    root = Path(root)
+    out: list[Finding] = []
+    for report in check_project(root):
+        for name, message in report.problems:
+            path = f"tasks/{report.name}/{name}" if name else f"tasks/{report.name}"
+            out.append(Finding(path=path, message=message))
+    return out

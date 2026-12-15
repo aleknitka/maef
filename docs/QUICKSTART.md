@@ -84,4 +84,6 @@ and `report` prints the Markdown report.
   one repeat you will usually see `insufficient data` - MAEF refusing to call a winner on too little data. Grow
   `seeds` and `repeats` when you want an answer.
 
+To test on your own problem, see [Bring your own task](TASKS.md).
+
 Next: [CONCEPTS.md](CONCEPTS.md) for the words, [MANUAL.md](MANUAL.md) for everything else.

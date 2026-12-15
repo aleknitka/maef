@@ -192,6 +192,9 @@ a small INI-like format. You choose one with `task.family`.
 Families exist so that an agent cannot pass by remembering a public answer. The variant that an agent sees
 is generated for each seed.
 
+You can also bring your own task: a folder of files under `tasks/` (a prompt template, a grader and a file of cases)
+works as a task family, with no code. See [Bring your own task](TASKS.md).
+
 Deep dive: [BENCHMARKS.md](BENCHMARKS.md#task-families-and-noise-levels).
 
 ## Instance, seed and noise level

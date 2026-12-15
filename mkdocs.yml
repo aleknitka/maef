@@ -62,6 +62,7 @@ nav:
   - Concepts: CONCEPTS.md
   - Analyse results in Python: ANALYSIS.md
   - FAQ: FAQ.md
+  - Bring your own task: TASKS.md
   - Running MAEF: RUNNING.md
   - Harnesses: HARNESSES.md
   - Components: COMPONENTS.md

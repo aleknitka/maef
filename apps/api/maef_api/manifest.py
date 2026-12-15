@@ -189,6 +189,15 @@ class EnvironmentConditions(_Strict):
     container: RuntimeConditions
 
 
+class TaskConditions(_Strict):
+    """The task suite from files (B.1) an experiment run's task came from, pinned by content digest."""
+
+    suite: str
+    digest: str
+    cases: int
+    cases_per_run: int
+
+
 class Conditions(_Strict):
     agent: AgentConditions
     model: ModelConditions
@@ -199,6 +208,9 @@ class Conditions(_Strict):
     mcp_servers: list[McpConditions]
     harness: HarnessConditions
     environment: EnvironmentConditions
+    # Added in B.1. Omitted for a run that is not an experiment run on a task suite from files, so other manifests
+    # keep their digest.
+    task: TaskConditions | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class ManifestContext(_Strict):
@@ -317,6 +329,13 @@ def environment(container: dict | None = None) -> EnvironmentConditions:
     )
 
 
+def _task(pinned: PinnedDefinition) -> TaskConditions | None:
+    pin = pinned.task_suite
+    if pin is None:
+        return None
+    return TaskConditions(suite=pin.id, digest=pin.digest, cases=pin.cases, cases_per_run=pin.cases_per_run)
+
+
 def build_conditions(
     pinned: PinnedDefinition,
     budget: Budget,
@@ -423,6 +442,7 @@ def build_conditions(
             **_external_harness(agent.runtime.harness, agent.runtime.harness_options),
         ),
         environment=env if env is not None else environment(used_container),
+        task=_task(pinned),
     )
 
 

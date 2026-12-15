@@ -1,0 +1,20 @@
+{"id": "c01", "country": "France", "expected": "Paris", "tags": ["geography"]}
+{"id": "c02", "country": "Japan", "expected": "Tokyo", "tags": ["geography"]}
+{"id": "c03", "country": "Canada", "expected": "Ottawa", "tags": ["geography"]}
+{"id": "c04", "country": "Australia", "expected": "Canberra", "tags": ["geography"]}
+{"id": "c05", "country": "Brazil", "expected": "Brasilia", "tags": ["geography"]}
+{"id": "c06", "country": "Egypt", "expected": "Cairo", "tags": ["geography"]}
+{"id": "c07", "country": "India", "expected": "New Delhi", "tags": ["geography"]}
+{"id": "c08", "country": "Kenya", "expected": "Nairobi", "tags": ["geography"]}
+{"id": "c09", "country": "Norway", "expected": "Oslo", "tags": ["geography"]}
+{"id": "c10", "country": "Peru", "expected": "Lima", "tags": ["geography"]}
+{"id": "c11", "country": "Turkey", "expected": "Ankara", "tags": ["geography"]}
+{"id": "c12", "country": "Argentina", "expected": "Buenos Aires", "tags": ["geography"]}
+{"id": "c13", "country": "Poland", "expected": "Warsaw", "tags": ["geography"]}
+{"id": "c14", "country": "Thailand", "expected": "Bangkok", "tags": ["geography"]}
+{"id": "c15", "country": "Morocco", "expected": "Rabat", "tags": ["geography"]}
+{"id": "c16", "country": "Chile", "expected": "Santiago", "tags": ["geography"]}
+{"id": "c17", "country": "Sweden", "expected": "Stockholm", "tags": ["geography"]}
+{"id": "c18", "country": "Vietnam", "expected": "Hanoi", "tags": ["geography"]}
+{"id": "c19", "country": "Ghana", "expected": "Accra", "tags": ["geography"]}
+{"id": "c20", "country": "Portugal", "expected": "Lisbon", "tags": ["geography"]}

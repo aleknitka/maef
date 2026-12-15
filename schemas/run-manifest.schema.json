@@ -217,6 +217,17 @@
           "title": "Settings",
           "type": "object"
         },
+        "task": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TaskConditions"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "tools": {
           "items": {
             "$ref": "#/$defs/ToolDefinition"
@@ -758,6 +769,36 @@
         "require_rootless"
       ],
       "title": "SandboxConditions",
+      "type": "object"
+    },
+    "TaskConditions": {
+      "additionalProperties": false,
+      "description": "The task suite from files (B.1) an experiment run's task came from, pinned by content digest.",
+      "properties": {
+        "cases": {
+          "title": "Cases",
+          "type": "integer"
+        },
+        "cases_per_run": {
+          "title": "Cases Per Run",
+          "type": "integer"
+        },
+        "digest": {
+          "title": "Digest",
+          "type": "string"
+        },
+        "suite": {
+          "title": "Suite",
+          "type": "string"
+        }
+      },
+      "required": [
+        "suite",
+        "digest",
+        "cases",
+        "cases_per_run"
+      ],
+      "title": "TaskConditions",
       "type": "object"
     },
     "ToolDefinition": {

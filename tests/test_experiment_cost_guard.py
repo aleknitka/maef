@@ -332,7 +332,7 @@ def price_env(env: Env, **pricing) -> None:
         profile = pinned.profile.model_copy(update={"pricing": Pricing.model_validate({**PRICING, **pricing})})
         return pinned.model_copy(update={"profile": profile})
 
-    env.runs.definitions = SimpleNamespace(agents=inner.agents, resolve=resolve)
+    env.runs.definitions = SimpleNamespace(agents=inner.agents, resolve=resolve, repo_root=inner.repo_root)
 
 
 class CostlyAdapter:

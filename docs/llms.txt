@@ -17,6 +17,7 @@
 - [Running MAEF](docs/RUNNING.md)
 - [Threat model and security requirements](docs/SECURITY.md)
 - [Statistics](docs/STATISTICS.md)
+- [Bring your own task](docs/TASKS.md)
 - [contracts.md](docs/contracts.md)
 - [MAEF documentation](docs/index.md)
 - [Proposed versioned contracts](packages/contracts/CONTRACTS.md)

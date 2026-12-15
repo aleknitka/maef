@@ -46,6 +46,8 @@ The demo never reads your configuration or keys and only listens on 127.0.0.1.
 2. Learn the words in [docs/CONCEPTS.md](docs/CONCEPTS.md): arm, seed, noise, split, repeat, verdict.
 3. Keep [docs/MANUAL.md](docs/MANUAL.md) nearby; [docs/RUNNING.md](docs/RUNNING.md) has every setup option.
 
+To test on your own problem, see [Bring your own task](docs/TASKS.md).
+
 The rest of this page is the long version: a local model, the API and the worker, and what each piece does.
 
 ## Run it yourself (local model, no cloud account)

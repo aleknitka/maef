@@ -59,6 +59,17 @@ class VariantRefused(ResolveError):
         self.known = error.known
 
 
+class TaskSuitePin(BaseModel):
+    """The task suite from files (`tasks/<id>/`) an experiment run draws its task from, pinned by content digest.
+    Recorded in the run manifest; absent for a built-in task family."""
+
+    model_config = ConfigDict(frozen=True)
+    id: str
+    digest: str  # `sha256:<hex>` tree digest of task.yaml and cases.jsonl
+    cases: int
+    cases_per_run: int = 1
+
+
 class PinnedDefinition(BaseModel):
     """An agent and its model profile pinned to exact content, ready for admission."""
 
@@ -96,6 +107,8 @@ class PinnedDefinition(BaseModel):
     components: list[ResolvedComponent] = Field(default_factory=list)
     # True when an agent with components was admitted without a matching maef.lock (dev-mode --no-lock, A.2).
     unlocked: bool = False
+    # B.1: the task suite the run's experiment draws from, when it is a suite from files; set at admission.
+    task_suite: TaskSuitePin | None = None
 
     def system_prompt(self) -> str:
         """The system prompt a run sends, per `agent.runtime.skills_mode`.

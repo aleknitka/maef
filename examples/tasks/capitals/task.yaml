@@ -1,0 +1,7 @@
+id: capitals
+description: Name the capital city of a country. A small public-domain geography quiz to show the task suite format.
+prompt: What is the capital city of {country}?
+answer_format: Reply with the name of the city only.
+grader:
+  type: exact
+  normalize: [case, whitespace, punctuation]

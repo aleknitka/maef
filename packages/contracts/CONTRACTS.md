@@ -238,6 +238,21 @@ and `ExperimentCreate` (CLI `maef run --no-lock`, `maef experiment run --no-lock
 the run manifest then has `conditions.agent.unlocked: true` (omitted otherwise, so existing manifest digests are
 unchanged; `PinnedDefinition.unlocked`).
 
+### Task suite format (implemented, B.1)
+A task family from files: `tasks/<id>/task.yaml` and `tasks/<id>/cases.jsonl` in the project (docs/TASKS.md; code in
+`bench/suites.py`, `bench/task_graders.py`). `task.yaml` (YAML via `safe_load`, at most 64 KiB, unknown keys refused):
+`id` (equals the folder name, `[a-z0-9-]+`, not a built-in family id), `description`, `prompt` (plain `{name}` placeholders
+only), optional `instructions`, `answer_format`, `noise[]` (prompt templates for noise levels 1..n), `cases_per_run`
+(1-100, default 1), `metrics[]`, and `grader: {type, ...}` with `type` one of `exact`, `contains`, `regex`, `number`,
+`choice`, `json_fields`. `cases.jsonl` (at most 10 MiB and 100,000 cases): one object per line with `expected`, optional
+`id` (default: line position) and `tags[]`, and the input fields. Seed `s` runs cases `order[(s*N + j) mod n]`, j in 0..N-1,
+where `order` sorts cases by `sha256("<suite id>:<case id>")`. `task.seeds` accepts `all` (or `{all: true}`): seeds
+`0..ceil(n/N)-1`. The answer graded is the run's `output.md` (with N > 1, lines `Q<k>: <answer>`); the result is
+`{passed, failed, total, errors[{case, expected, got}]}`. The run manifest has `conditions.task`
+`{suite, digest (sha256:<hex> tree digest of task.yaml and cases.jsonl), cases, cases_per_run}`, omitted when the run is
+not an experiment run on a suite, so other manifest digests are unchanged (`PinnedDefinition.task_suite`). `maef.lock`
+does not model tasks.
+
 ## PinnedDefinition (implemented, internal)
 An agent and its model profile pinned for a run (`Definitions.resolve`): `agent`, `profile`, `instructions` (decoded from the digested bytes), `git_rev`, `dirty`, `definition_digest` (sha256 over agent.yaml, instructions and skills), `profile_digest`, `overrides_bytes` (the inline overlay as canonical JSON, empty when there is none). Unknown git state counts as dirty.
 

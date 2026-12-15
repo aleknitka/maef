@@ -7,7 +7,7 @@ from collections.abc import Callable
 
 from . import lockfile
 from .adapters.decision import DecisionRequest, DecisionRunRequest
-from .definitions import Definitions, PinnedDefinition, PinRefused, ResolveError, VariantRefused
+from .definitions import Definitions, PinnedDefinition, PinRefused, ResolveError, TaskSuitePin, VariantRefused
 from .leases import DecisionTask
 from .ledger import AdmissionError, AlreadyTerminal, Ledger, UnknownRun, worst_case_tokens
 from .mcp import ADMISSION_ALLOWANCE_BYTES
@@ -204,6 +204,7 @@ class Runs:
             raise LockRefused(exc.code, f"{exc}; run `maef lock`") from None
         except ResolveError as exc:
             raise DefinitionConflict(str(exc)) from exc
+        pinned = self._with_task_suite(pinned, req)
         agent = pinned.agent
         if pinned.profile.api_dialect not in self._supported_dialects:
             raise UnsupportedDialect(f"No adapter for dialect {pinned.profile.api_dialect}")
@@ -249,6 +250,23 @@ class Runs:
         if req.agent_revision is not None:
             return self.definitions.resolve(req.agent_id, req.agent_revision)
         return self.definitions.resolve(req.agent_id)
+
+    def _with_task_suite(self, pinned: PinnedDefinition, req: RunRequest) -> PinnedDefinition:
+        """An experiment run on a task suite from files records the suite's digest (B.1). The server reads the suite
+        from its own project, so the digest is the one of the files it holds, not a client's claim."""
+        if req.experiment is None:
+            return pinned
+        import yaml
+
+        from .bench.suites import suite_ref
+
+        try:
+            raw = self.ledger.experiment_spec(req.experiment.experiment_id)
+            family = yaml.safe_load(raw.decode("utf-8"))["task"]["family"] if raw else None
+            ref = suite_ref(family, self.definitions.repo_root) if isinstance(family, str) else None
+        except (yaml.YAMLError, UnicodeDecodeError, KeyError, TypeError, OSError):
+            return pinned
+        return pinned if ref is None else pinned.model_copy(update={"task_suite": TaskSuitePin(**ref)})
 
     def _resolve(self, req: RunRequest, pins: dict[str, str] | None) -> PinnedDefinition:
         if req.overrides is not None:
