@@ -15,6 +15,8 @@ the git record the criteria also ask for:
 Interface: `promote`, `tag_release`, `info`, `next_version`. Git access is gitrepo.py, drafts are drafts.py.
 """
 
+import contextlib
+import hashlib
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -163,6 +165,12 @@ def promote(
         )
         first = run_git(root, "rev-parse", draft.branch).decode().strip()
         released = definitions.resolve(pinned.agent.id, revision=first)
+        if pinned.components and (differs := _effective_differences(pinned, released)):
+            raise ReleaseError(
+                f"{', '.join(differs)} differ between the arm and the release: the release would not be the "
+                "agent that was tested; move the edit into the component (new version) or into agent.yaml, "
+                "then re-run"
+            )
         notes = _notes_text(
             version,
             pinned,
@@ -178,6 +186,8 @@ def promote(
         revision = drafts.publish(draft.id, f"Release {pinned.agent.id} v{version}: release notes")
     except (DraftRejected, ReleaseError):
         drafts.discard(draft.id)
+        with contextlib.suppress(GitError):  # a half-made release commit may be on the branch: drop it
+            run_git(root, "branch", "-D", draft.branch)
         raise
     ledger.audit(
         principal=actor or "unknown",
@@ -201,6 +211,28 @@ def promote(
         verdict=verdict,
         gate=gate_line,
     )
+
+
+def _effective_differences(tested, released) -> list[str]:
+    """What differs between the arm's effective definition and the released one, apart from naming (the variant
+    and the `variants` table): the agent's fields, the pinned files, MCP manifests and the model and sandbox
+    profiles."""
+    skip = {"variants"}
+    a = tested.agent.model_dump(mode="json")
+    b = released.agent.model_dump(mode="json")
+    out = [f"agent.{k}" for k in sorted(set(a) | set(b)) if k not in skip and a.get(k) != b.get(k)]
+    if tested.instructions != released.instructions:
+        out.append("instructions")
+    digest = lambda files: {n: hashlib.sha256(d).hexdigest() for n, d in files.items()}  # noqa: E731
+    if digest(tested.files) != digest(released.files):
+        out.append("files")
+    if digest(tested.mcp_bytes) != digest(released.mcp_bytes):
+        out.append("mcp servers")
+    if tested.profile_digest != released.profile_digest:
+        out.append("model profile")
+    if tested.sandbox_digest != released.sandbox_digest:
+        out.append("sandbox profile")
+    return out
 
 
 def _check_gate(definitions, pinned, arm, gate, skip_gate: bool) -> str:
@@ -244,7 +276,11 @@ def _agent_yaml(pinned, overrides=None) -> str:
             declared = AgentDefinition.model_validate(yaml.safe_load(pinned.definition_bytes))
             agent = apply_overrides(apply_variant(declared, pinned.variant), overrides)
         except (VariantError, ValueError) as exc:
-            raise ReleaseError(f"cannot bake the arm's variant into the components agent: {exc}") from None
+            raise ReleaseError(
+                f"cannot bake the arm's variant into the components agent: {exc}: the release would not be the "
+                "agent that was tested; move the edit into the component (new version) or into agent.yaml, "
+                "then re-run"
+            ) from None
     if pinned.variant:
         variants = {k: v for k, v in agent.variants.items() if k != pinned.variant}
         agent = agent.model_copy(update={"variants": variants})

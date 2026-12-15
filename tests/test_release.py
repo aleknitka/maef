@@ -184,3 +184,22 @@ def test_tag_refuses_a_release_whose_locked_digest_is_gone(component_project, tm
 
     with pytest.raises(ResolveError, match="locked digest"):
         project_definitions(component_project).resolve("research-analyst", revision="HEAD")
+
+
+def test_a_variant_editing_a_component_skill_is_refused_and_leaves_nothing(component_project, tmp_path):
+    """The variant adds a skill after the component's: baked first, the order (and so the prompt) would change."""
+    agent_yaml = component_project / "agents" / "research-analyst" / "agent.yaml"
+    agent_yaml.write_text(
+        agent_yaml.read_text().replace(
+            "    budget: {max_turns: 5}\n",
+            "    budget: {max_turns: 5}\n    skills: {add: [SYSTEM.md]}\n",
+        )
+    )
+    assert git(component_project, "commit", "-qam", "variant drops the component skill").returncode == 0
+    ledger, artifacts, experiment = experiment_with(component_project, tmp_path)
+    branches = git(component_project, "branch", "--list", "maef/draft/*").stdout
+    with pytest.raises(ReleaseError, match="would not be the agent that was tested"):
+        promote(component_project, experiment, "b", ledger=ledger, artifacts=artifacts)
+    assert git(component_project, "branch", "--list", "maef/draft/*").stdout == branches
+    assert git(component_project, "tag", "-l", "agent/*").stdout == ""
+    assert next_version(component_project, "research-analyst") == 1
