@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from maef_api import cli
-from maef_api.bench.task_graders import GRADER_TYPES
+from maef_api.bench.task_graders import BUILTIN_TYPES
 
 
 @pytest.fixture
@@ -21,7 +21,7 @@ def run(capsys, *argv):
     return code, out.out, out.err
 
 
-@pytest.mark.parametrize("grader", GRADER_TYPES)
+@pytest.mark.parametrize("grader", BUILTIN_TYPES)
 def test_new_passes_lint(proj, capsys, grader):
     code, out, _ = run(capsys, "new", "my-quiz", "--grader", grader)
     assert code == 0

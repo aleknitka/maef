@@ -1,8 +1,10 @@
 """Task suites from files: bring your own task (maef#526).
 
 A suite is a folder `tasks/<id>/` in the project with a `task.yaml` (prompt template, grader, options) and a
-`cases.jsonl` (one JSON object per line: the input fields, `expected`, an optional `id` and `tags`). No Python is
-involved: the suite is data, graded by a built-in grader (`task_graders`) inside this process, with no container.
+`cases.jsonl` (one JSON object per line: the input fields, `expected`, an optional `id` and `tags`). The suite is
+data, graded by a built-in grader (`task_graders`) inside this process, with no container. The `python`, `command`
+and `judge` graders (maef#529) add files to the folder (`grade.py`, `rubric.md`): their code is never imported or run
+here. `python` and `command` run in the grading container (`code_graders`); `judge` calls a model (`judge`).
 
 Seed -> case mapping (stable while the files are unchanged, and independent of the Python version):
 
@@ -33,13 +35,20 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from ..components import tree_digest
 from ..project import ProjectNotFoundError, project_root
+from .code_graders import (
+    MAX_GRADER_BYTES,
+    MAX_RUBRIC_BYTES,
+    check_python_source,
+    harness_source,
+    read_suite_file,
+)
 from .families import FAMILIES
 from .families.base import Variant
-from .task_graders import check_options, grade_answers
+from .task_graders import BUILTIN_TYPES, DEFAULT_TIMEOUT_S, check_options, grade_answers
 
 SUITES_DIR = "tasks"
 TASK_FILE = "task.yaml"
@@ -118,6 +127,12 @@ class TaskDef(BaseModel):
             raise ValueError("; ".join(problems))
         return value
 
+    @model_validator(mode="after")
+    def _command_one_case(self):
+        if self.grader.get("type") == "command" and self.cases_per_run != 1:
+            raise ValueError("a command grader runs against one run's workspace, so cases_per_run must be 1")
+        return self
+
     @field_validator("prompt")
     @classmethod
     def _template(cls, value: str) -> str:
@@ -165,8 +180,9 @@ def _read(path: Path, cap: int, label: str) -> tuple[bytes | None, str | None]:
         return None, f"{label} cannot be read: {exc.strerror}"
 
 
-def parse_cases(data: bytes) -> tuple[list[Case], list[str]]:
-    """The cases of a cases.jsonl and the problems (each starts `line N:`)."""
+def parse_cases(data: bytes, *, expected_required: bool = True) -> tuple[list[Case], list[str]]:
+    """The cases of a cases.jsonl and the problems (each starts `line N:`). `expected` may be left out for graders
+    that do not compare with one (`command`, `judge`, `python`): it is then None."""
     cases: list[Case] = []
     problems: list[str] = []
     seen: dict[str, int] = {}
@@ -190,7 +206,7 @@ def parse_cases(data: bytes) -> tuple[list[Case], list[str]]:
         if not isinstance(obj, dict):
             problems.append(f"line {number}: each line must be a JSON object")
             continue
-        if "expected" not in obj:
+        if "expected" not in obj and expected_required:
             problems.append(f"line {number}: `expected` is missing")
             continue
         case_id = obj.get("id", len(cases) + 1)
@@ -211,7 +227,7 @@ def parse_cases(data: bytes) -> tuple[list[Case], list[str]]:
             continue
         seen[key] = number
         fields = {k: v for k, v in obj.items() if k not in RESERVED_FIELDS}
-        cases.append(Case(key, fields, obj["expected"], tuple(tags), number))
+        cases.append(Case(key, fields, obj.get("expected"), tuple(tags), number))
     if not cases and not problems:
         problems.append("no cases: the file is empty")
     return cases, problems
@@ -219,6 +235,8 @@ def parse_cases(data: bytes) -> tuple[list[Case], list[str]]:
 
 def _expected_problems(task: TaskDef, cases: list[Case]) -> list[str]:
     kind, out = task.grader["type"], []
+    if kind not in BUILTIN_TYPES:
+        return out  # python, command and judge need no `expected`
     for c in cases:
         why = None
         empty = isinstance(c.expected, (str, list, dict)) and not (
@@ -257,12 +275,23 @@ def _is_number(value: Any) -> bool:
 
 
 class FileTaskSuite:
-    """A `TaskFamily` over a suite's files. Grades in this process: see `grade_run`."""
+    """A `TaskFamily` over a suite's files. A built-in grader runs in this process (`grade_run`); `python` and
+    `command` graders run in the grading container (`grader_source` + `hidden_cases` go to `grade.run_grader`);
+    a `judge` grader calls a model (`grade_run` with a `Judge`)."""
 
-    grades_in_process = True
-
-    def __init__(self, task: TaskDef, cases: list[Case], digest: str, path: Path):
+    def __init__(
+        self,
+        task: TaskDef,
+        cases: list[Case],
+        digest: str,
+        path: Path,
+        grader_files: dict[str, bytes] | None = None,
+    ):
         self.task, self.cases, self.digest, self.path = task, cases, digest, path
+        self.grader_files = grader_files or {}
+        self.kind = task.grader["type"]
+        self.grades_in_process = self.kind in BUILTIN_TYPES
+        self.judged = self.kind == "judge"
         self.id = task.id
         self.noise_levels = tuple(range(len(task.noise) + 1))
         self.cases_per_run = min(task.cases_per_run, len(cases))
@@ -310,24 +339,56 @@ class FileTaskSuite:
         return "\n".join(parts).rstrip() + "\n"
 
     def hidden_cases(self, v: Variant) -> list[dict]:
-        return [
-            {"name": f"Q{i}", "case_id": c.id, "expected": c.expected, "grader": self.task.grader}
-            for i, c in enumerate(self._cases(v), 1)
-        ]
+        g, out = self.task.grader, []
+        for i, c in enumerate(self._cases(v), 1):
+            row: dict = {"name": f"Q{i}", "case_id": c.id, "expected": c.expected, "grader": g}
+            if self.kind in ("python", "judge"):
+                row["case"] = {**c.fields, "id": c.id, "expected": c.expected, "tags": list(c.tags)}
+            if self.kind == "python":
+                row.update(kind="python", timeout_s=g.get("timeout_s", DEFAULT_TIMEOUT_S))
+            if self.kind == "command":
+                row.update(kind="command", command=g["run"], timeout_s=g["timeout_s"])
+            out.append(row)
+        return out
 
     def grader_source(self, v: Variant) -> str:
-        """No container script exists for a file suite: it is graded in this process by `grade_run`. The stub prints
-        no result, so a mistaken container grading reports an error rather than a pass."""
-        return "# task suites are graded in-process by maef; there is no container grader\n"
+        """The script the grading container runs. A `python` grader: the harness with the suite's grade file
+        embedded (compiled in the container, never here). Every other kind has none: built-in and judge graders run
+        in `grade_run`, a command grader is run by `grade.run_grader` from the case. The stub prints no result, so a
+        mistaken container grading reports an error rather than a pass."""
+        if self.kind == "python":
+            g = self.task.grader
+            source = self.grader_files[g["file"]].decode("utf-8")
+            return harness_source(source, g.get("function", "grade"), g.get("timeout_s", DEFAULT_TIMEOUT_S))
+        return "# this suite is not graded by a container script\n"
 
     # --- grading ---
 
-    def grade_run(self, v: Variant, directory: Path) -> dict:
-        """Grade a run from its downloaded artifacts (`output.md`, the final reply). In-process and network-less:
-        the built-in graders are pure functions over the text."""
+    def grade_run(self, v: Variant, directory: Path, judge=None) -> dict:
+        """Grade a run from its downloaded artifacts (`output.md`, the final reply). The built-in graders are pure
+        functions over the text, in this process. `judge` (a `judge.Judge`) is needed for, and used only by, a judge
+        grader. A python or command grader is never graded here: asking is an error, not an in-process run."""
+        if self.kind in ("python", "command"):
+            raise RuntimeError(f"a {self.kind} grader runs in the grading container, not in this process")
         out = directory / OUTPUT_FILE
         text = out.read_text(encoding="utf-8", errors="replace") if out.is_file() and not out.is_symlink() else ""
+        if self.judged:
+            if judge is None:
+                return {"passed": 0, "failed": 0, "total": 0, "errors": [], "error": "no judge model is available"}
+            return judge.grade(text, self.hidden_cases(v))
         return grade_answers(text, self.hidden_cases(v))
+
+    @property
+    def judge_spec(self) -> dict | None:
+        """`{profile, rubric (text), repeats}` of a judge grader, else None."""
+        if not self.judged:
+            return None
+        g = self.task.grader
+        return {
+            "profile": g["profile"],
+            "rubric": self.grader_files[g["rubric"]].decode("utf-8", errors="replace"),
+            "repeats": g.get("repeats", 1),
+        }
 
 
 # --- loading ---
@@ -368,8 +429,13 @@ def load_suite(
             problems.append((TASK_FILE, str(exc)))
     cases: list[Case] = []
     if cases_bytes is not None:
-        cases, case_problems = parse_cases(cases_bytes)
+        needs_expected = task is None or task.grader.get("type") in BUILTIN_TYPES
+        cases, case_problems = parse_cases(cases_bytes, expected_required=needs_expected)
         problems += [(CASES_FILE, p) for p in case_problems]
+    grader_files: dict[str, bytes] = {}
+    if task is not None:
+        grader_files, file_problems = _grader_files(directory, task.grader)
+        problems += file_problems
     if task is not None:
         if task.id != directory.name:
             problems.append((TASK_FILE, f"id {task.id!r} must equal the folder name {directory.name!r}"))
@@ -382,8 +448,54 @@ def load_suite(
                 problems.append((TASK_FILE, f"cases_per_run {task.cases_per_run} is more than the {len(cases)} cases"))
     if problems or task is None or task_bytes is None or cases_bytes is None:
         return None, problems[:MAX_PROBLEMS]
-    digest = tree_digest({TASK_FILE: task_bytes, CASES_FILE: cases_bytes})
-    return FileTaskSuite(task, cases, digest, directory), []
+    digest = tree_digest({TASK_FILE: task_bytes, CASES_FILE: cases_bytes, **grader_files})
+    return FileTaskSuite(task, cases, digest, directory, grader_files), []
+
+
+def _grader_files(directory: Path, grader: dict) -> tuple[dict[str, bytes], list[tuple[str, str]]]:
+    """The files a `python` or `judge` grader names, read from the suite folder (escapes, links, size and, for
+    Python, the function's presence checked without running anything), plus the judge's profile check. The files
+    are part of the suite's digest, so a changed grader is a changed suite."""
+    kind = grader.get("type")
+    problems: list[tuple[str, str]] = []
+    files: dict[str, bytes] = {}
+    if kind == "python":
+        name = grader["file"]
+        data, why = read_suite_file(directory, name, MAX_GRADER_BYTES, "grader.file")
+        if why:
+            problems.append((TASK_FILE, why))
+        elif data is not None:
+            files[name] = data
+            problems += [(name, p) for p in check_python_source(data, grader.get("function", "grade"), name)]
+    elif kind == "judge":
+        name = grader["rubric"]
+        data, why = read_suite_file(directory, name, MAX_RUBRIC_BYTES, "grader.rubric")
+        if why:
+            problems.append((TASK_FILE, why))
+        elif data is not None:
+            files[name] = data
+            if not data.strip():
+                problems.append((name, "the rubric is empty"))
+            try:
+                data.decode("utf-8")
+            except UnicodeDecodeError:
+                problems.append((name, "the rubric is not valid UTF-8"))
+        if profile_bytes(directory, grader["profile"]) is None:
+            problems.append((TASK_FILE, f"grader.profile: no model profile {grader['profile']!r} in model-profiles/"))
+    return files, problems
+
+
+def profile_bytes(directory: Path, profile_id: str) -> bytes | None:
+    """The YAML bytes of the project's model profile, or None. The project is the folder above `tasks/`."""
+    from ..registry import ModelProfileRegistry
+
+    registry = ModelProfileRegistry(directory.resolve().parent.parent / "model-profiles")
+    try:
+        if registry.get_profile(profile_id) is None:
+            return None
+        return (registry.root / f"{profile_id}.yaml").read_bytes()
+    except Exception:  # noqa: BLE001  # an unreadable or invalid profile is "no usable profile" for this check
+        return None
 
 
 def _template_problems(task: TaskDef, cases: list[Case]) -> list[tuple[str, str]]:
@@ -441,11 +553,11 @@ def project_suite(family_id: str, root: Path | str | None = None) -> FileTaskSui
     directory = base / SUITES_DIR / family_id
     if not (directory / TASK_FILE).exists():
         return None
-    stamp = []
-    for name in (TASK_FILE, CASES_FILE):
+    stamp = []  # every file of the folder, so an edit to grade.py or rubric.md is seen
+    for path in sorted(directory.rglob("*")):
         try:
-            st = (directory / name).lstat()
-            stamp.append((st.st_mtime_ns, st.st_size))
+            st = path.lstat()
+            stamp.append((str(path), st.st_mtime_ns, st.st_size))
         except OSError:
             stamp.append(None)
     key = (str(directory.resolve()), tuple(stamp))
@@ -485,18 +597,42 @@ def suite_ref(family_id: str, root: Path | str | None = None) -> dict | None:
         return None
     if suite is None:
         return None
-    return {
+    ref: dict = {
         "id": suite.id,
         "digest": suite.digest,
         "cases": len(suite.cases),
         "cases_per_run": suite.cases_per_run,
     }
+    spec = suite.judge_spec
+    if spec is not None:  # the judge model profile and the rubric are pinned, so a changed judge is a changed manifest
+        raw = profile_bytes(suite.path, spec["profile"])
+        ref["judge"] = {
+            "profile_id": spec["profile"],
+            "profile_digest": hashlib.sha256(raw).hexdigest() if raw is not None else None,
+            "rubric_digest": "sha256:" + hashlib.sha256(spec["rubric"].encode()).hexdigest(),
+            "repeats": spec["repeats"],
+        }
+    return ref
+
+
+def suite_warnings(suite: FileTaskSuite) -> list[str]:
+    """Things worth knowing that do not make a suite unusable."""
+    if not suite.judged:
+        return []
+    repeats = suite.judge_spec["repeats"]  # ty: ignore[not-subscriptable]
+    return [
+        "a judge grader costs money (one model call per case answered"
+        + (f", times {repeats} repeats" if repeats > 1 else "")
+        + ") and is noisy: the same answer can be judged differently. Set `repeats` above 1 to measure the noise, "
+        "and prefer a code grader where the answer can be checked exactly"
+    ]
 
 
 @dataclass
 class SuiteReport:
     name: str
     problems: list[tuple[str, str]] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
 
 
 def check_project(root: Path | str) -> list[SuiteReport]:
@@ -516,6 +652,7 @@ def check_project(root: Path | str) -> list[SuiteReport]:
         elif clashes(entry.name, root):
             report.problems.append(("", f"{entry.name!r} is the id of a built-in task family; rename the folder"))
         else:
-            _, report.problems = load_suite(entry, tasks_root=base)
+            suite, report.problems = load_suite(entry, tasks_root=base)
+            report.warnings = suite_warnings(suite) if suite is not None else []
         reports.append(report)
     return reports

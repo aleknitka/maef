@@ -120,6 +120,78 @@ def hidden_pass_rate(data: RunData) -> float | None:
     return passed / (passed + failed)
 
 
+def _bench_grade(data: RunData) -> dict:
+    grade = data.grades.get("bench")
+    if not grade:
+        raise NotApplicable("no grade")
+    if grade.get("error"):
+        raise NotApplicable("grader error")
+    return grade
+
+
+@metric(
+    "grader_score",
+    1,
+    "outcome",
+    "ratio",
+    True,
+    "Mean score (0 to 1) a python or judge grader gave the run's cases; pass/fail cases score 1 or 0.",
+)
+def grader_score(data: RunData) -> float | None:
+    score = _bench_grade(data).get("score")
+    if isinstance(score, bool) or not isinstance(score, (int, float)):
+        raise NotApplicable("the grader gave no score")
+    return float(score)
+
+
+@metric(
+    "judge_tokens_total",
+    1,
+    "efficiency",
+    "tokens",
+    False,
+    "Input plus output tokens of the judge model's calls grading this run; the agent's own tokens_total excludes them.",
+)
+def judge_tokens_total(data: RunData) -> float | None:
+    judge = _bench_grade(data).get("judge")
+    if not isinstance(judge, dict) or not isinstance(judge.get("tokens_total"), int):
+        raise NotApplicable("not graded by a judge")
+    return float(judge["tokens_total"])
+
+
+@metric(
+    "judge_cost_usd",
+    1,
+    "efficiency",
+    "usd",
+    False,
+    "Cost of the judge model's calls grading this run (provider cost or profile pricing); not the agent's cost.",
+)
+def judge_cost_usd(data: RunData) -> float | None:
+    judge = _bench_grade(data).get("judge")
+    if not isinstance(judge, dict):
+        raise NotApplicable("not graded by a judge")
+    cost = judge.get("cost_usd")
+    if isinstance(cost, bool) or not isinstance(cost, (int, float)):
+        raise NotApplicable("the judge's cost is unknown (no price)")
+    return float(cost)
+
+
+@metric(
+    "judge_agreement",
+    1,
+    "outcome",
+    "ratio",
+    True,
+    "Share of repeated judge calls that agreed with the majority verdict, averaged over cases: judge noise.",
+)
+def judge_agreement(data: RunData) -> float | None:
+    judge = _bench_grade(data).get("judge")
+    if not isinstance(judge, dict) or judge.get("agreement") is None:
+        raise NotApplicable("the judge was asked once (repeats > 1 measures agreement)")
+    return float(judge["agreement"])
+
+
 # --- process ---
 
 # `bench.trace._verdict` returns one of: "no tests", "tests after code", "test-first (tests never run)",

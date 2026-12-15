@@ -67,6 +67,16 @@ class VariantRefused(ResolveError):
         self.known = error.known
 
 
+class JudgePin(BaseModel):
+    """The judge a suite grades with (grader type `judge`): its model profile and rubric, pinned by digest."""
+
+    model_config = ConfigDict(frozen=True)
+    profile_id: str
+    profile_digest: str | None  # sha256 hex of the profile file, like `PinnedDefinition.profile_digest`
+    rubric_digest: str
+    repeats: int = 1
+
+
 class TaskSuitePin(BaseModel):
     """The task suite from files (`tasks/<id>/`) an experiment run draws its task from, pinned by content digest.
     Recorded in the run manifest; absent for a built-in task family."""
@@ -76,6 +86,7 @@ class TaskSuitePin(BaseModel):
     digest: str  # `sha256:<hex>` tree digest of task.yaml and cases.jsonl
     cases: int
     cases_per_run: int = 1
+    judge: JudgePin | None = None
 
 
 class PinnedDefinition(BaseModel):

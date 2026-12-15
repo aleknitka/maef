@@ -195,13 +195,24 @@ class EnvironmentConditions(_Strict):
     container: RuntimeConditions
 
 
+class JudgeConditions(_Strict):
+    """The judge model and rubric a suite with a `judge` grader grades with (B.4)."""
+
+    profile_id: str
+    profile_digest: str | None
+    rubric_digest: str
+    repeats: int
+
+
 class TaskConditions(_Strict):
-    """The task suite from files (B.1) an experiment run's task came from, pinned by content digest."""
+    """The task suite from files (B.1) an experiment run's task came from, pinned by content digest. For a suite
+    graded by code or a judge (B.4) the grader files are part of `digest`; a judge adds `judge`."""
 
     suite: str
     digest: str
     cases: int
     cases_per_run: int
+    judge: JudgeConditions | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class Conditions(_Strict):
@@ -339,7 +350,10 @@ def _task(pinned: PinnedDefinition) -> TaskConditions | None:
     pin = pinned.task_suite
     if pin is None:
         return None
-    return TaskConditions(suite=pin.id, digest=pin.digest, cases=pin.cases, cases_per_run=pin.cases_per_run)
+    judge = JudgeConditions(**pin.judge.model_dump()) if pin.judge else None
+    return TaskConditions(
+        suite=pin.id, digest=pin.digest, cases=pin.cases, cases_per_run=pin.cases_per_run, judge=judge
+    )
 
 
 def build_conditions(

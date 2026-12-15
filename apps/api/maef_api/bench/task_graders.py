@@ -12,7 +12,14 @@ import re
 import string
 from typing import Any
 
-GRADER_TYPES = ("exact", "contains", "regex", "number", "choice", "json_fields")
+BUILTIN_TYPES = ("exact", "contains", "regex", "number", "choice", "json_fields")
+# python (a grade function), command (a shell command over the agent's workspace) and judge (a model) are not pure
+# functions: python and command run in a container, judge calls a model. See `code_graders` and `judge`.
+CODE_TYPES = ("python", "command", "judge")
+GRADER_TYPES = (*BUILTIN_TYPES, *CODE_TYPES)
+DEFAULT_TIMEOUT_S = 10
+MAX_TIMEOUT_S = 600
+MAX_REPEATS = 9
 NORMALISATIONS = ("case", "whitespace", "punctuation")
 MAX_ANSWER_CHARS = 20_000
 MAX_PATTERN_CHARS = 200
@@ -44,6 +51,9 @@ def check_options(grader: dict) -> list[str]:
         "number": {"abs_tol", "rel_tol", "extract"},
         "choice": set(),
         "json_fields": {"fields"},
+        "python": {"file", "function", "timeout_s"},
+        "command": {"run", "timeout_s"},
+        "judge": {"profile", "rubric", "repeats"},
     }[kind]
     problems = [
         f"grader option {k!r} is not valid for type {kind} (valid: {sorted(allowed) or 'none'})"
@@ -69,7 +79,40 @@ def check_options(grader: dict) -> list[str]:
         fields = grader.get("fields")
         if not isinstance(fields, list) or not fields or not all(isinstance(f, str) and f for f in fields):
             problems.append("grader.fields must be a non-empty list of field names")
+    if kind in CODE_TYPES:
+        problems += _code_problems(kind, grader)
     return problems
+
+
+def _code_problems(kind: str, g: dict) -> list[str]:
+    out: list[str] = []
+
+    def text(key: str, required: bool = True) -> None:
+        v = g.get(key)
+        if v is None and not required:
+            return
+        if not isinstance(v, str) or not v.strip() or len(v) > 500:
+            out.append(f"grader.{key} is required for type {kind} (a non-empty string)")
+
+    if kind == "python":
+        text("file")
+        if not isinstance(g.get("function", "grade"), str) or not str(g.get("function", "grade")).isidentifier():
+            out.append("grader.function must be a Python function name")
+    elif kind == "command":
+        text("run")
+    else:
+        text("profile")
+        text("rubric")
+        r = g.get("repeats", 1)
+        if isinstance(r, bool) or not isinstance(r, int) or not 1 <= r <= MAX_REPEATS:
+            out.append(f"grader.repeats must be a whole number from 1 to {MAX_REPEATS}")
+    if kind in ("python", "command"):
+        t = g.get("timeout_s", DEFAULT_TIMEOUT_S if kind == "python" else None)
+        if kind == "command" and t is None:
+            out.append("grader.timeout_s is required for type command (seconds)")
+        elif isinstance(t, bool) or not isinstance(t, int) or not 1 <= t <= MAX_TIMEOUT_S:
+            out.append(f"grader.timeout_s must be a whole number of seconds from 1 to {MAX_TIMEOUT_S}")
+    return out
 
 
 def _regex_problems(grader: dict) -> list[str]:

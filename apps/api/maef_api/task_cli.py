@@ -16,7 +16,7 @@ import yaml
 from .bench import suites
 from .bench.families import FAMILIES
 from .bench.suites import CASES_FILE, ID_PATTERN, MAX_CASES, MAX_CASES_BYTES, SUITES_DIR, TASK_FILE
-from .bench.task_graders import GRADER_TYPES
+from .bench.task_graders import BUILTIN_TYPES
 from .experiments import splits
 
 _ID = re.compile(ID_PATTERN)
@@ -112,22 +112,38 @@ def lint(target: str, *, dir_arg: str | None = None) -> tuple[Path, list[dict[st
     directory, root = locate(target, dir_arg)
     if not directory.is_dir():
         raise TaskCliError(f"no suite folder at {directory}")
-    _suite, problems = suites.load_suite(directory, tasks_root=root)
-    return directory, problem_records(directory, problems)
+    suite, problems = suites.load_suite(directory, tasks_root=root)
+    records = problem_records(directory, problems)
+    for message in suites.suite_warnings(suite) if suite is not None else []:
+        records.append(
+            {
+                "file": str(directory / TASK_FILE),
+                "line": None,
+                "message": message,
+                "hint": "see the Graders section of docs/TASKS.md",
+                "severity": "warning",
+            }
+        )
+    return directory, records
 
 
 def cmd_lint(args) -> int:
     directory, records = lint(args.target, dir_arg=args.dir)
+    errors = [r for r in records if r.get("severity") != "warning"]
     if args.json:
-        print(json.dumps({"suite": str(directory), "ok": not records, "problems": records}, indent=2))
+        print(json.dumps({"suite": str(directory), "ok": not errors, "problems": records}, indent=2))
     elif not records:
         print(f"{directory}: ok")
     else:
         for r in records:
             where = f"{r['file']}:{r['line']}" if r["line"] else r["file"]
-            print(f"{where}: {r['message']}\n    fix: {r['hint']}")
-        print(f"{len(records)} problem{'s' if len(records) != 1 else ''} in {directory}", file=sys.stderr)
-    return 1 if records else 0
+            kind = "warning: " if r.get("severity") == "warning" else ""
+            print(f"{where}: {kind}{r['message']}\n    fix: {r['hint']}")
+        if errors:
+            print(f"{len(errors)} problem{'s' if len(errors) != 1 else ''} in {directory}", file=sys.stderr)
+        else:
+            print(f"{directory}: ok, with {len(records)} warning{'s' if len(records) != 1 else ''}", file=sys.stderr)
+    return 1 if errors else 0
 
 
 # --- new ---
@@ -429,4 +445,4 @@ def run(args) -> int:
         return 1
 
 
-GRADER_CHOICES = tuple(GRADER_TYPES)
+GRADER_CHOICES = tuple(BUILTIN_TYPES)
