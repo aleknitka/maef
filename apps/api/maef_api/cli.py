@@ -356,6 +356,10 @@ def _parser() -> argparse.ArgumentParser:
     s = sub.add_parser("push", help="push a component or agent folder to an OCI registry as an artifact")
     s.add_argument("path", metavar="PATH", help="a component folder, or an agent folder (or its agent.yaml)")
     s.add_argument("target", metavar="REGISTRY/REPO:TAG")
+    s.add_argument(
+        "--sign", action="store_true", help="sign the pushed artifact with cosign and attach SLSA provenance"
+    )
+    s.add_argument("--key", metavar="FILE", help="the cosign private key (default: cosign.key)")
     s.add_argument("--plain-http", action="store_true", help="use http, not https (a local Zot)")
     s = sub.add_parser("pull", help="pull an OCI artifact, verify it, and write it into the project")
     s.add_argument("reference", metavar="REGISTRY/REPO:TAG|@DIGEST")
@@ -1270,6 +1274,7 @@ def _experiment_export(client: MaefClient, args) -> int:
 
 def _registry(args) -> int:
     from .oci import OciError, RegistryClient, parse_reference, pull, push_agent, push_component
+    from .signing import SigningError
 
     try:
         reference = parse_reference(args.target if args.cmd == "push" else args.reference)
@@ -1287,21 +1292,67 @@ def _registry(args) -> int:
                     _err(line)
             for line in pushed.lines():
                 _err(line)
+            if args.sign:
+                _sign(reference, pushed, Path(args.key or "cosign.key"))
             return EXIT_OK
+        root = Path(args.root) if args.root else None
+        _require_signature(reference, client, root)
         result = pull(
             reference,
             dest=Path(args.dest) if args.dest else None,
-            project=Path(args.root) if args.root else None,
+            project=root,
             cache=Path(args.cache) if args.cache else None,
             client=client,
         )
-    except OciError as exc:
+    except (OciError, SigningError) as exc:
         _err(f"error: {exc}")
         return EXIT_FAILURE
     _err(f"pulled {result.kind}/{result.name}@{result.version} ({result.digest}) into {result.dest}")
     for component in result.components:
         _err(f"  component {component}")
     return EXIT_OK
+
+
+def _sign(reference, pushed, key: Path) -> None:
+    """Sign the pushed manifest and attach SLSA provenance (cosign). An error is reported; the push stands."""
+    from datetime import UTC, datetime
+
+    from . import oci, signing
+
+    try:
+        signing.sign(reference, pushed.manifest_digest, key)
+        source = oci.source_annotations(Path.cwd())
+        components = [
+            {"kind": "component", "name": str(c.reference), "digest": c.digest} for c in pushed.components
+        ] or [{"kind": "artifact", "name": str(reference), "digest": pushed.digest}]
+        statement = signing.provenance(
+            reference,
+            pushed.manifest_digest,
+            source_commit=source.get(oci.ANNOTATION_REVISION),
+            source_url=source.get(oci.ANNOTATION_SOURCE),
+            builder_version=_version(),
+            components=components,
+            created=datetime.now(UTC).isoformat(timespec="seconds"),
+        )
+        signing.attest(reference, pushed.manifest_digest, statement, key)
+    except signing.SigningError as exc:
+        _err(f"error: {exc}")
+        return
+    _err(f"signed {reference} ({pushed.manifest_digest}) with provenance")
+
+
+def _require_signature(reference, client, root: Path | None) -> None:
+    """The [registry] policy of the project: refuse an unsigned artifact before anything is written."""
+    from . import signing
+
+    try:
+        project = root or project_root()
+    except ProjectNotFoundError:
+        return
+    if not signing.policy(project).require_signed:
+        return
+    digest = signing.manifest_digest(client, reference)
+    signing.require(reference, digest, project)
 
 
 def _plugin(args) -> int:

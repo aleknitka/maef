@@ -511,7 +511,7 @@ def extract_tar_gzip(data: bytes, dest: Path) -> None:
         tar.extractall(dest, filter="data")
 
 
-def _source_annotations(path: Path) -> dict[str, str]:
+def source_annotations(path: Path) -> dict[str, str]:
     """`org.opencontainers.image.source` and `.revision` from git, when the path is in a repository with an
     origin. Never a local absolute path: the annotation travels to a shared registry."""
     annotations: dict[str, str] = {}
@@ -554,7 +554,7 @@ def component_artifact(path: Path | str, *, created: str | None = None) -> Artif
         layers = (Layer(TREE_MEDIA_TYPE, tar_gzip(loaded.files), title=f"{loaded.name}-{loaded.version}.tar.gz"),)
     annotations = {
         ANNOTATION_CREATED: created or rfc3339(),
-        **_source_annotations(Path(loaded.path)),
+        **source_annotations(Path(loaded.path)),
     }
     return Artifact(loaded.kind, loaded.name, loaded.version, loaded.digest, layers, annotations)
 
@@ -599,7 +599,7 @@ def agent_artifact(
     digest = agent_digest(raw, lock_bytes)
     annotations = {
         ANNOTATION_CREATED: created or rfc3339(),
-        **_source_annotations(agent_yaml),
+        **source_annotations(agent_yaml),
     }
     layers = (
         Layer(YAML_MEDIA_TYPE, raw, title="agent.yaml"),

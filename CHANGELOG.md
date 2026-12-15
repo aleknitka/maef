@@ -53,6 +53,12 @@ Phase 1 of the roadmap: runs you can trust.
   setting, harness comparison, and your own task suite - each a README (question, setup, command, expected shape,
   how to read it, cost) plus a minimal spec, indexed by question in docs/COOKBOOK.md. Every spec is validated in CI
   against a real project, and one example runs end-to-end on the fake model (tests/test_cookbook.py).
+- Signed artifacts and provenance (A.5, maef#479): `maef push --sign [--key FILE]` attaches a cosign signature and
+  an in-toto/SLSA-v1 provenance attestation (source commit, builder, component digests) to the pushed manifest as
+  OCI referrers; `[registry] require_signed` + `cosign_pub` in `maef.toml` makes `maef pull` refuse an unsigned
+  artifact before writing anything. Tests on Zot: sign -> verify -> attest -> tamper -> verify fails, and the policy.
+- Reports are interpreter-independent: statistics are rounded to 12 significant digits at the source, so the same
+  inputs give byte-identical reports (and golden tests) on Python 3.11, 3.12 and 3.13.
 - Quickstart and README (U.3, maef#521): `docs/QUICKSTART.md`, first after Home in the site nav - the demo, a free
   local or hosted model, a 10-line experiment and how to read its report. The README now leads with the problem
   ("did it help, or was it noise?"), the demo as its first command and a 3-step path, with the doc links trimmed to

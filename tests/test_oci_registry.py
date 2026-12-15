@@ -350,3 +350,76 @@ def test_push_pull_resolve_and_run_on_the_fake_model(zot, tmp_path):
     execute(LedgerSink(store, run_id), run, FakeAdapter(ModelResponse("ok", (), "end_turn", 10, 1)))
     detail = store.get(run_id)
     assert detail.status == "succeeded", detail.terminal_reason
+
+
+COSIGN = shutil.which("cosign")
+
+
+def keypair(tmp_path):
+    keys = tmp_path / "keys"
+    keys.mkdir()
+    done = subprocess.run(
+        [COSIGN, "generate-key-pair"],
+        cwd=keys,
+        capture_output=True,
+        text=True,
+        env={**os.environ, "COSIGN_PASSWORD": ""},
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    return keys / "cosign.key", keys / "cosign.pub"
+
+
+@pytest.mark.skipif(COSIGN is None, reason="cosign is not installed")
+def test_a_signed_artifact_verifies_and_tampering_fails(zot, tmp_path):
+    from maef_api import signing
+    from maef_api.oci import MANIFEST_MEDIA_TYPE, RegistryClient, component_artifact, sha256_digest
+    from test_components import mcp, skill
+
+    key, public = keypair(tmp_path)
+    client = RegistryClient(zot)
+    target = Reference(zot, "maef-test/signed", tag="1.0.0")
+    pushed = push_component(skill(tmp_path / "s"), target, client=client)
+
+    signing.sign(target, pushed.manifest_digest, key, password="")
+    assert signing.verify(target, pushed.manifest_digest, public)[0]
+
+    statement = signing.provenance(
+        target,
+        pushed.manifest_digest,
+        source_commit="a" * 40,
+        source_url="https://example.com/maef",
+        builder_version="0.1.0",
+        components=[{"kind": "component", "name": "skill/tdd", "digest": pushed.digest}],
+        created="2026-01-01T00:00:00Z",
+    )
+    signing.attest(target, pushed.manifest_digest, statement, key)
+    assert signing.verify_attestation(target, pushed.manifest_digest, public)[0]
+
+    # tamper: the tag now points at other content, which the old signature does not cover
+    other = component_artifact(mcp(tmp_path / "m"))
+    for layer in other.layers:
+        client.push_blob(target.repository, layer.data)
+    client.push_blob(target.repository, b"{}")
+    client.put_manifest(target.repository, target.tag, other.manifest(), MANIFEST_MEDIA_TYPE)
+    assert not signing.verify(target, sha256_digest(other.manifest()), public)[0]
+
+
+@pytest.mark.skipif(COSIGN is None, reason="cosign is not installed")
+def test_the_policy_refuses_an_unsigned_pull(zot, tmp_path, monkeypatch):
+    from maef_api import signing
+    from maef_api.cli import main
+    from maef_api.oci import RegistryClient
+    from test_components import skill, write
+
+    key, public = keypair(tmp_path)
+    project = tmp_path / "project"
+    write(project / "maef.toml", f'[registry]\nrequire_signed = true\ncosign_pub = "{public}"\n')
+    target = Reference(zot, "maef-test/policy", tag="1.0.0")
+    pushed = push_component(skill(tmp_path / "s"), target, client=RegistryClient(zot))
+    monkeypatch.setenv("MAEF_HOME", str(project))
+    assert main(["pull", str(target), "--plain-http"]) == 1  # unsigned: refused before anything is written
+    assert not (project / "components").exists()
+    signing.sign(target, pushed.manifest_digest, key, password="")
+    assert main(["pull", str(target), "--plain-http"]) == 0
+    assert (project / "components" / "skill" / "tdd" / "SKILL.md").is_file()
