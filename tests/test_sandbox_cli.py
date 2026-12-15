@@ -332,3 +332,22 @@ def test_cleanup_orphans_with_no_labelled_containers_removes_nothing(tmp_path):
     sb = sandbox(tmp_path, "podman")
     assert sb.cleanup_orphans() == 0
     assert not any(c[:2] == ["rm", "-f"] for c in calls(tmp_path, "podman"))
+
+
+def test_detect_sandbox_takes_the_runtime_from_the_environment(monkeypatch):
+    """A.7: MAEF_CONTAINER_RUNTIME selects podman|docker|nerdctl, and the older MAEF_OCI_RUNTIME still works."""
+    from maef_api import sandbox
+
+    class Fake:
+        def __init__(self, runtime, binary, env):
+            self.runtime = runtime
+
+        def usable(self):
+            return True
+
+    monkeypatch.setattr(sandbox.shutil, "which", lambda name: f"/usr/bin/{name}" if name == "docker" else None)
+    monkeypatch.setattr(sandbox, "OciCliSandbox", Fake)
+    assert sandbox.detect_sandbox(env={"MAEF_CONTAINER_RUNTIME": "docker"}).runtime == "docker"
+    assert sandbox.detect_sandbox(env={"MAEF_OCI_RUNTIME": "docker"}).runtime == "docker"  # the old name
+    assert sandbox.detect_sandbox(env={"MAEF_CONTAINER_RUNTIME": "nerdctl"}) is None  # not installed
+    assert sandbox.detect_sandbox(env={"MAEF_CONTAINER_RUNTIME": "bad"}) is None

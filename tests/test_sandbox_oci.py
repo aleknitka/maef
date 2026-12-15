@@ -1,10 +1,13 @@
-"""Real-runtime sandbox tests (podman preferred, docker accepted). Skipped when no runtime is installed.
+"""Real-runtime sandbox conformance tests (podman, docker and nerdctl, whichever are installed). Skipped when no
+runtime is installed.
 
-Run with `make test-oci`. The image is pulled on first use, so this needs registry access once.
-require_rootless is relaxed only when the available runtime is not rootless (for example Docker Desktop
-in WSL2); the sandbox itself still enforces every other restriction.
+Run with `make test-oci`. Every test runs once per available runtime (the `sandbox` fixture), so the same
+guarantees are checked on each. The image is pulled on first use, so this needs registry access once.
+require_rootless is relaxed only when a runtime is not rootless (for example Docker Desktop in WSL2); the
+sandbox itself still enforces every other restriction.
 """
 
+import shutil
 import subprocess
 import time
 import uuid
@@ -12,19 +15,27 @@ import uuid
 import pytest
 
 from maef_api.registry import SandboxProfileRegistry
-from maef_api.sandbox import SandboxError, detect_sandbox
+from maef_api.sandbox import RUNTIMES, SandboxError, detect_sandbox
 
-SANDBOX = detect_sandbox()
-pytestmark = [pytest.mark.oci, pytest.mark.skipif(SANDBOX is None, reason="no podman or docker runtime found")]
+AVAILABLE = tuple(r for r in RUNTIMES if shutil.which(r))
+pytestmark = [pytest.mark.oci, pytest.mark.skipif(not AVAILABLE, reason="no podman, docker or nerdctl runtime found")]
+
+
+@pytest.fixture(params=AVAILABLE or ("none",), ids=lambda r: r)
+def sandbox(request):
+    s = detect_sandbox(preference=(request.param,))
+    if s is None or not s.usable():
+        pytest.skip(f"{request.param} is not usable here")
+    return s
 
 
 @pytest.fixture
-def session(monkeypatch):
+def session(sandbox, monkeypatch):
     profile = SandboxProfileRegistry().get_profile("restricted-local")
-    if not SANDBOX.info()["rootless"]:
+    if not sandbox.info()["rootless"]:
         profile = profile.model_copy(update={"require_rootless": False})  # CI runtime is rootful
     run_id = uuid.uuid4().hex
-    s = SANDBOX.provision(profile, run_id)
+    s = sandbox.provision(profile, run_id)
     s.run_id = run_id
     yield s
     s.teardown()
@@ -77,8 +88,8 @@ def test_put_get_round_trip_and_path_confinement(session):
         session.get("/workspace/missing")
 
 
-def test_teardown_removes_container(session):
-    rt = SANDBOX.runtime
+def test_teardown_removes_container(session, sandbox):
+    rt = sandbox.runtime
 
     def listed():
         out = subprocess.run(
@@ -100,19 +111,19 @@ def test_teardown_removes_container(session):
 from maef_api.sandbox import EgressSpec
 
 
-def _rt(*args):
-    return subprocess.run([SANDBOX.runtime, *args], capture_output=True, text=True, check=False)
+def _rt(runtime, *args):
+    return subprocess.run([runtime, *args], capture_output=True, text=True, check=False)
 
 
-def _labelled(run_id):
+def _labelled(runtime, run_id):
     out = []
     for kind in (["ps", "-a", "-q"], ["network", "ls", "-q"]):
-        out += _rt(*kind, "--filter", f"label=maef.run={run_id}").stdout.split()
+        out += _rt(runtime, *kind, "--filter", f"label=maef.run={run_id}").stdout.split()
     return out
 
 
 @pytest.fixture
-def egress_session():
+def egress_session(sandbox):
     """A python client container (the pinned proxy image) on the per-run internal network."""
     from maef_api.sandbox import EGRESS_PROXY_IMAGE
 
@@ -121,10 +132,10 @@ def egress_session():
         .get_profile("restricted-local")
         .model_copy(update={"image": EGRESS_PROXY_IMAGE, "user": "65534:65534"})
     )
-    if not SANDBOX.info()["rootless"]:
+    if not sandbox.info()["rootless"]:
         profile = profile.model_copy(update={"require_rootless": False})
     run_id = uuid.uuid4().hex
-    s = SANDBOX.provision(
+    s = sandbox.provision(
         profile,
         run_id,
         network="allowlist",
@@ -135,7 +146,7 @@ def egress_session():
     s.run_id = run_id
     yield s
     s.teardown()
-    assert _labelled(run_id) == []  # no labelled containers or networks survive teardown
+    assert _labelled(sandbox.runtime, run_id) == []  # no labelled containers or networks survive teardown
 
 
 CLIENT = """
@@ -155,7 +166,7 @@ def connect(session, host, port=443, mode=""):
     return r.exit_code, r.stdout.decode().strip()
 
 
-def test_proxy_env_and_internal_network_only(egress_session):
+def test_proxy_env_and_internal_network_only(egress_session, sandbox):
     env = sh(egress_session, "env")
     import ipaddress
     import re
@@ -167,11 +178,14 @@ def test_proxy_env_and_internal_network_only(egress_session):
     assert b"NO_PROXY=\n" in env.stdout
     assert (
         _rt(
+            sandbox.runtime,
             "network",
             "inspect",
             "--format",
             "{{.Internal}}",
-            _rt("network", "ls", "-q", "--filter", f"label=maef.run={egress_session.run_id}").stdout.split()[0],
+            _rt(
+                sandbox.runtime, "network", "ls", "-q", "--filter", f"label=maef.run={egress_session.run_id}"
+            ).stdout.split()[0],
         ).stdout.strip()
         == "true"
     )
@@ -197,13 +211,13 @@ def test_private_targets_denied_even_when_allowlisted(egress_session, host):
     assert connect(egress_session, host)[1].startswith("HTTP/1.1 403")
 
 
-def test_wildcard_all_still_refuses_private_addresses():
+def test_wildcard_all_still_refuses_private_addresses(sandbox):
     profile = SandboxProfileRegistry().get_profile("restricted-local")
     from maef_api.sandbox import EGRESS_PROXY_IMAGE
 
-    profile = profile.model_copy(update={"image": EGRESS_PROXY_IMAGE, "require_rootless": SANDBOX.info()["rootless"]})
+    profile = profile.model_copy(update={"image": EGRESS_PROXY_IMAGE, "require_rootless": sandbox.info()["rootless"]})
     run_id = uuid.uuid4().hex
-    s = SANDBOX.provision(profile, run_id, network="allowlist", egress=EgressSpec(hosts=("*",)))
+    s = sandbox.provision(profile, run_id, network="allowlist", egress=EgressSpec(hosts=("*",)))
     try:
         for host in ("169.254.169.254", "10.0.0.1", "127.0.0.1", "localhost", "2130706433", "[::1]"):
             assert connect(s, host)[1].startswith("HTTP/1.1 403"), host
@@ -211,13 +225,13 @@ def test_wildcard_all_still_refuses_private_addresses():
         assert summary["decisions"].get("deny", 0) >= 5 and "allow" not in summary["decisions"]
     finally:
         s.teardown()
-    assert _labelled(run_id) == []
+    assert _labelled(sandbox.runtime, run_id) == []
 
 
-def test_cleanup_orphans_removes_labelled_networks(egress_session):
-    assert _labelled(egress_session.run_id)
-    SANDBOX.cleanup_orphans()
-    assert _labelled(egress_session.run_id) == []
+def test_cleanup_orphans_removes_labelled_networks(egress_session, sandbox):
+    assert _labelled(sandbox.runtime, egress_session.run_id)
+    sandbox.cleanup_orphans()
+    assert _labelled(sandbox.runtime, egress_session.run_id) == []
 
 
 def test_endless_output_is_capped_and_session_stays_usable(session):

@@ -720,7 +720,8 @@ The script starts a fresh project and API under `runs/harness-comparison-<date>-
 not exist yet. It checks the factors (`plan` must print `factors under test: harness`), prints the estimate, runs
 the experiment and writes the report to `docs/experiments/<date>-harness-comparison.md` (for the pilot,
 `docs/experiments/<date>-harness-comparison-pilot.md`). Environment:
-`MAEF_PORT` (default 8765), `CONCURRENCY` (default 2) and `MAEF_OCI_RUNTIME` (podman or docker, detected by default).
+`MAEF_PORT` (default 8765), `CONCURRENCY` (default 2) and `MAEF_CONTAINER_RUNTIME` (podman, docker or nerdctl,
+detected by default).
 
 **Cost.** The ceilings are $0.30 for the pilot and $1.50 for the full run. The worst case, where every run uses its full
 budget, is $0.25 for the pilot and $3.78 for the full run. The expected spend is about $0.03 and $0.45. That expectation
@@ -825,13 +826,22 @@ that is not `YYYY-MM-DD` exits 2. A search with no match exits 0 and prints `[]`
 
 ## 6. Containers: sandbox and MCP tools
 
-MAEF drives containers through the `podman` or `docker` command line only (no Docker socket). It prefers Podman; set
-`MAEF_OCI_RUNTIME=podman|docker` to choose.
+MAEF drives containers through the `podman`, `docker` or `nerdctl` command line only (no Docker socket). It prefers
+Podman, then Docker, then nerdctl; set `MAEF_CONTAINER_RUNTIME=podman|docker|nerdctl` to choose (the older
+`MAEF_OCI_RUNTIME` still works).
 
 - **Linux:** `sudo apt install podman` (or `dnf`).
-- **WSL2:** install Podman inside the distro like Linux. Docker Desktop also works (`MAEF_OCI_RUNTIME=docker`), but it
-  is not rootless, so use a sandbox profile with `require_rootless: false`.
+- **WSL2:** install Podman inside the distro like Linux. Docker Desktop also works (`MAEF_CONTAINER_RUNTIME=docker`),
+  but it is not rootless, so use a sandbox profile with `require_rootless: false`.
 - **macOS:** `brew install podman && podman machine init && podman machine start`.
+- **nerdctl:** it drives containerd, so containerd must be running (rootless containerd for profiles with
+  `require_rootless: true`). Its conformance run is skipped here when it is not installed; the sandbox treats it
+  like Docker on the command line.
+
+**Rootless and rootful.** The sandbox enforces the same restrictions either way, but a profile with
+`require_rootless: true` refuses a rootful runtime (fail closed: `sandbox_unavailable`). Rootless Podman maps the
+container's `nobody` user with keep-id; rootful Docker and nerdctl run it as the real uid. Rootful setups also
+lose the extra protection of the user namespace, which is why CI relaxes the profile instead of the code.
 
 **Sandbox.** Agents that have the `run_command` tool get one container per run, from a profile in `sandbox-profiles/`:
 read-only, all Linux capabilities dropped, no network, no host folders, memory/CPU/process limits, a small temporary
@@ -1036,5 +1046,5 @@ More: [BUDGETS_OBSERVABILITY.md](BUDGETS_OBSERVABILITY.md).
 | `MAEF_API_TOKEN` | CLI, TUI, gateway | — | your access token |
 | `MAEF_WORKER_CREDENTIAL` | worker | — | the worker's credential |
 | `MAEF_WORKER_ID` | worker | hostname-pid | label in logs |
-| `MAEF_OCI_RUNTIME` | worker | auto (Podman first) | `podman` or `docker` |
+| `MAEF_CONTAINER_RUNTIME` | worker | auto (Podman, Docker, nerdctl) | `podman`, `docker` or `nerdctl` (`MAEF_OCI_RUNTIME` is the old name) |
 | `MAEF_ALLOW_UNPINNED_IMAGES` | worker | off | allow image tags instead of digests |

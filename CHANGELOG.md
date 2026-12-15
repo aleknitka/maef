@@ -49,6 +49,10 @@ Phase 1 of the roadmap: runs you can trust.
   `maef agent tag <name>` tags the merged commit after checking its definition digest, and `maef agent info <name>`
   shows the released versions with their evidence. The registry half is `maef alias set champion ... --evidence`
   (A.6).
+- Container runtime layer (A.7, maef#474): `nerdctl` joins podman and docker behind the one `OciCliSandbox`
+  interface, selected with `MAEF_CONTAINER_RUNTIME=podman|docker|nerdctl` (auto-detected; `MAEF_OCI_RUNTIME` still
+  works), and the sandbox conformance suite now runs once per available runtime, with a CI matrix for podman and
+  docker. A missing runtime is skipped with a reason. `docs/RUNNING.md` documents the rootless/rootful differences.
 
 ### Fixed
 

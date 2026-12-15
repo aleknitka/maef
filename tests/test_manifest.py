@@ -464,3 +464,32 @@ def test_an_existing_database_gains_the_columns(tmp_path):
     )
     assert ledger.get(run_id).manifest_digest is None
     assert ledger.get(run_id).variant is None
+
+
+def _leaves(value, prefix=""):
+    if isinstance(value, dict):
+        for key, item in value.items():
+            yield from _leaves(item, f"{prefix}.{key}" if prefix else key)
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from _leaves(item, f"{prefix}[{index}]")
+    else:
+        yield prefix, value
+
+
+def test_two_container_runtimes_differ_only_in_the_runtime_fields():
+    """A.7: the manifest records which runtime ran (so it can be checked as a confounder), and nothing else
+    changes with it."""
+    from maef_api.manifest import build_conditions, digest_conditions
+
+    # env=None: let build_conditions derive the environment from the runtime, as the worker does.
+    one = build_conditions(**inputs(container={"runtime": "podman", "version": "5.7.0", "rootless": True}, env=None))
+    two = build_conditions(**inputs(container={"runtime": "docker", "version": "29.0.0", "rootless": True}, env=None))
+    first, second = dict(_leaves(one.model_dump(mode="json"))), dict(_leaves(two.model_dump(mode="json")))
+    assert {path for path in first if first[path] != second.get(path)} == {
+        "environment.container.runtime",
+        "environment.container.version",
+    }
+    _digest, sections = digest_conditions(one)
+    _other, other_sections = digest_conditions(two)
+    assert {k for k in sections if sections[k] != other_sections[k]} == {"environment"}

@@ -1,8 +1,8 @@
 """Sandbox seam: where a run's commands execute, isolated from the worker host.
 
 `Sandbox.provision(profile, run_id)` returns a `Session`, one container for one run. The only
-production adapter is `OciCliSandbox`, which shells out to the `podman` or `docker` CLI using
-the subset both share (run/exec/rm/ps/info). It never uses a runtime API socket, and mounts
+production adapter is `OciCliSandbox`, which shells out to the `podman`, `docker` or `nerdctl` CLI using
+the subset they share (run/exec/rm/ps/info). It never uses a runtime API socket, and mounts
 nothing into the container, except the read-only /maef directory of a harness container (H.2).
 `FakeSandbox` is the in-memory adapter for tests.
 
@@ -37,7 +37,9 @@ WORKSPACE = "/workspace"
 ALLOW_UNPINNED_ENV = "MAEF_ALLOW_UNPINNED_IMAGES"
 RELAY_SOCKET_DIR = "/run/maef-proxy"  # where the relay container sees the worker's proxy socket directory, read-only
 HARNESS_DIR = "/maef"  # where a harness container sees run.json and the skills, read-only
-RUNTIME_ENV = "MAEF_OCI_RUNTIME"
+RUNTIME_ENV = "MAEF_OCI_RUNTIME"  # the old name; MAEF_CONTAINER_RUNTIME is the documented one
+CONTAINER_RUNTIME_ENV = "MAEF_CONTAINER_RUNTIME"
+RUNTIMES = ("podman", "docker", "nerdctl")
 # Multi-arch manifest-list digest of docker.io/library/python:3.12-alpine (amd64 + arm64), pinned
 # 2026-11-23. Re-pin with `podman image ls --digests` (the list digest, not one platform's).
 EGRESS_PROXY_IMAGE = "docker.io/library/python@sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89"
@@ -276,7 +278,7 @@ def run_capped(
 
 class OciCliSandbox:
     def __init__(self, runtime: str, binary: str, env: Mapping[str, str] | None = None):
-        if runtime not in ("podman", "docker"):
+        if runtime not in RUNTIMES:
             raise ValueError(f"Unsupported OCI runtime: {runtime}")
         self.runtime, self._bin = runtime, binary
         self._env = os.environ if env is None else env
@@ -312,8 +314,12 @@ class OciCliSandbox:
             m = re.search(r"(\d+\.\d+[\w.+-]*)", version)
             if self.runtime == "podman":
                 rootless = self._out(["info", "--format", "{{.Host.Security.Rootless}}"]) == "true"
-            else:
+            elif self.runtime == "docker":
                 rootless = "rootless" in (self._out(["info", "--format", "{{json .SecurityOptions}}"]) or "")
+            else:  # nerdctl over containerd: parse its info; anything unknown counts as rootful (fail closed)
+                raw = self._out(["info"]) or ""
+                match = re.search(r"Rootless[^a-z]*(true|false)", raw, re.IGNORECASE)
+                rootless = bool(match and match.group(1).lower() == "true")
             self._info = {"runtime": self.runtime, "version": m.group(1) if m else "unknown", "rootless": rootless}
         return dict(self._info)
 
@@ -812,13 +818,12 @@ class _OciProcess:
                 self._p.kill()
 
 
-def detect_sandbox(
-    preference: tuple[str, ...] = ("podman", "docker"), env: Mapping[str, str] = os.environ
-) -> OciCliSandbox | None:
-    """First available runtime in `preference`; MAEF_OCI_RUNTIME (podman|docker) forces one."""
-    forced = env.get(RUNTIME_ENV)
+def detect_sandbox(preference: tuple[str, ...] = RUNTIMES, env: Mapping[str, str] = os.environ) -> OciCliSandbox | None:
+    """First available runtime in `preference`; MAEF_CONTAINER_RUNTIME (podman|docker|nerdctl), or the older
+    MAEF_OCI_RUNTIME, forces one."""
+    forced = env.get(CONTAINER_RUNTIME_ENV) or env.get(RUNTIME_ENV)
     if forced:
-        if forced not in ("podman", "docker"):
+        if forced not in RUNTIMES:
             return None
         preference = (forced,)
     for runtime in preference:
