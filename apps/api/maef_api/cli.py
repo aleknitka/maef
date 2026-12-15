@@ -201,6 +201,12 @@ def _parser() -> argparse.ArgumentParser:
     exp_sub = e.add_subparsers(dest="experiment_cmd", required=True)
     s = exp_sub.add_parser("validate", help="check a spec file against the project's definitions")
     s.add_argument("spec", metavar="SPEC.yaml")
+    s = exp_sub.add_parser(
+        "new", help="define an experiment from a question (prompt, model, skill, setting or harness), then run it"
+    )
+    from .experiment_new import add_arguments as _new_arguments
+
+    _new_arguments(s)
     s = exp_sub.add_parser("plan", help="validate, then list the runs the spec expands to")
     s.add_argument("spec", metavar="SPEC.yaml")
     s.add_argument("--json", action="store_true")
@@ -796,6 +802,17 @@ def _experiment(args) -> int:
         for line in _plan_power_lines(args, spec, runs):
             print(line)
     return EXIT_OK
+
+
+def _experiment_new(args, client) -> int:
+    from .experiment_new import run as new_run
+    from .experiments.drive import run_experiment
+
+    def start(path: Path) -> int:
+        # The same call `maef experiment run PATH --yes` makes: the estimate was just shown and "Run it now?" answered.
+        return run_experiment(client or MaefClient(HttpTransport()), path, yes=True, history=_history_lookup())
+
+    return new_run(args, run_fn=start, history=_history_lookup())
 
 
 def _split_counts(spec, runs, *, as_dict: bool = False):
@@ -1861,6 +1878,8 @@ def main(argv: list[str] | None = None, client: MaefClient | None = None) -> int
         if args.cmd == "experiment":
             if args.experiment_cmd in ("validate", "plan", "estimate", "power"):
                 return _experiment(args)
+            if args.experiment_cmd == "new":
+                return _experiment_new(args, client)
             return _experiment_remote(client or MaefClient(HttpTransport()), args)
         if args.cmd == "metrics":
             if args.metrics_cmd == "list":
