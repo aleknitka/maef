@@ -2195,6 +2195,42 @@ exited with any code but 0 or 1, was killed, or passed its output cap), `model_p
 
 `tool_calls` and `tool_results` come from the transcript when it exists (`arguments`, `exit_code`, `stdout`, `stderr`), and from the events otherwise (`argument_bytes`, `result_bytes`). `running` is the cumulative total through that turn; `totals` is the last one.
 
+## Experiment results table (implemented, U.6)
+
+The runs of an experiment as one table, for pandas and notebooks. Code: `experiments/results.py` (`build_table`,
+`to_csv`, `to_jsonl`), `main.py` (the route), `client.py` (`experiment_results`), `cli.py` (`maef experiment results`) and
+`analysis.py` (`load_experiment`, `paired_effect`). Guide: docs/ANALYSIS.md.
+
+| Method and path | Scope | Purpose | Errors |
+|---|---|---|---|
+| `GET /api/v1/experiments/{id}/results?format=json\|csv\|jsonl` | `read` | The table. `json` (default) is `{"columns": [...], "rows": [{column: value}]}`; `csv` and `jsonl` are the same rows as text. Like the report, it scores runs that lack a score (derived rows only). | 404 for an unknown experiment |
+
+| Command or method | Purpose |
+|---|---|
+| `maef experiment results ID [--format csv\|jsonl\|parquet] [-o FILE]` | Prints the table (csv by default) or writes it. `parquet` needs `-o` and pyarrow (the `analysis` extra); without it the command exits 2 and names the extra. |
+| `MaefClient.experiment_results(id) -> dict` | The `json` form. |
+
+One row per run, every attempt of every slot that has a run. Order: arms in spec order, then `seed`, `noise`, `repeat`,
+`attempt`. Columns, in order:
+
+| Column | Meaning |
+|---|---|
+| `experiment_id`, `run_id`, `arm` | identity |
+| `agent`, `variant` | the arm's agent and its `@variant` (empty when none); for a factorial design the base agent |
+| `factor_<name>` | one column per factor of a `design: factorial`: the arm's level (none for `design: arms`) |
+| `task_family`, `seed`, `noise`, `split`, `repeat`, `attempt` | the slot and the instance (`task_family`, `seed`, `noise`) |
+| `status` | the run's status |
+| `ending` | the terminal reason without its detail (`completed`, `turns_exhausted`, `worker_lost`, ...) |
+| `ending_class` | `agent`, `infrastructure` or `configuration` |
+| `counted` | true when the report's statistics use the row: latest attempt of its slot, not abandoned, `ending_class` `agent` |
+| one column per spec metric | the metric's name; the run's stored score at the registry's latest version, or the posted value for an external metric; empty when missing. A metric whose name is another column (or starts with `factor_`) is named `metric:<name>`. |
+| `metric_versions` | JSON object `{metric: version}` (null for an external metric) |
+| `tokens_in`, `tokens_out`, `tokens_cache_read`, `tokens_cache_write` | summed over the run's usage events |
+| `reported_cost_usd` | the provider-reported cost, empty when none was reported (no price table is applied) |
+| `started_at`, `finished_at` | the run's creation and finish times (ISO 8601; `finished_at` empty while it runs) |
+
+CSV: booleans are `true`/`false`, a missing value is empty, floats are written with `repr`. JSONL and JSON use `null`.
+
 ## Experiment export (implemented, phases 5.1 and 5.2)
 
 A bundle of one experiment that opens without MAEF: plain files in open formats, and run artifacts as their original
@@ -2227,7 +2263,7 @@ bytes. Code: `experiments/export.py` (`build_bundle`, `to_tar_gz`, `verify_check
 ### Layout
 
 ```
-README.md  spec.yaml  experiment.json  scores.csv  report.md  report.json  SHA256SUMS
+README.md  spec.yaml  experiment.json  scores.csv  results.csv  report.md  report.json  SHA256SUMS
 ro-crate-metadata.json  CITATION.cff
 definitions/<definition digest>/{agent.yaml, definition.json, files/..., mcp/<id>.yaml, overlay.json?}
 profiles/models/<id>.yaml   profiles/sandboxes/<id>.yaml
@@ -2238,6 +2274,8 @@ runs/<run id>/{manifest.json, events.jsonl, transcript.jsonl?, artifacts.json, a
 - `scores.csv`: one row per run and metric, with the header `experiment, arm, seed, noise, repeat, split, attempt,
   run_id, ending, metric, value`. `metric` is `name@version` for a registry metric, and a bare name for a score posted
   from outside. An empty `value` means the metric was not computed for that run. Values are written with `repr`.
+- `results.csv`: the results table (below), the same bytes `maef experiment results` prints. `maef_api.analysis.load_experiment`
+  reads it.
 - `definition.json` names the agent, the variant, the digests, `git_rev`, `dirty`, the MCP servers, whether an overlay
   was applied, and the model and sandbox profile files.
 - `profiles/<id>.yaml` is written as `<id>@<sha12>.yaml` when one profile id has several contents. Credentials appear as

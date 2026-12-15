@@ -248,6 +248,10 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("id")
     s.add_argument("--metric", required=True, metavar="NAME")
     s.add_argument("--format", choices=("text", "json"), default="text")
+    s = exp_sub.add_parser("results", help="the runs as one table: csv (default), jsonl or parquet")
+    s.add_argument("id")
+    s.add_argument("--format", choices=("csv", "jsonl", "parquet"), default="csv")
+    s.add_argument("-o", "--output", metavar="FILE", help="write to FILE instead of stdout (parquet needs it)")
     s = exp_sub.add_parser("export", help="write a self-contained bundle of an experiment (folder or .tar.gz)")
     s.add_argument("id")
     s.add_argument("-o", "--output", required=True, metavar="DIR|FILE.tar.gz")
@@ -1036,6 +1040,8 @@ def _experiment_remote(client: MaefClient, args) -> int:
             print(client.experiment_report_markdown(args.id), end="")
     elif cmd == "attribute":
         return _experiment_attribute(client, args)
+    elif cmd == "results":
+        return _experiment_results(client, args)
     elif cmd == "export":
         return _experiment_export(client, args)
     elif cmd == "list":
@@ -1064,6 +1070,38 @@ def _experiment_line(r: dict) -> str:
             r["question"],
         )
     )
+
+
+def _experiment_results(client: MaefClient, args) -> int:
+    """The runs of an experiment as a table on stdout or in a file (parquet only in a file, and needs pyarrow)."""
+    from .experiments import results
+
+    table = client.experiment_results(args.id)
+    out = Path(args.output) if args.output else None
+    if args.format == "parquet":
+        if out is None:
+            _err("error: --format parquet writes a binary file: give -o FILE")
+            return EXIT_USAGE
+        try:
+            import pyarrow as pa
+            import pyarrow.parquet as pq
+        except ImportError:
+            _err("error: parquet needs pyarrow; install with: uv pip install 'maef-control-plane[analysis]'")
+            return EXIT_USAGE
+        out.parent.mkdir(parents=True, exist_ok=True)
+        pq.write_table(
+            pa.Table.from_pylist(table["rows"]) if table["rows"] else pa.table({c: [] for c in table["columns"]}), out
+        )
+        _err(f"wrote {out}")
+        return EXIT_OK
+    text = results.render(table, args.format)
+    if out is None:
+        print(text, end="")
+    else:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(text, encoding="utf-8")
+        _err(f"wrote {out}")
+    return EXIT_OK
 
 
 def _experiment_export(client: MaefClient, args) -> int:
