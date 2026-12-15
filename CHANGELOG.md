@@ -33,6 +33,11 @@ Phase 1 of the roadmap: runs you can trust.
   moves freely; other aliases need an experiment report whose arm wins beyond noise and has no worse arm, or
   `--force --reason`. Each move attaches the report and an alias-move record as OCI referrers and appends to the
   ledger's `alias_moves` table (`apps/api/maef_api/aliases.py`).
+- Quickstart and README (U.3, maef#521): `docs/QUICKSTART.md`, first after Home in the site nav - the demo, a free
+  local or hosted model, a 10-line experiment and how to read its report. The README now leads with the problem
+  ("did it help, or was it noise?"), the demo as its first command and a 3-step path, with the doc links trimmed to
+  the user-facing pages. `experiments/examples/hello-ab.yaml` is the shipped 2-run example, and
+  `tests/test_quickstart.py` runs every local command block of both pages (and fails on an unaccounted one).
 
 ### Fixed
 

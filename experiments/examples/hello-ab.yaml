@@ -1,0 +1,13 @@
+# A first experiment: about 10 lines, one seed, one repeat - minutes, not hours.
+# Run it small and read the report; then grow seeds and repeats for a verdict you can trust.
+schema_version: maef.dev/v1alpha1
+id: hello-ab
+question: Does the python-sandbox skill help the TDD engineer?
+arms:
+  with-skill: {agent: tdd-engineer}
+  without-skill: {agent: tdd-engineer@no-python-skill}
+task: {family: bowling, noise_levels: [0], seeds: [5]}
+split: dev
+repeats: 1
+metrics: [hidden_pass_rate, tokens_total]
+budget_per_run: {max_tokens: 300000, max_turns: 30}

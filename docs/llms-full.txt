@@ -13,34 +13,20 @@
 
 # MAEF — Modular Agent Execution Framework
 
-> **Intelligence is not what you do when you know what to do, but what you do when you don't know what to do.**
-> <sub>after Jean Piaget — the idea behind how MAEF tests agents ([benchmarks](docs/BENCHMARKS.md))</sub>
+**You changed a prompt, a skill or a model. Did it help, or was it noise?**
 
-MAEF runs **specialist AI agents** for you, safely and within a budget, on your own machine.
+MAEF runs specialist AI agents on your machine, keeps every run inside a token budget, and compares agent setups
+on the same noisy tasks - so a change is called an improvement only when the statistics agree. Offline-first: the
+database is a file, results are a folder, and models come from Ollama or LM Studio.
 
-You describe an agent once in a few text files (what it is for, its instructions, which model it uses, which tools
-it may touch, how many tokens it may spend). Then you, a script, or another coding assistant such as Claude Code
-can hand it a task. MAEF:
-
-- **checks the request** and reserves a token budget before anything runs,
-- **runs the agent** in a separate worker process, with its tools locked inside containers,
-- **records** each model call, tool call and the tokens spent in an append-only log (sizes and counts, not prompt text unless you turn the transcript on),
-- **stores the result** as a file you can download and check.
-
-Everything works **offline-first**: the database is a file, results go into a local folder, models can come from
-Ollama or LM Studio, and containers run in Podman. Cloud services (OpenAI, Anthropic, AWS Bedrock, S3, Postgres) are
-optional extras you switch on when you want them.
-
-![How MAEF fits together](docs/diagrams/design/architecture-dark.svg)
-
-## Try it in one minute
+## Try it
 
 No model, no key, no network, no containers. After `uv sync`, one command runs a real two-arm experiment against a
 built-in fake model and prints the report:
 
 ```bash
 uv sync
-uv run maef demo            # about 20 seconds; nothing is installed or left behind
+uv run maef demo            # about 15 seconds; nothing is installed or left behind
 ```
 
 It compares an agent with and without one extra skill, over 5 seeds at 3 difficulty levels, each run twice, because
@@ -63,7 +49,15 @@ Options: `--keep DIR` keeps the demo project to look around, `--seeds N` and `--
 `--seeds 1 --repeats 1` to see MAEF refuse to call a winner on too little data), `--json` prints the full report.
 The demo never reads your configuration or keys and only listens on 127.0.0.1.
 
-## Quick start (no cloud account)
+## Your own experiment in three steps
+
+1. Follow [docs/QUICKSTART.md](docs/QUICKSTART.md): from the demo to an experiment you wrote, in about 10 minutes.
+2. Learn the words in [docs/CONCEPTS.md](docs/CONCEPTS.md): arm, seed, noise, split, repeat, verdict.
+3. Keep [docs/MANUAL.md](docs/MANUAL.md) nearby; [docs/RUNNING.md](docs/RUNNING.md) has every setup option.
+
+The rest of this page is the long version: a local model, the API and the worker, and what each piece does.
+
+## Run it yourself (local model, no cloud account)
 
 You need [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 for you), [Podman](https://podman.io) (or Docker) and a local model server
 ([Ollama](https://ollama.com) or [LM Studio](https://lmstudio.ai)).
@@ -136,6 +130,11 @@ as a project: run `maef` from it or any subfolder, or set `MAEF_HOME`. Then foll
 
 ## The main ideas
 
+> **Intelligence is not what you do when you know what to do, but what you do when you don't know what to do.**
+> <sub>after Jean Piaget - the idea behind how MAEF tests agents ([benchmarks](docs/BENCHMARKS.md))</sub>
+
+![How MAEF fits together](docs/diagrams/design/architecture-dark.svg)
+
 | Term | Meaning |
 |---|---|
 | **Agent** | A folder in `agents/` with `agent.yaml` (settings) and instruction files. Kept in Git, so every change is reviewable. |
@@ -171,25 +170,15 @@ Not done yet: workers on a *second* machine (planned next), and the web Studio s
 
 | Read this | To learn |
 |---|---|
-| [docs/MANUAL.md](docs/MANUAL.md) | The user manual: first run, concepts, workflows, CLI, troubleshooting |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the pieces fit together, with diagrams |
-| [docs/RUNNING.md](docs/RUNNING.md) | Every setup option: models, containers, Postgres, S3, tokens, CLI, TUI, Claude Code |
-| [docs/SECURITY.md](docs/SECURITY.md) | What is protected, how, and the known gaps |
-| [docs/BUDGETS_OBSERVABILITY.md](docs/BUDGETS_OBSERVABILITY.md) | Token budgets, traces and metrics in detail |
-| [docs/BENCHMARKS.md](docs/BENCHMARKS.md) | Noisy benchmarks, hidden grading and the TDD trace |
+| [docs/QUICKSTART.md](docs/QUICKSTART.md) | From the demo to your first experiment, step by step |
+| [docs/CONCEPTS.md](docs/CONCEPTS.md) | The words MAEF uses: arm, seed, noise, split, repeat, verdict |
+| [docs/MANUAL.md](docs/MANUAL.md) | The user manual: first run, workflows, CLI, troubleshooting |
+| [docs/RUNNING.md](docs/RUNNING.md) | Every setup option: models, containers, Postgres, S3, tokens, TUI |
 | [docs/STATISTICS.md](docs/STATISTICS.md) | How arms are compared: paired intervals, effect sizes, p-values and verdicts |
-| [docs/HARNESS_SENSITIVITY.md](docs/HARNESS_SENSITIVITY.md) | Proposed harness sensitivity audit: what MAEF has, what is missing, what to build next |
-| [docs/TRACKING.md](docs/TRACKING.md) | Proposed MAEF to MLflow mapping and `maef track sync` design (offline-first, idempotent, no new core dependency) |
-| [docs/AGENTS_AS_CODE.md](docs/AGENTS_AS_CODE.md) | Proposed components, a committed lock file and an OCI registry for agents (design, not implemented) |
-| [docs/COMPONENTS.md](docs/COMPONENTS.md) | Versioned components (skills, prompts, plugins, MCP servers, profiles), their digests and references in `agent.yaml` |
-| [docs/HER_BENCH.md](docs/HER_BENCH.md) | Proposed items from HER-Bench (builder and evolver agents): what MAEF has, what to build next |
-| [docs/DECISION_MODELS.md](docs/DECISION_MODELS.md) | Jev and Clef wire formats |
 | [packages/contracts/CONTRACTS.md](packages/contracts/CONTRACTS.md) | Exact file and API formats |
-| [docs/ROADMAP.md](docs/ROADMAP.md) | What MAEF is for and what comes next: experiments, FAIR records, released specialists |
-| [docs/USE_CASES.md](docs/USE_CASES.md) | What MAEF is used for, with examples and status |
-| [docs/PLAN_OF_ACTION.md](docs/PLAN_OF_ACTION.md) | The roadmap as work packages with checks; [M1_PLAN.md](docs/M1_PLAN.md) for v0.1.0 |
-| [docs/HARNESSES.md](docs/HARNESSES.md) | Running Deep Agents and AWS Strands agents inside MAEF (design) |
-| [docs/BACKEND_PLAN.md](docs/BACKEND_PLAN.md) | The build plan and what is finished |
+
+Everything else - architecture, security, components, budgets, benchmarks, harnesses - is at
+**https://aleknitka.github.io/maef/** (the MkDocs site, built from `docs/`).
 
 ## Repository layout
 
@@ -1868,6 +1857,98 @@ no longer supports `"chat"`. The chat route stays for other clients.
 
 ---
 
+# Source: docs/QUICKSTART.md
+
+# Quickstart: your first experiment
+
+From a clone to an experiment you wrote yourself, without a cloud account. The first step needs no model at all.
+Inside the checkout every command is written `uv run maef ...` (or activate `.venv` once and drop the `uv run`).
+
+## 1. See it work
+
+```bash
+uv sync
+uv run maef demo
+```
+
+The demo runs a real two-arm experiment on a built-in fake model - about 15 seconds, no key, no network, nothing
+installed or left behind - and prints a report: one agent with and without an extra skill, over 5 seeds at 3
+difficulty levels, each run twice. `--keep DIR` keeps the demo project to look around in.
+
+## 2. Point at a model
+
+```bash
+uv run maef init --backend ollama
+```
+
+This writes `model-profiles/local-default.yaml`, an `artifacts/` folder and `runs/maef.db`. Use
+`--backend lmstudio` for LM Studio, and pull one tool-calling model first (`ollama pull qwen3:8b`). No local
+server? `--backend openrouter` uses a free hosted model: export `OPENROUTER_API_KEY` first, and remember that
+prompts then leave your machine.
+
+Now give MAEF access keys and start the API and the worker, in two terminals:
+
+```bash
+export MAEF_API_TOKEN=$(uv run maef admin token create --name me --scopes read,runs:write,experiments:write)
+export MAEF_WORKER_CREDENTIAL=$(uv run maef admin worker create --id worker-1)
+```
+
+```bash
+MAEF_EXECUTION_ENABLED=1 MAEF_ALLOW_DIRTY=1 uv run maef api   # terminal 1
+uv run maef worker                                           # terminal 2, same exports
+```
+
+`maef init` needs `git`: agent definitions are pinned by a git revision.
+
+## 3. Write your first experiment
+
+An experiment compares *arms* of an agent on the same tasks. Save this as `hello-ab.yaml` (the same file is in
+`experiments/examples/hello-ab.yaml`):
+
+```yaml
+schema_version: maef.dev/v1alpha1
+id: hello-ab
+question: Does the python-sandbox skill help the TDD engineer?
+arms:
+  with-skill: {agent: tdd-engineer}
+  without-skill: {agent: tdd-engineer@no-python-skill}
+task: {family: bowling, noise_levels: [0], seeds: [5]}
+split: dev
+repeats: 1
+metrics: [hidden_pass_rate, tokens_total]
+budget_per_run: {max_tokens: 300000, max_turns: 30}
+```
+
+Check it for free, then run it (two runs, a first taste, not a verdict):
+
+```bash
+uv run maef experiment validate hello-ab.yaml
+uv run maef experiment plan hello-ab.yaml
+uv run maef experiment run hello-ab.yaml --yes
+uv run maef experiment status <id>
+uv run maef experiment report <id>
+```
+
+`plan` prints one line per run (`arm seed noise repeat split`) and costs nothing. `run` prints the experiment id,
+and `report` prints the Markdown report.
+
+## 4. Read the report
+
+- A metric label carries a version: `hidden_pass_rate@2` is version 2 of `hidden_pass_rate`. Two reports with the
+  same `@N` mean the same thing by the same definition ([STATISTICS.md](STATISTICS.md) has each definition).
+- Each arm cell is a mean with a 95% interval and the spread: `0.85 [0.81, 0.89], sd 0.16`.
+- A comparison is one arm against the baseline: `+0.41 (95% CI +0.32 to +0.49)` is the mean difference and its
+  interval.
+- The verdict is `better` or `worse` only when the interval excludes 0 and the permutation test agrees;
+  `within noise` otherwise; `insufficient data` when there are fewer than 2 paired instances.
+- Trust a verdict when the number of instances is large enough and the interval is far from 0. With one seed and
+  one repeat you will usually see `insufficient data` - MAEF refusing to call a winner on too little data. Grow
+  `seeds` and `repeats` when you want an answer.
+
+Next: [CONCEPTS.md](CONCEPTS.md) for the words, [MANUAL.md](MANUAL.md) for everything else.
+
+---
+
 # Source: docs/RUNNING.md
 
 # Running MAEF
@@ -3512,13 +3593,14 @@ this document.
 
 MAEF runs specialist AI agents for you, safely and within a budget, on your own machine.
 
-**New here?** Start with the [user manual](MANUAL.md). It goes from nothing to a first run, then the
-everyday workflows.
+**New here?** [QUICKSTART.md](QUICKSTART.md) goes from a clone to your first experiment in about 10 minutes, then
+the [user manual](MANUAL.md) covers first runs and everyday workflows.
 
 ## The short map
 
 | If you want to... | Read |
 |---|---|
+| run your first experiment | [QUICKSTART.md](QUICKSTART.md) |
 | use MAEF for the first time | [MANUAL.md](MANUAL.md) |
 | learn the words MAEF uses | [CONCEPTS.md](CONCEPTS.md) |
 | set it up in a particular way (models, containers, Postgres, S3, tokens, TUI) | [RUNNING.md](RUNNING.md) |

@@ -2,13 +2,14 @@
 
 MAEF runs specialist AI agents for you, safely and within a budget, on your own machine.
 
-**New here?** Start with the [user manual](MANUAL.md). It goes from nothing to a first run, then the
-everyday workflows.
+**New here?** [QUICKSTART.md](QUICKSTART.md) goes from a clone to your first experiment in about 10 minutes, then
+the [user manual](MANUAL.md) covers first runs and everyday workflows.
 
 ## The short map
 
 | If you want to... | Read |
 |---|---|
+| run your first experiment | [QUICKSTART.md](QUICKSTART.md) |
 | use MAEF for the first time | [MANUAL.md](MANUAL.md) |
 | learn the words MAEF uses | [CONCEPTS.md](CONCEPTS.md) |
 | set it up in a particular way (models, containers, Postgres, S3, tokens, TUI) | [RUNNING.md](RUNNING.md) |

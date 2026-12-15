@@ -56,6 +56,7 @@ validation:
 # Only what a user can use today: no plans, design notes, decision records or status reports.
 nav:
   - Home: index.md
+  - Quickstart: QUICKSTART.md
   - User manual: MANUAL.md
   - Concepts: CONCEPTS.md
   - Running MAEF: RUNNING.md
