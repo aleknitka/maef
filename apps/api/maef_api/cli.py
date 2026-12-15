@@ -43,6 +43,17 @@ def _parser() -> argparse.ArgumentParser:
         help="an inline overlay (an arm's `overrides`) applied to AGENT after its variant",
     )
     s.add_argument("--diff", metavar="OTHER_REF", help="unified diff of this render against OTHER_REF's")
+    s = a.add_parser("promote", help="turn a winning experiment arm into a reviewed release draft")
+    s.add_argument("experiment")
+    s.add_argument("arm")
+    s.add_argument("--force", action="store_true", help="promote without a clear win (needs --reason)")
+    s.add_argument("--reason", default="", help="why a forced promotion was made (recorded)")
+    s.add_argument("--actor", default="", help="who promotes (recorded; default $USER)")
+    s = a.add_parser("tag", help="tag a merged release: agent/<name>/vN")
+    s.add_argument("agent")
+    s.add_argument("--version", type=int, help="the release to tag (default: every untagged one)")
+    s = a.add_parser("info", help="released versions, digests and evidence")
+    s.add_argument("agent")
     for name in ("preview", "run"):
         s = sub.add_parser(name, help=f"{name} a task (INSTRUCTION '-' reads stdin)")
         s.add_argument("agent")
@@ -621,6 +632,41 @@ def _load_overrides(path: str):
         ) from None
 
 
+def _agent_release(args) -> int:
+    from .artifacts import default_artifact_store
+    from .gitrepo import GitError
+    from .release import ReleaseError, info, promote, tag_release
+
+    root = project_root()
+    try:
+        if args.agent_cmd == "promote":
+            ledger = _open_ledger()
+            if ledger is None:
+                _err("error: no ledger yet: a promotion reads the experiment record")
+                return EXIT_FAILURE
+            promotion = promote(
+                root,
+                args.experiment,
+                args.arm,
+                ledger=ledger,
+                artifacts=default_artifact_store(),
+                force=args.force,
+                reason=args.reason,
+                actor=args.actor or os.environ.get("USER", ""),
+            )
+            lines = promotion.lines()
+        elif args.agent_cmd == "tag":
+            lines = tag_release(root, args.agent, args.version)
+        else:
+            lines = info(root, args.agent)
+    except (ReleaseError, GitError) as exc:
+        _err(f"error: {exc}")
+        return EXIT_FAILURE
+    for line in lines:
+        print(line)
+    return EXIT_OK
+
+
 def _agent_render(args) -> int:
     from .experiments import project_definitions
     from .render import DEFAULT_TASK, RenderError, render_agent, render_json, render_text, unified_diff
@@ -1098,7 +1144,7 @@ def _registry(args) -> int:
 
 
 def _alias(args) -> int:
-    from .aliases import AliasError, history, move, read_alias
+    from .aliases import AliasError, history, load_report, move, read_alias
     from .oci import OciError, RegistryClient, parse_reference
 
     try:
@@ -1134,12 +1180,9 @@ def _alias(args) -> int:
         ledger = _open_ledger()
         if ledger is None:
             raise AliasError("no ledger yet: an alias move needs the experiment record it cites")
-        stored = ledger.latest_experiment_report(args.evidence, "json")
-        if stored is None:
-            raise AliasError(f"experiment {args.evidence} has no stored json report")
         from .artifacts import default_artifact_store
 
-        report = json.loads(default_artifact_store().read(stored["digest"]))
+        report, report_digest = load_report(ledger, default_artifact_store(), args.evidence)
         client = RegistryClient(target.registry, plain_http=True if args.plain_http else None)
         moved = move(
             agent=args.agent,
@@ -1147,7 +1190,7 @@ def _alias(args) -> int:
             target=target,
             experiment_id=args.evidence,
             report=report,
-            report_digest=stored.get("content_digest") or stored["digest"],
+            report_digest=report_digest,
             client=client,
             ledger=ledger,
             arm=args.arm,
@@ -1702,6 +1745,8 @@ def main(argv: list[str] | None = None, client: MaefClient | None = None) -> int
         if args.cmd == "doctor":
             return _doctor(args)
         if args.cmd == "agent":
+            if args.agent_cmd in ("promote", "tag", "info"):
+                return _agent_release(args)
             return _agent_render(args)
         if args.cmd == "experiment":
             if args.experiment_cmd in ("validate", "plan", "estimate", "power"):

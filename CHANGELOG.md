@@ -43,6 +43,11 @@ Phase 1 of the roadmap: runs you can trust.
   marks and exit codes (0/2/1); `maef apply PLAN` pushes exactly a saved plan (refusing a stale one or an immutable
   version), refreshes `maef.lock` and records the state in the ledger's `artifact_state` table, which
   `maef state list|show` reads.
+- Agent releases (6.1, maef#466): `maef agent promote <experiment> <arm>` bakes a winning arm into a reviewed draft
+  branch with `RELEASES/vN.md` notes (a within-noise or worse arm is refused unless `--force --reason`, audited),
+  `maef agent tag <name>` tags the merged commit after checking its definition digest, and `maef agent info <name>`
+  shows the released versions with their evidence. The registry half is `maef alias set champion ... --evidence`
+  (A.6).
 
 ### Fixed
 

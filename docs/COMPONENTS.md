@@ -175,6 +175,28 @@ Plan: 2 to change. Apply it with: maef apply maef.plan.json
 - The state lives in the project's ledger (`artifact_state`), next to the run history, not in a separate file.
   Without `--repo`, apply only records the state and refreshes the lock.
 
+### Releasing an agent
+
+A release records that one experiment arm's definition became the agent's released revision.
+
+```console
+maef agent promote <experiment> <arm>      # writes a draft branch, for a human to merge
+maef draft review <id>                     # the diff, the permissions, the lint findings
+# merge the draft branch
+maef agent tag research-analyst            # agent/research-analyst/v1 at the merged commit
+maef agent info research-analyst           # released versions, digests and evidence
+```
+
+- `promote` bakes the arm's effective definition (variant and overlay applied) into `agent.yaml` on a draft
+  branch, and writes `agents/<name>/RELEASES/vN.md` with the evidence link and the headline comparison. A
+  `within noise` or worse arm is refused unless `--force --reason`, and the promotion is audited in the ledger.
+- The notes record the released definition digest; `tag` refuses a commit whose definition differs from it, and
+  creates `agent/<name>/vN`.
+- The arm's own digest (which includes the variant name) is the evidence link, not the tag check: the released
+  revision is the baked base definition.
+- For a registry, the same promotion also moves the alias: `maef alias set champion <ref> --evidence <experiment>`
+  (above). The git tag and the alias are two views of the same release.
+
 ## The run manifest
 
 `conditions.agent.components` lists every component the agent uses, and is omitted when the agent lists none:

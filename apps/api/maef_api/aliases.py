@@ -14,6 +14,7 @@ Interface: `alias_tag`, `check_evidence`, `move`, `read_alias`, `history`. Code 
 oci.py; the design is docs/AGENTS_AS_CODE.md section 5.
 """
 
+import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -49,6 +50,14 @@ def read_alias(client: RegistryClient, repository: str, name: str) -> str:
             return ""
         raise
     return digest
+
+
+def load_report(ledger: Ledger, artifacts, experiment_id: str) -> tuple[dict[str, Any], str]:
+    """(the newest stored JSON report of an experiment, its content digest). AliasError when there is none."""
+    stored = ledger.latest_experiment_report(experiment_id, "json")
+    if stored is None:
+        raise AliasError(f"experiment {experiment_id} has no stored json report")
+    return json.loads(artifacts.read(stored["digest"])), stored.get("content_digest") or stored["digest"]
 
 
 # --- evidence ---
