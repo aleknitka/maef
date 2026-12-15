@@ -156,9 +156,15 @@ def _boot_means(rng: random.Random, series: list[list[float]], n: int, n_boot: i
     return out
 
 
+def _r(x: float | None) -> float | None:
+    """A statistic rounded to 12 significant digits: floating-point arithmetic differs in the last bits
+    between Python versions, and a report must not change with the interpreter that generated it."""
+    return None if x is None else float(f"{x:.12g}")
+
+
 def _interval(sorted_boot: list[float], mean: float, ci: float) -> Interval:
     alpha = (1.0 - ci) / 2.0
-    return Interval(mean, percentile(sorted_boot, alpha), percentile(sorted_boot, 1.0 - alpha))
+    return Interval(_r(mean), _r(percentile(sorted_boot, alpha)), _r(percentile(sorted_boot, 1.0 - alpha)))
 
 
 def _perm_p(d: list[float], n_boot: int, seed: int) -> float:
@@ -272,18 +278,18 @@ def compare(
     def arm_stats(groups: dict[tuple[int, int], list[float]], inst: list[float]) -> ArmStats:
         variances = [statistics.variance(groups[k]) for k in keys if len(groups[k]) >= 2]
         return ArmStats(
-            mean=_mean(inst) if n else None,
+            mean=_r(_mean(inst)) if n else None,
             ci_low=None,
             ci_high=None,
             n_instances=n,
             n_obs=sum(len(groups[k]) for k in keys),
-            repeat_sd=math.sqrt(_mean(variances)) if variances else None,
+            repeat_sd=_r(math.sqrt(_mean(variances))) if variances else None,
         )
 
     arms = {baseline: arm_stats(base_groups, b), other: arm_stats(oth_groups, o)}
 
     if n < 2:
-        diff = Interval(_mean(d) if n else None, None, None)
+        diff = Interval(_r(_mean(d)) if n else None, None, None)
         verdict, why = "insufficient_data", "insufficient_pairs"
         return Comparison(
             metric=metric,
@@ -316,9 +322,9 @@ def compare(
 
     sd_d = statistics.stdev(d)
     zero_variance = sd_d == 0
-    d_z = (0.0 if mean_d == 0 else None) if zero_variance else mean_d / sd_d
+    d_z = _r((0.0 if mean_d == 0 else None) if zero_variance else mean_d / sd_d)
 
-    p_value = _perm_p(d, n_boot, seed)
+    p_value = _r(_perm_p(d, n_boot, seed))
     verdict, why = _decide(diff, p_value, higher_is_better, 1.0 - ci, corrected=False)
 
     return Comparison(
@@ -368,12 +374,12 @@ def common_arm_stats(
         variances = [statistics.variance(groups[a][k]) for k in keys if len(groups[a][k]) >= 2]
         iv = _interval(boot[a], _mean(inst[a]), ci) if a in boot else None
         out[a] = ArmStats(
-            mean=_mean(inst[a]) if n else None,
+            mean=_r(_mean(inst[a])) if n else None,
             ci_low=iv.ci_low if iv else None,
             ci_high=iv.ci_high if iv else None,
             n_instances=n,
             n_obs=sum(len(groups[a][k]) for k in keys),
-            repeat_sd=math.sqrt(_mean(variances)) if variances else None,
+            repeat_sd=_r(math.sqrt(_mean(variances))) if variances else None,
         )
     return out, dropped
 

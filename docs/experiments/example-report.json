@@ -131,7 +131,7 @@
         "ci_low": 0.5625,
         "ci_high": 0.875
       },
-      "d_z": 2.656752403468064,
+      "d_z": 2.65675240347,
       "zero_variance": false,
       "risk_difference": {
         "mean": 0.6875,
@@ -183,7 +183,7 @@
         "ci_low": 0.675,
         "ci_high": 0.825
       },
-      "d_z": 6.2749501990055725,
+      "d_z": 6.27495019901,
       "zero_variance": false,
       "risk_difference": null,
       "p_value": 0.0078125,
@@ -254,7 +254,7 @@
             "dropped_from_common": 0
           },
           "style": {
-            "mean": 3.6500000000000004,
+            "mean": 3.65,
             "ci_low": 3.6,
             "ci_high": 3.7,
             "repeat_sd": 0.0,
@@ -281,7 +281,7 @@
             "ci_low": 0.5,
             "ci_high": 1.0
           },
-          "d_z": 2.598076211353316,
+          "d_z": 2.59807621135,
           "zero_variance": false,
           "risk_difference": {
             "mean": 0.75,
@@ -329,11 +329,11 @@
             "none_values": 0
           },
           "diff": {
-            "mean": 0.6500000000000001,
-            "ci_low": 0.6000000000000001,
-            "ci_high": 0.7000000000000002
+            "mean": 0.65,
+            "ci_low": 0.6,
+            "ci_high": 0.7
           },
-          "d_z": 11.258330249197694,
+          "d_z": 11.2583302492,
           "zero_variance": false,
           "risk_difference": null,
           "p_value": 0.125,
@@ -387,7 +387,7 @@
             "mean": 0.875,
             "ci_low": 0.625,
             "ci_high": 1.0,
-            "repeat_sd": 0.3535533905932738,
+            "repeat_sd": 0.353553390593,
             "n_instances": 4,
             "n_obs": 8,
             "n_common_instances": 4,
@@ -404,7 +404,7 @@
             "dropped_from_common": 0
           },
           "style": {
-            "mean": 3.8499999999999996,
+            "mean": 3.85,
             "ci_low": 3.8,
             "ci_high": 3.9,
             "repeat_sd": 0.0,
@@ -479,11 +479,11 @@
             "none_values": 0
           },
           "diff": {
-            "mean": 0.8499999999999999,
-            "ci_low": 0.7999999999999998,
-            "ci_high": 0.8999999999999999
+            "mean": 0.85,
+            "ci_low": 0.8,
+            "ci_high": 0.9
           },
-          "d_z": 14.72243186433544,
+          "d_z": 14.7224318643,
           "zero_variance": false,
           "risk_difference": null,
           "p_value": 0.125,
