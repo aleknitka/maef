@@ -108,8 +108,29 @@ One JSON object per line. Blank lines are skipped.
 
 ## Graders
 
-The six built-in graders below are deterministic and run inside MAEF's own process: no network, no container, and none
-of your code. Three more graders (`python`, `command`, `judge`) are described under [Code graders and a judge](#code-graders-and-a-judge).
+Every task has one grader. It checks each answer against the case's `expected` value, or against a rule you write.
+The run reports `hidden_pass_rate`: the share of cases that pass.
+
+### Which grader?
+
+Pick the cheapest grader that can check the answer.
+
+- **Built-in** (`exact`, `contains`, `regex`, `number`, `choice`, `json_fields`). Use these when a rule can check the
+  answer. They are free, fast and deterministic: the same answer always gets the same verdict. Most factual, numeric
+  and multiple-choice tasks fit here.
+- **`python`**. Use this when a rule is not enough, but you can write the check in code. For example, accept several
+  spellings, or compute a value from the answer. It runs in an isolated container.
+- **`command`**. Use this for coding tasks. The agent writes files, and a shell command decides pass or fail.
+- **`judge`**. Use this for open-ended answers that no rule or code can check. It costs money and is noisy. Read
+  [Model as judge: costs and biases](#model-as-judge-costs-and-biases) before you use it.
+
+If you can write the check as a rule, use a built-in grader. Use `judge` last.
+
+### Built-in graders
+
+The six built-in graders are deterministic. They run inside MAEF's own process: no network, no container, and no code
+of yours. The three code graders (`python`, `command`, `judge`) are described under
+[Code graders and a judge](#code-graders-and-a-judge).
 
 | `type` | Passes when | Options |
 |---|---|---|
@@ -120,7 +141,7 @@ of your code. Three more graders (`python`, `command`, `judge`) are described un
 | `choice` | The letter A-Z the answer picks equals `expected`. | None. It reads `B`, `(b)`, `B.`, `Answer: B`, `the answer is B`, or the last line starting `B)`, `B.` or `B:`. |
 | `json_fields` | Every listed field of the answer's JSON equals the same field of `expected` (an object). | `fields`: names, with dots for nesting (`address.city`). A ```` ```json ```` fence or text around the object is tolerated. |
 
-Answers are cut to 20,000 characters before any pattern runs, and a `regex` with a repeated group inside a repeat (such as
+Answers are cut to 20,000 characters before any pattern runs. A `regex` with a repeated group inside a repeat (such as
 `(a+)+`) is refused, so a hostile pattern or answer cannot hang the grader.
 
 A grading result has the same shape as the container graders': `passed`, `failed`, `total` and a short list of `errors`
@@ -137,40 +158,96 @@ A grading result has the same shape as the container graders': `passed`, `failed
 
 `expected` may be left out of `cases.jsonl` for these three graders.
 
-**`python`.** `grade.py` lives in the suite folder (no path may leave it, and no link may be on the way). It receives
-`(output: str, case: dict)`: the answer and the case's fields plus `id`, `expected` and `tags`. It returns a dict with
-`passed` (a bool), and optionally `score` (0 to 1) and `note`. The file is only parsed at load time, to check that the
-function exists. It is never imported in MAEF's API, worker or CLI process: it runs in the same hardened container the
-bowling grader uses (no network, read-only, all capabilities dropped, non-root, 256 MB, a time limit per case). Only the
-grader source, the cases and the agent's `output.md` go in; one JSON line comes out. An exception, a timeout or a return
-value of the wrong shape is a *grading error* for that case: it is listed in `errors` with an `error` text, counted in
-`grading_errors`, and counts neither as passed nor as failed. If every case errors the run has no `hidden_pass_rate`
-(not applicable), and the run's ending is unchanged: a grading error is never an agent ending. The mean `score` is
-reported as the `grader_score` metric.
+**`python`.** The grader file lives in the suite folder. MAEF calls `grade(output, case)` with the agent's answer as a
+string, and the case's fields plus `id`, `expected` and `tags`. Return a dict with `passed` (a bool). `score` (0 to 1)
+and `note` are optional. The grader runs in an isolated container: no network, a read-only file system, no Linux
+capabilities, a non-root user, 256 MB of memory, and a time limit per case. MAEF never imports your file in its own
+process. It only checks at load time that the function exists.
 
-**`command`.** The command runs with `sh -c` in the same container, in a writable scratch copy of the files the agent
-left in its workspace (the agent's files only: its `output.md` is not copied). There is no network. The image is MAEF's
-pinned Python 3.12 image: it has the standard library and `unittest`, but not `pytest`, so write `python -m unittest` or
-a script. Exit 0 passes, any other exit fails, and a command that outlives `timeout_s` is killed and fails. If the
-runtime cannot start the command (exit 125, 126 or 127), that is a grading error.
+```yaml
+grader:
+  type: python
+  file: grade.py
+  timeout_s: 10
+```
 
-**`judge`.** MAEF asks the model of `profile` (a profile in `model-profiles/`) to grade each answer against your
-rubric, and wants one JSON object back: `{"passed": true, "score": 0.8, "reason": "..."}`. The prompt is the rubric, the
-case and the answer. A reply that is not such an object is a grading error for that case. The call goes through the same
-model adapters as runs, from the process that grades (the `maef experiment run` CLI); the key is read from the
-environment variable the profile names, only when a project profile references it, and is never given to a container.
-With `repeats: N` the judge is asked N times: the case passes on a strict majority, and the `judge_agreement` metric is the
-average share of repeats that agreed with the majority, a direct measure of judge noise.
+```python
+def grade(output: str, case: dict) -> dict:
+    needed = case["expected"].split()
+    found = [w for w in needed if w.lower() in output.lower()]
+    passed = len(found) == len(needed)
+    return {"passed": passed, "score": len(found) / len(needed), "note": f"found {len(found)} of {len(needed)}"}
+```
 
-**Judging costs money and is noisy.** Every answered case is a model call (times `repeats`); the same answer can be judged
-differently on another day. `maef task lint` and `maef lint` warn about it, `maef experiment run` includes the judge's
-calls in its cost estimate (an upper bound), and the judge's tokens and dollars are recorded apart from the agent's:
-`judge_tokens_total` and `judge_cost_usd`, while `tokens_total` and `cost_usd` stay the agent's. Prefer a code grader where
-an answer can be checked exactly.
+An exception, a timeout or a wrong return value is a grading error for that case. It is listed in `errors` with an
+`error` text and counted in `grading_errors`. It counts neither as passed nor as failed. If every case errors, the run
+has no `hidden_pass_rate`. A grading error is never counted as an agent failure. The mean `score` is reported as the
+`grader_score` metric.
 
-**Pinning.** The grader file and the rubric are part of the suite digest, and a judge adds `conditions.task.judge`
-(`profile_id`, `profile_digest`, `rubric_digest`, `repeats`) to the run manifest, so a changed judge or rubric is a
-different manifest.
+**`command`.** For coding tasks. The command runs with `sh -c` in the same kind of container, in a scratch copy of the
+files the agent left in its workspace. Only those files are copied. Your suite folder is not copied, so the command
+must check what the agent wrote. It cannot read a test file you keep next to `task.yaml`. The image is Python 3.12 with
+the standard library and `unittest`. It has no `pytest`, so write `python -m unittest` or a script. Exit 0 passes. Any
+other exit fails, and a command that runs past `timeout_s` is killed and fails. Exit codes 125, 126 and 127 mean the
+runtime could not start the command. That is a grading error, not a failed case.
+
+```yaml
+cases_per_run: 1
+grader:
+  type: command
+  run: python -c "from solution import add; assert add(2, 3) == 5"
+  timeout_s: 30
+```
+
+**`judge`.** A model reads your rubric, the case and the agent's answer, and returns one JSON object:
+`{"passed": true, "score": 0.8, "reason": "..."}`. The model is the one in `profile`, a profile id from
+`model-profiles/`. A reply that is not that object is a grading error for that case. With `repeats: N`, a case passes
+on a strict majority of the N verdicts. The judge runs from the process that grades, the `maef experiment run` CLI,
+with that machine's model credentials. Those keys are never given to a container.
+
+```yaml
+grader:
+  type: judge
+  profile: local-default
+  rubric: rubric.md
+  repeats: 3
+```
+
+A rubric is plain text with pass and fail criteria. For example, `rubric.md`:
+
+```text
+Pass only if the answer names the root cause in one sentence and gives one fix that the case's logs support.
+Fail if it names a cause that is not in the case, or if it gives more than one fix.
+```
+
+#### Model as judge: costs and biases
+
+**Costs.** Each answered case is one model call, times `repeats`. The judge's tokens and cost are recorded apart from
+the agent's. They appear as `judge_tokens_total` and `judge_cost_usd`. `tokens_total` and `cost_usd` stay the agent's
+numbers. `maef experiment run` includes the judge in its cost estimate as an upper bound. `maef task lint` and
+`maef lint` warn that a judge costs money.
+
+**Noise.** The same answer can get a different verdict on another day. Set `repeats` to 3 or more for any result you
+will report. Read `judge_agreement`. It is the average share of repeats that matched the majority. A low value means
+the rubric is vague, or the case is borderline.
+
+**Biases.** A judge model tends to:
+
+- prefer longer answers;
+- prefer answers written in the style of its own model family;
+- be swayed by the order of options in the case or the rubric;
+- accept a confident answer, even when it is wrong.
+
+**Mitigations.**
+
+- Write a rubric with explicit pass and fail criteria. Avoid words like "good" or "clear" without a test for them.
+- Use a judge from a different model family than the agent under test.
+- Read a sample of the verdicts by hand, both passes and fails. Do this again whenever you change the rubric or the model.
+- Prefer a rule grader when one works. A rule does not drift, and it does not need a sample check.
+
+**Pinning.** The grader file and the rubric are part of the suite digest. A judge adds `conditions.task.judge`
+(`profile_id`, `profile_digest`, `rubric_digest`, `repeats`) to the run manifest. A changed judge or rubric therefore
+gives a different manifest.
 
 ## What the agent must output
 
