@@ -1,136 +1,69 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="isolation-dark-title isolation-dark-desc" id="isolation-dark-root">
-<title id="isolation-dark-title">Isolation and the network</title>
-<desc id="isolation-dark-desc">Architecture diagram of one run on the worker machine: the worker reaches the model over HTTPS, runs commands in a networkless sandbox, and sends tool traffic through a private per-run network whose only exit, the egress proxy, allows public sites and blocks private addresses and cloud metadata.</desc>
-<defs>
-      <style>#isolation-dark-root { --color-paper:   #14171c;
-      --color-ink:     #e4e7ec;
-      --color-muted:   #a3acba;
-      --color-accent:  #5b9bff;
-      --font-sans:     'Geist', system-ui, sans-serif;
-      --font-serif:    'Instrument Serif', 'Noto Serif', serif;
-      --font-mono:     'Geist Mono', ui-monospace, monospace; }
-      #isolation-dark-root { font-family: var(--font-sans); color: var(--color-ink); }
-      #isolation-dark-root .diagram-container { width: 100%; overflow-x: auto; }
-      @media print {
-#isolation-dark-root .diagram-container { overflow-x: visible; }
-}</style>
-<marker id="isolation-dark-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#a3acba"/></marker>
-<marker id="isolation-dark-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#5b9bff"/></marker>
-<marker id="isolation-dark-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#8db3e2"/></marker>
-<pattern id="isolation-dark-dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="0.9" fill="#e4e7ec" fill-opacity="0.06"/></pattern>
-</defs>
-<rect width="100%" height="100%" fill="#14171c"/>
-<rect width="100%" height="100%" fill="url(#isolation-dark-dots)"/>
-
-<!-- Zones -->
-<rect x="32" y="56" width="1032" height="520" rx="8" fill="#e4e7ec" stroke="rgba(228,231,236,0.18)" stroke-width="1" fill-opacity="0.02"/>
-<rect x="496" y="50" width="104" height="12" rx="2" fill="#14171c"/>
-<text x="548" y="59" fill="#8e98a8" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">WORKER MACHINE</text>
-
-<rect x="336" y="224" width="648" height="184" rx="8" fill="#5b9bff" stroke="rgba(91,155,255,0.5)" stroke-width="1" stroke-dasharray="6,4" fill-opacity="0.04"/>
-<rect x="572" y="218" width="176" height="12" rx="2" fill="#14171c"/>
-<text x="660" y="227" fill="#8e98a8" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">PRIVATE PER-RUN NETWORK</text>
-
-
-<!-- Arrows first -->
-<path d="M 144,256 V 148 Q 144,140 152,140 H 1096" fill="none" stroke="#8db3e2" stroke-width="1.2" marker-end="url(#isolation-dark-arrow-link)"/>
-<line x1="232" y1="292" x2="384" y2="292" stroke="#a3acba" stroke-width="1.2" marker-end="url(#isolation-dark-arrow)"/>
-<line x1="144" y1="328" x2="144" y2="416" stroke="#a3acba" stroke-width="1.2" marker-end="url(#isolation-dark-arrow)"/>
-<line x1="544" y1="292" x2="736" y2="292" stroke="#a3acba" stroke-width="1.2" marker-end="url(#isolation-dark-arrow)"/>
-<line x1="912" y1="280" x2="1096" y2="280" stroke="#8db3e2" stroke-width="1.4" marker-end="url(#isolation-dark-arrow-link)"/>
-<path d="M 824,360 V 440 Q 824,448 832,448 H 1044" fill="none" stroke="#a3acba" stroke-width="1" stroke-dasharray="4,3"/>
-<line x1="1052" y1="434" x2="1052" y2="462" stroke="#a3acba" stroke-width="2.4"/>
-
-<!-- Labels -->
-<rect x="376" y="120" width="48" height="12" rx="2" fill="#14171c"/>
-<text x="400" y="129" fill="#8db3e2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">HTTPS</text>
-
-<text x="640" y="164" fill="#8e98a8" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">http only to localhost · no redirects · no metadata addresses</text>
-<rect x="254" y="272" width="68" height="12" rx="2" fill="#14171c"/>
-<text x="288" y="281" fill="#8e98a8" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">TOOL CALLS</text>
-
-<rect x="266" y="300" width="44" height="12" rx="2" fill="#14171c"/>
-<text x="288" y="309" fill="#8e98a8" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">STDIO</text>
-
-<rect x="608" y="272" width="64" height="12" rx="2" fill="#14171c"/>
-<text x="640" y="281" fill="#8e98a8" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">OUTBOUND</text>
-
-<rect x="1000" y="256" width="56" height="12" rx="2" fill="#14171c"/>
-<text x="1028" y="265" fill="#8db3e2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">ALLOWED</text>
-
-<rect x="916" y="420" width="56" height="12" rx="2" fill="#14171c"/>
-<text x="944" y="429" fill="#8e98a8" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">BLOCKED</text>
-
-<rect x="154" y="364" width="84" height="12" rx="2" fill="#14171c"/>
-<text x="196" y="373" fill="#8e98a8" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">RUN_COMMAND</text>
-
-
-<!-- Nodes -->
-<rect x="56" y="256" width="176" height="72" rx="6" fill="#14171c"/>
-<rect x="56" y="256" width="176" height="72" rx="6" fill="#1c2027" stroke="#e4e7ec" stroke-width="1"/>
-<rect x="64" y="264" width="44" height="12" rx="2" fill="none" stroke="#e4e7ec" stroke-opacity="0.5" stroke-width="0.8"/>
-<text x="86" y="273" fill="#e4e7ec" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">WORKER</text>
-<text x="144" y="296" fill="#e4e7ec" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Worker process</text>
-<text x="144" y="312" fill="#a3acba" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">runs the agent loop</text>
-
-<rect x="56" y="416" width="176" height="128" rx="6" fill="#14171c"/>
-<rect x="56" y="416" width="176" height="128" rx="6" fill="#e4e7ec" stroke="rgba(228,231,236,0.5)" stroke-width="1" stroke-dasharray="4,4" fill-opacity="0.05"/>
-<rect x="64" y="424" width="44" height="12" rx="2" fill="none" stroke="#a3acba" stroke-opacity="0.5" stroke-width="0.8"/>
-<text x="86" y="433" fill="#a3acba" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">SANDBOX</text>
-<text x="144" y="456" fill="#e4e7ec" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Sandbox container</text>
-<text x="144" y="472" fill="#a3acba" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">read-only root</text>
-<text x="144" y="486" fill="#a3acba" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">no capabilities · no network</text>
-<text x="144" y="500" fill="#a3acba" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">unprivileged user</text>
-<text x="144" y="514" fill="#a3acba" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">temp /workspace</text>
-
-<rect x="384" y="256" width="160" height="72" rx="6" fill="#14171c"/>
-<rect x="384" y="256" width="160" height="72" rx="6" fill="#1c2027" stroke="#e4e7ec" stroke-width="1"/>
-<rect x="392" y="264" width="28" height="12" rx="2" fill="none" stroke="#e4e7ec" stroke-opacity="0.5" stroke-width="0.8"/>
-<text x="406" y="273" fill="#e4e7ec" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">MCP</text>
-<text x="464" y="296" fill="#e4e7ec" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">MCP server</text>
-<text x="464" y="312" fill="#a3acba" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">own container</text>
-
-<rect x="736" y="256" width="176" height="104" rx="6" fill="#14171c"/>
-<rect x="736" y="256" width="176" height="104" rx="6" fill="#5b9bff" stroke="#5b9bff" stroke-width="1" fill-opacity="0.12"/>
-<rect x="744" y="264" width="32" height="12" rx="2" fill="none" stroke="#5b9bff" stroke-opacity="0.5" stroke-width="0.8"/>
-<text x="760" y="273" fill="#5b9bff" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">GATE</text>
-<text x="824" y="296" fill="#e4e7ec" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Egress proxy</text>
-<text x="824" y="312" fill="#a3acba" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">allowed hosts and ports</text>
-<text x="824" y="326" fill="#a3acba" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">public IPs only</text>
-
-<rect x="1096" y="104" width="160" height="72" rx="6" fill="#14171c"/>
-<rect x="1096" y="104" width="160" height="72" rx="6" fill="#e4e7ec" stroke="rgba(228,231,236,0.3)" stroke-width="1" fill-opacity="0.03"/>
-<rect x="1104" y="112" width="28" height="12" rx="2" fill="none" stroke="#8e98a8" stroke-opacity="0.5" stroke-width="0.8"/>
-<text x="1118" y="121" fill="#8e98a8" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">EXT</text>
-<text x="1176" y="144" fill="#e4e7ec" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Model endpoint</text>
-<text x="1176" y="160" fill="#a3acba" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">local or hosted</text>
-
-<rect x="1096" y="244" width="160" height="72" rx="6" fill="#14171c"/>
-<rect x="1096" y="244" width="160" height="72" rx="6" fill="#e4e7ec" stroke="rgba(228,231,236,0.3)" stroke-width="1" fill-opacity="0.03"/>
-<rect x="1104" y="252" width="28" height="12" rx="2" fill="none" stroke="#8e98a8" stroke-opacity="0.5" stroke-width="0.8"/>
-<text x="1118" y="261" fill="#8e98a8" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">EXT</text>
-<text x="1176" y="284" fill="#e4e7ec" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Allowed sites</text>
-<text x="1176" y="300" fill="#a3acba" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">allowlisted hosts</text>
-
-<rect x="1096" y="400" width="160" height="96" rx="6" fill="#14171c"/>
-<rect x="1096" y="400" width="160" height="96" rx="6" fill="#e4e7ec" stroke="rgba(228,231,236,0.35)" stroke-width="1" stroke-dasharray="4,3" fill-opacity="0.02"/>
-<rect x="1104" y="408" width="44" height="12" rx="2" fill="none" stroke="#8e98a8" stroke-opacity="0.5" stroke-width="0.8"/>
-<text x="1126" y="417" fill="#8e98a8" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">DENIED</text>
-<text x="1176" y="440" fill="#e4e7ec" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Blocked targets</text>
-<text x="1176" y="456" fill="#a3acba" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">LAN / private IPs</text>
-<text x="1176" y="470" fill="#a3acba" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">169.254.169.254</text>
-<text x="1176" y="484" fill="#a3acba" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">non-allowlisted hosts</text>
-
-
-<!-- Legend -->
-<line x1="32" y1="608" x2="1248" y2="608" stroke="rgba(228,231,236,0.12)" stroke-width="0.8"/>
-<text x="32" y="632" fill="#a3acba" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">LEGEND</text>
-<line x1="120" y1="628" x2="152" y2="628" stroke="#8db3e2" stroke-width="1.4" marker-end="url(#isolation-dark-arrow-link)"/>
-<text x="164" y="631" fill="#a3acba" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">permitted route</text>
-<path d="M 320,628 H 344" fill="none" stroke="#a3acba" stroke-width="1" stroke-dasharray="4,3"/>
-<line x1="352" y1="620" x2="352" y2="636" stroke="#a3acba" stroke-width="2.4"/>
-<text x="364" y="631" fill="#a3acba" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">blocked route, stops here</text>
-<rect x="600" y="620" width="32" height="16" rx="3" fill="#5b9bff" stroke="rgba(91,155,255,0.5)" stroke-dasharray="6,4" fill-opacity="0.04"/>
-<text x="644" y="631" fill="#a3acba" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">trust boundary around the only exit</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="846" height="429" viewBox="-1 -20 846 449" role="img" aria-label="Sandbox and network">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#8b94a3"/></marker><marker id="arrow-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#ff7b72"/></marker></defs>
+<rect x="-1" y="-20" width="846" height="449" fill="#14171c"/>
+<text x="0" y="0" fill="#e4e7ec" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="15" font-weight="600">Sandbox and network</text>
+<rect x="268" y="6" width="594" height="322" rx="12" fill="none" stroke="#3a4250" stroke-width="1.2" stroke-dasharray="2 5"/>
+<text x="282" y="22" fill="#6b7482" font-family="'Geist Mono', ui-monospace, monospace" font-size="11" letter-spacing="0.14em">PRIVATE PER-RUN NETWORK</text>
+<rect x="0" y="110" width="174" height="59" rx="7" fill="#15201a" stroke="#7ee787" stroke-width="1.2"/>
+<text x="16" y="133" fill="#e4e7ec" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="15" font-weight="600">Worker process</text>
+<text x="16" y="144" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">runs the agent loop</text>
+<rect x="8" y="187" width="158" height="59" rx="7" fill="#1c2027" stroke="#8b94a3" stroke-width="1.2" stroke-dasharray="5 4"/>
+<text x="24" y="210" fill="#e4e7ec" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="15" font-weight="600">Model endpoint</text>
+<text x="24" y="221" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">local or hosted</text>
+<rect x="286" y="102" width="242" height="76" rx="7" fill="#241618" stroke="#ff7b72" stroke-width="1.2" stroke-dasharray="5 4"/>
+<text x="302" y="124" fill="#e4e7ec" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="15" font-weight="600">Sandbox container</text>
+<text x="302" y="136" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">read-only root</text>
+<text x="302" y="152" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">no capabilities · no network</text>
+<rect x="342" y="196" width="130" height="59" rx="7" fill="#241618" stroke="#ff7b72" stroke-width="1.2" stroke-dasharray="5 4"/>
+<text x="358" y="218" fill="#e4e7ec" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="15" font-weight="600">MCP server</text>
+<text x="358" y="230" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">own container</text>
+<rect x="640" y="46" width="204" height="76" rx="7" fill="#1a2432" stroke="#5b9bff" stroke-width="1.2"/>
+<text x="656" y="69" fill="#e4e7ec" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="15" font-weight="600">Egress proxy</text>
+<text x="656" y="80" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">allowed hosts and ports</text>
+<text x="656" y="97" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">public IPs only</text>
+<rect x="662" y="140" width="160" height="59" rx="7" fill="#1c2027" stroke="#8b94a3" stroke-width="1.2" stroke-dasharray="5 4"/>
+<text x="678" y="163" fill="#e4e7ec" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="15" font-weight="600">Allowed sites</text>
+<text x="678" y="174" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">allowlisted hosts</text>
+<rect x="658" y="217" width="167" height="93" rx="7" fill="#241618" stroke="#ff7b72" stroke-width="1.2" stroke-dasharray="5 4"/>
+<text x="674" y="240" fill="#e4e7ec" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="15" font-weight="600">Blocked targets</text>
+<text x="674" y="251" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">LAN / private IPs</text>
+<text x="674" y="268" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">169.254.169.254</text>
+<text x="674" y="285" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">not allowlisted</text>
+<path d="M 174 140 L 286 140" fill="none" stroke="#8b94a3" stroke-width="1.4" marker-end="url(#arrow)"/>
+<rect x="179" y="120" width="75" height="16" fill="#14171c"/>
+<text x="182" y="132" fill="#a3acba" font-family="'Geist Mono', ui-monospace, monospace" font-size="11.5">TOOL CALLS</text>
+<path d="M 174 140 L 258 140 L 258 225 L 342 225" fill="none" stroke="#8b94a3" stroke-width="1.4" marker-end="url(#arrow)"/>
+<rect x="179" y="120" width="40" height="16" fill="#14171c"/>
+<text x="182" y="132" fill="#a3acba" font-family="'Geist Mono', ui-monospace, monospace" font-size="11.5">STDIO</text>
+<path d="M 87 169 L 87 187" fill="none" stroke="#c297ff" stroke-width="1.4" marker-end="url(#arrow)"/>
+<rect x="92" y="171" width="40" height="16" fill="#14171c"/>
+<text x="95" y="183" fill="#a3acba" font-family="'Geist Mono', ui-monospace, monospace" font-size="11.5">HTTPS</text>
+<path d="M 528 140 L 584 140 L 584 84 L 640 84" fill="none" stroke="#8b94a3" stroke-width="1.4" marker-end="url(#arrow)"/>
+<rect x="533" y="120" width="61" height="16" fill="#14171c"/>
+<text x="536" y="132" fill="#a3acba" font-family="'Geist Mono', ui-monospace, monospace" font-size="11.5">OUTBOUND</text>
+<path d="M 472 225 L 556 225 L 556 84 L 640 84" fill="none" stroke="#8b94a3" stroke-width="1.4" marker-end="url(#arrow)"/>
+<rect x="477" y="206" width="61" height="16" fill="#14171c"/>
+<text x="480" y="218" fill="#a3acba" font-family="'Geist Mono', ui-monospace, monospace" font-size="11.5">OUTBOUND</text>
+<path d="M 742 122 L 742 140" fill="none" stroke="#8b94a3" stroke-width="1.4" marker-end="url(#arrow)"/>
+<rect x="747" y="124" width="54" height="16" fill="#14171c"/>
+<text x="750" y="136" fill="#a3acba" font-family="'Geist Mono', ui-monospace, monospace" font-size="11.5">ALLOWED</text>
+<path d="M 742 122 L 742 217" fill="none" stroke="#ff7b72" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arrow-red)"/>
+<rect x="747" y="201" width="54" height="16" fill="#14171c"/>
+<text x="750" y="213" fill="#a3acba" font-family="'Geist Mono', ui-monospace, monospace" font-size="11.5">BLOCKED</text>
+<rect x="0" y="330" width="16" height="11" rx="2" fill="#1c2027" stroke="#3a4250" stroke-width="1.2"/>
+<text x="23" y="340" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">Client</text>
+<rect x="98" y="330" width="16" height="11" rx="2" fill="#1a2432" stroke="#5b9bff" stroke-width="1.2"/>
+<text x="121" y="340" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">Control plane</text>
+<rect x="248" y="330" width="16" height="11" rx="2" fill="#15201a" stroke="#7ee787" stroke-width="1.2"/>
+<text x="272" y="340" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">Worker</text>
+<rect x="346" y="330" width="16" height="11" rx="2" fill="#221d13" stroke="#e3b341" stroke-width="1.2"/>
+<text x="370" y="340" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">Storage</text>
+<rect x="452" y="330" width="16" height="11" rx="2" fill="#1f1a29" stroke="#c297ff" stroke-width="1.2"/>
+<text x="475" y="340" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">Model endpoint</text>
+<rect x="610" y="330" width="16" height="11" rx="2" fill="#1c2027" stroke="#8b94a3" stroke-width="1.2" stroke-dasharray="5 4"/>
+<text x="633" y="340" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">Outside service</text>
+<rect x="0" y="355" width="16" height="11" rx="2" fill="#241618" stroke="#ff7b72" stroke-width="1.2" stroke-dasharray="5 4"/>
+<text x="23" y="365" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">Isolated container</text>
+<text x="0" y="387" fill="#6b7482" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">HTTPS to the model: http only to localhost · no redirects · no metadata addresses.</text>
+<text x="0" y="404" fill="#6b7482" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">The proxy is the only exit from the private network.</text>
 </svg>
