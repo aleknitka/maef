@@ -153,9 +153,14 @@ send no token, and never grants `admin`.
 ## 4. Start the API and a worker
 
 ```bash
-MAEF_EXECUTION_ENABLED=1 make api    # terminal 1, http://127.0.0.1:8000 (docs at /docs)
+MAEF_EXECUTION_ENABLED=1 make api    # terminal 1, http://127.0.0.1:8765 (docs at /docs)
 make worker                          # terminal 2, with MAEF_WORKER_CREDENTIAL exported
 ```
+
+The default port is 8765 everywhere (`maef api --port`, `make api PORT=9000`, `MAEF_API_URL`, the TUI and Studio).
+`maef doctor [--containers] [--remote] [--json]` checks the setup: Python and uv, project files, the local model
+server (loopback only unless `--remote`), the container runtime (`--containers` runs a tiny container), the API port
+and the tokens. It prints OK, WARN or FAIL with a one-line fix and exits 1 on any FAIL.
 
 - `maef api --host` refuses a non-loopback `--host` such as `0.0.0.0` unless TLS is configured with
   `--ssl-certfile` and `--ssl-keyfile`. For a reverse proxy that terminates TLS, set `MAEF_ALLOW_INSECURE_BIND=1`
@@ -166,7 +171,7 @@ make worker                          # terminal 2, with MAEF_WORKER_CREDENTIAL e
 - Without `MAEF_EXECUTION_ENABLED=1` the API only previews runs (useful for browsing).
 - Runs pin the agent's Git revision. With uncommitted changes in `agents/` the API refuses the run unless
   `MAEF_ALLOW_DIRTY=1` (fine for development; the run is marked `dirty`).
-- The worker finds the API at `MAEF_API_URL` (default `http://127.0.0.1:8000`; set `MAEF_API_ALLOW_PRIVATE=1` for a
+- The worker finds the API at `MAEF_API_URL` (default `http://127.0.0.1:8765`; set `MAEF_API_ALLOW_PRIVATE=1` for a
   LAN address). Model keys (`env:NAME`) are read from the **worker's** environment; the API never sends secrets.
 - Ctrl+C on the worker finishes the current run first. If a worker disappears, its run fails as `worker_lost` after
   the lease runs out (`MAEF_LEASE_SECONDS`, default 60) and the full reservation is charged.
@@ -195,11 +200,11 @@ maef get sha256:<digest> -o out.bin          # downloads and checks the fingerpr
 `Enter` select; in a new run `Tab` next field, `ctrl+p` preview, `ctrl+s` submit; in a run `c` cancel, `r` result,
 `a` artifacts; `Esc` back; `q` quit. Works over SSH and in WSL2, macOS and Linux terminals.
 
-**HTTP:** the API is documented at http://127.0.0.1:8000/docs. Live events are server-sent events:
+**HTTP:** the API is documented at http://127.0.0.1:8765/docs. Live events are server-sent events:
 
 ```bash
-curl -N -H "Authorization: Bearer $MAEF_API_TOKEN" http://127.0.0.1:8000/api/v1/runs/$RUN_ID/events
-curl -X POST -H "Authorization: Bearer $MAEF_API_TOKEN" http://127.0.0.1:8000/api/v1/runs/$RUN_ID/cancel
+curl -N -H "Authorization: Bearer $MAEF_API_TOKEN" http://127.0.0.1:8765/api/v1/runs/$RUN_ID/events
+curl -X POST -H "Authorization: Bearer $MAEF_API_TOKEN" http://127.0.0.1:8765/api/v1/runs/$RUN_ID/cancel
 ```
 
 Reconnect with the header `Last-Event-ID: <last seq>` to continue where you left off. A queued run cancels at once;
@@ -941,7 +946,7 @@ A coding assistant can hand tasks to MAEF agents through a small MCP gateway. Th
 MCP servers, secrets or instructions.
 
 ```bash
-claude mcp add maef --env MAEF_API_URL=http://127.0.0.1:8000 --env MAEF_API_TOKEN=$MAEF_API_TOKEN -- maef mcp
+claude mcp add maef --env MAEF_API_URL=http://127.0.0.1:8765 --env MAEF_API_TOKEN=$MAEF_API_TOKEN -- maef mcp
 ```
 
 Codex (`~/.codex/config.toml`):
@@ -950,7 +955,7 @@ Codex (`~/.codex/config.toml`):
 [mcp_servers.maef]
 command = "maef"
 args = ["mcp"]
-env = { MAEF_API_URL = "http://127.0.0.1:8000", MAEF_API_TOKEN = "<token>" }
+env = { MAEF_API_URL = "http://127.0.0.1:8765", MAEF_API_TOKEN = "<token>" }
 ```
 
 Agent output is treated as untrusted: the gateway wraps it in `<maef-result-NONCE run_id=... status=...>` ... `</maef-result-NONCE>` (a fresh random
@@ -1026,7 +1031,7 @@ More: [BUDGETS_OBSERVABILITY.md](BUDGETS_OBSERVABILITY.md).
 | `MAEF_AUTHORING_ENABLED` | API | off | allow agent drafts |
 | `MAEF_AUTHORING_NAME`, `MAEF_AUTHORING_EMAIL` | API | MAEF Authoring | author of draft commits |
 | `MAEF_OTLP_ENDPOINT`, `MAEF_OTLP_HEADERS_REF`, `MAEF_OTLP_ALLOW_PRIVATE` | API | unset | automatic trace export |
-| `MAEF_API_URL` | worker, CLI, TUI | `http://127.0.0.1:8000` | where the API is |
+| `MAEF_API_URL` | worker, CLI, TUI | `http://127.0.0.1:8765` | where the API is |
 | `MAEF_API_ALLOW_PRIVATE` | worker | off | allow an API on a LAN address |
 | `MAEF_API_TOKEN` | CLI, TUI, gateway | — | your access token |
 | `MAEF_WORKER_CREDENTIAL` | worker | — | the worker's credential |

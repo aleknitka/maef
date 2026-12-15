@@ -267,12 +267,21 @@ def lint_repo(root: Path | str, only_agent: str | None = None) -> list[Finding]:
     return sorted(out, key=lambda f: (f.path, f.severity != "error", f.message))
 
 
-def lint_experiments(root: Path | str) -> list[Finding]:
+_LOCAL_PROFILE = "local-default"
+_LOCAL_FIX = "run `maef init`"
+_PROFILE_FIX = (
+    "copy examples/model-profiles/openrouter.yaml to model-profiles/ (or the matching openrouter-*.yaml), "
+    "or run `maef init --backend openrouter`"
+)
+
+
+def lint_experiments(root: Path | str, strict: bool = False) -> list[Finding]:
     """Findings for `experiments/**/*.yaml` under `root`, at each spec's repo-relative path.
 
-    A spec whose arms cannot be pinned only because `model-profiles/` does not exist is a warning, like
-    the missing-profile finding for agents: model profiles are local and gitignored, so a clean checkout
-    (or CI) has none, and that says nothing about whether the spec is well formed."""
+    A spec whose arms cannot be pinned only because a model profile is missing is a warning (an error with
+    `strict`), like the missing-profile finding for agents: model profiles are local and gitignored, so a
+    clean checkout, CI or a fresh `maef init` lacks the example ones, which says nothing about whether the
+    spec is well formed."""
     from .experiments import load_spec_file, project_definitions
     from .scoring import resolve_name
 
@@ -301,6 +310,8 @@ def lint_experiments(root: Path | str) -> list[Finding]:
                     )
                 )
         for err in errors:
-            severity = "warning" if err.code == "missing_model_profiles" else "error"
-            out.append(Finding(path=rel, message=str(err), severity=severity))
+            missing = err.code == "missing_model_profiles" and not strict
+            fix = _LOCAL_FIX if str(err).endswith(f": {_LOCAL_PROFILE}") else _PROFILE_FIX
+            message = f"{err}. Fix: {fix}" if missing else str(err)
+            out.append(Finding(path=rel, message=message, severity="warning" if missing else "error"))
     return out

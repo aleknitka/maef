@@ -84,18 +84,28 @@ Windows, add `--base-url http://<windows-ip>:11434/v1` (find the IP with `ip rou
 Now create access keys and start the two processes:
 
 ```bash
-export MAEF_API_TOKEN=$(maef admin token create --name me --scopes read,runs:write)
+export MAEF_API_TOKEN=$(maef admin token create --name me --scopes read,runs:write,experiments:write)
 export MAEF_WORKER_CREDENTIAL=$(maef admin worker create --id worker-1)
 
 MAEF_EXECUTION_ENABLED=1 MAEF_ALLOW_DIRTY=1 make api    # terminal 1: the API
 make worker                                             # terminal 2: the worker (same exports)
 ```
 
-And give an agent a task:
+The API listens on port 8765 (`make api PORT=9000` changes it; then set `MAEF_API_URL=http://127.0.0.1:9000` for the
+worker and the CLI). And give the starter agent a task. `hello` needs only the model: no container, no MCP server.
+
+```bash
+maef run hello "What time is it?" --wait
+```
+
+Next, `research-analyst` reads web pages through an MCP `fetch` server, so it needs a working container runtime:
 
 ```bash
 maef run research-analyst "Summarise what HTTP caching headers do" --wait
 ```
+
+Something not working? `maef doctor` checks the project, model server, API port and tokens (add `--containers` to
+test Podman or Docker with a tiny container).
 
 Prefer a screen? Run `make tui` for the terminal interface (needs [Bun](https://bun.sh); `cd apps/tui && bun install`
 once).

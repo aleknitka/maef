@@ -337,6 +337,10 @@ class _Heartbeat(threading.Thread):
         self.join()
 
 
+CONNECT_BACKOFF_CAP_SECONDS = 60.0
+DOCTOR_HINT = "the container runtime failed: run `maef doctor --containers`"
+
+
 class Worker:
     def __init__(
         self,
@@ -698,7 +702,9 @@ class Worker:
         for manifest in pinned.mcp_servers:
             unavailable = f"mcp_unavailable:{manifest.id}"
             if self._sandbox is None:
-                raise _StartupFailure(unavailable, code="sandbox_unavailable")
+                raise _StartupFailure(
+                    unavailable, code="sandbox_unavailable", cause="NoContainerRuntime", hint=DOCTOR_HINT
+                )
             try:
                 session = self._sandbox.provision(
                     sandbox_profile_for(manifest, pinned.sandbox),
@@ -709,7 +715,7 @@ class Worker:
                     else None,
                 )
             except SandboxError as exc:
-                raise _StartupFailure(unavailable, code=str(exc)) from None
+                raise _StartupFailure(unavailable, code=str(exc), cause=type(exc).__name__, hint=DOCTOR_HINT) from None
             handle = _McpHandle(manifest, session)
             handles.append(handle)
             try:
@@ -718,20 +724,49 @@ class Worker:
                 handle.tools.start()
             except Exception as exc:  # noqa: BLE001  # codes and class names only; messages may echo secrets
                 code = str(exc) if isinstance(exc, SandboxError | McpError) else type(exc).__name__
-                raise _StartupFailure(unavailable, code=code) from None
+                raise _StartupFailure(unavailable, code=code, cause=type(exc).__name__, hint=DOCTOR_HINT) from None
             sets.append(handle.tools)
         return sets
 
     def serve(self, stop: threading.Event, poll_seconds: float = 2) -> None:
-        """Run leases until `stop` is set; an in-flight run is finished first."""
+        """Run leases until `stop` is set; an in-flight run is finished first. When the API cannot be
+        reached or does not answer like a MAEF API (wrong port, 401, 404), the worker says so once per
+        change, with the URL and status, and backs off exponentially (capped) instead of looping silently."""
+        failures, last = 0, None
         while not stop.is_set():
+            delay = poll_seconds
             try:
                 ran = self.run_once()
+                failures, last = 0, None
+            except ChannelError as exc:
+                failures += 1
+                ran = False
+                delay = min(poll_seconds * 2.0 ** (failures - 1), CONNECT_BACKOFF_CAP_SECONDS)
+                key = (exc.url, exc.status)
+                if key != last or failures % 10 == 0:
+                    log.warning("%s; retrying in %.0fs. %s", exc, delay, channel_hint(exc))
+                last = key
             except Exception as exc:  # noqa: BLE001  # keep serving; the sweep reclaims anything lost
                 log.warning("worker loop error: %s", type(exc).__name__)
                 ran = False
             if not ran:
-                stop.wait(poll_seconds)
+                stop.wait(delay)
+
+
+def channel_hint(exc: ChannelError) -> str:
+    """Likely causes for a failed API call, by what the API answered (never includes a credential)."""
+    if exc.status in (401, 403):
+        return (
+            "The API refused the worker credential: check MAEF_WORKER_CREDENTIAL (`maef admin worker create --id ID`)."
+        )
+    if exc.status == 404:
+        return (
+            "Something answered, but not a MAEF API: check MAEF_API_URL and the port "
+            "(default http://127.0.0.1:8765; another program may own the port)."
+        )
+    if exc.status is None:
+        return "Cannot reach the API: is it running (`make api`), and does MAEF_API_URL match its port?"
+    return "The API answered unexpectedly: check its log."
 
 
 def _project_or_none():
@@ -750,7 +785,7 @@ def main() -> int:
         log.error("MAEF_WORKER_CREDENTIAL is required (create one with `maef admin worker create --id ID`)")
         return 2
     channel = HttpChannel(
-        os.environ.get("MAEF_API_URL", "http://127.0.0.1:8000"),
+        os.environ.get("MAEF_API_URL", "http://127.0.0.1:8765"),
         Secret(token),
         allow_private=os.environ.get("MAEF_API_ALLOW_PRIVATE") == "1",
     )

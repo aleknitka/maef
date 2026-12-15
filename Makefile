@@ -1,6 +1,7 @@
 .PHONY: api worker studio studio-build tui docs docs-build docs-llm test test-oci test-registry test-pg test-s3 check
+PORT ?= 8765
 api:
-	uv run uvicorn maef_api.main:app --app-dir apps/api --reload --host 127.0.0.1 --port 8000
+	uv run uvicorn maef_api.main:app --app-dir apps/api --reload --host 127.0.0.1 --port $(PORT)
 worker:
 	cd apps/api && uv run python -m maef_api.worker
 studio:

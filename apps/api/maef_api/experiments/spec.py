@@ -386,11 +386,7 @@ def _resolve_arm(
     try:
         pinned = definitions.resolve(arm.agent)
     except ResolveError as exc:
-        code = (
-            _NO_MODEL_PROFILES
-            if str(exc).startswith("Model profile not found") and not definitions.profiles.root.is_dir()
-            else "invalid"
-        )
+        code = _NO_MODEL_PROFILES if str(exc).startswith("Model profile not found") else "invalid"
         errors.append(SpecError(f"arms.{name}.agent", str(exc), code))
         return None
     if arm.overrides is not None:

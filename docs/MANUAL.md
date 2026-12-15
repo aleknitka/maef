@@ -66,7 +66,7 @@ Commands below are written as `maef ...`; inside the checkout run them as `uv ru
 3. **Create the keys** the API and the worker authenticate with:
 
    ```bash
-   export MAEF_API_TOKEN=$(maef admin token create --name me --scopes read,runs:write)
+   export MAEF_API_TOKEN=$(maef admin token create --name me --scopes read,runs:write,experiments:write)
    export MAEF_WORKER_CREDENTIAL=$(maef admin worker create --id worker-1)
    ```
 
@@ -78,9 +78,17 @@ Commands below are written as `maef ...`; inside the checkout run them as `uv ru
    ```
 
    `MAEF_EXECUTION_ENABLED=1` is what allows runs to start; without it the API answers 501.
-   `MAEF_ALLOW_DIRTY=1` allows a checkout with uncommitted changes.
+   `MAEF_ALLOW_DIRTY=1` allows a checkout with uncommitted changes. The API listens on port 8765
+   (`make api PORT=9000` changes it; set `MAEF_API_URL` to match for the worker and the CLI).
 
-5. **Give an agent a task.**
+5. **Give the starter agent a task.** `hello` needs only the model: no container, no MCP server.
+
+   ```bash
+   maef run hello "What time is it?" --wait
+   ```
+
+   Next, try `research-analyst`. It reads web pages through an MCP `fetch` server, so it needs a working container
+   runtime (check with `maef doctor --containers`):
 
    ```bash
    maef run research-analyst "Summarise what HTTP caching headers do" --wait
@@ -220,6 +228,11 @@ Every command takes `-h`; `maef <group> <command> -h` prints its options.
 | The worker starts but no run moves | It has no credential (`MAEF_WORKER_CREDENTIAL`) or the API is not reachable. |
 | `429 budget_exhausted` | The run or the account is out of tokens: raise the budget or reset the account period. |
 | `sandbox_unavailable` | No usable container runtime, or a rootless requirement the runtime does not meet (see SECURITY.md). |
+| `Address already in use` from `make api` | Port 8765 belongs to another program. Run `make api PORT=9000` and `export MAEF_API_URL=http://127.0.0.1:9000` in the worker's and CLI's shell. `maef doctor` shows who answers. |
+| The worker logs `connection_error`, `HTTP 404` or `HTTP 401` with a URL | It backs off (2 s up to 60 s) and keeps trying. Connection error: the API is not running or `MAEF_API_URL` has the wrong port. 404: another program owns that port. 401: wrong `MAEF_WORKER_CREDENTIAL`. |
+| `run failed: mcp_unavailable:fetch` | The agent needs an MCP server in a container and the container runtime failed. Run `maef doctor --containers`, or try the `hello` agent, which needs none. |
+| Podman: `netavark` / `nft` error | Podman networking needs nftables. Install it (`sudo apt install nftables`), then run `maef doctor --containers`. |
+| `maef lint` warns `Model profile not found` for an example experiment | `maef init` writes only `local-default`. Copy `examples/model-profiles/openrouter.yaml` to `model-profiles/` or run `maef init --backend openrouter`. `maef lint --strict` makes this an error. |
 | The model call fails with a connection error | The model server is not running, or the profile's URL is wrong. |
 | The run has no transcript | The worker was not started with `MAEF_RECORD_TRANSCRIPT=1`; transcripts are opt-in. |
 

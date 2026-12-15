@@ -71,7 +71,7 @@ maef init --model-id fake --base-url "http://127.0.0.1:$MODEL_PORT/v1"
 [ -f agents/research-analyst/agent.yaml ] || fail "init did not copy the starter agents"
 maef lint
 
-step "add an agent that needs only model calls (every starter agent needs a container runtime)"
+step "add an agent that needs only model calls (the shipped `hello` agent does this too)"
 mkdir agents/wheel-smoke
 cat >agents/wheel-smoke/agent.yaml <<'YAML'
 schema_version: maef.dev/v1alpha1

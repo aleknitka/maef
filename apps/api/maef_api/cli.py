@@ -12,7 +12,7 @@ from typing import Any
 
 from . import evals, otel
 from .client import TERMINAL_STATUSES, HttpTransport, MaefClient, MaefClientError
-from .project import ProjectNotFoundError, bundled_dir, project_root
+from .project import ProjectNotFoundError, bundled_dir, project_root, source_checkout
 
 EXIT_OK, EXIT_FAILURE, EXIT_USAGE, EXIT_TIMEOUT = 0, 1, 2, 3
 
@@ -100,7 +100,7 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_parser("mcp", help="run the stdio MCP gateway")
     s = sub.add_parser("api", help="run the API server for this project (set MAEF_EXECUTION_ENABLED=1 to allow runs)")
     s.add_argument("--host", default="127.0.0.1")
-    s.add_argument("--port", type=int, default=8000)
+    s.add_argument("--port", type=int, default=8765)
     s.add_argument("--ssl-certfile", help="serve https with this certificate (a non-loopback --host needs TLS)")
     s.add_argument("--ssl-keyfile", help="private key for --ssl-certfile")
     sub.add_parser("worker", help="run a worker (needs MAEF_WORKER_CREDENTIAL; see `maef admin worker create`)")
@@ -176,6 +176,13 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--force", action="store_true", help="reset even while runs hold a reservation")
     s = sub.add_parser("lint", help="validate definition files (default: this repository)")
     s.add_argument("paths", nargs="*", metavar="PATH")
+    s.add_argument(
+        "--strict", action="store_true", help="treat a missing model profile in an experiment spec as an error"
+    )
+    s = sub.add_parser("doctor", help="check the first-run setup: project, model server, containers, API port, tokens")
+    s.add_argument("--containers", action="store_true", help="also run a tiny container to test the runtime")
+    s.add_argument("--remote", action="store_true", help="also probe a model profile that points at a remote host")
+    s.add_argument("--json", action="store_true")
     e = sub.add_parser(
         "experiment",
         help="experiments: validate, plan and estimate are local; run, status, report, list and stop use the API",
@@ -482,7 +489,7 @@ def _run(client: MaefClient, args) -> int:
     elif text is not None:
         print(text)
     if final["status"] != "succeeded":
-        _err(f"run {final['status']}: {final.get('terminal_reason')}")
+        _run_failed(final)
         return EXIT_FAILURE
     return EXIT_OK
 
@@ -543,9 +550,24 @@ def _decide(client: MaefClient, args) -> int:
             else json.dumps(answers, indent=2)
         )
     if final["status"] != "succeeded":
-        _err(f"run {final['status']}: {final.get('terminal_reason')}")
+        _run_failed(final)
         return EXIT_FAILURE
     return EXIT_OK
+
+
+def _doctor(args) -> int:
+    from .doctor import exit_code, render, run_doctor, to_json
+
+    checks = run_doctor(containers=args.containers, remote=args.remote)
+    print(to_json(checks) if args.json else render(checks))
+    return exit_code(checks)
+
+
+def _run_failed(final: dict) -> None:
+    reason = str(final.get("terminal_reason"))
+    _err(f"run {final['status']}: {reason}")
+    if reason.startswith(("mcp_unavailable", "sandbox_unavailable")):
+        _err("hint: the container runtime failed; run `maef doctor --containers` (see `maef events <run_id>`)")
 
 
 def _lint(args) -> int:
@@ -562,7 +584,7 @@ def _lint(args) -> int:
             continue
         # Experiment specs are linted beside, not inside, lint_repo: they need the model profiles, which a
         # clean checkout lacks, and lint_repo stays clean there.
-        for finding in [*lint_repo(top), *lint_experiments(top)]:
+        for finding in [*lint_repo(top), *lint_experiments(top, strict=args.strict)]:
             if (top / finding.path).resolve().is_relative_to(path) or path == top:
                 print(f"{os.path.relpath(top / finding.path)}: " + str(finding).partition(": ")[2])
                 errors += finding.severity == "error"
@@ -1319,6 +1341,22 @@ def _serve_api(args) -> int:
     return EXIT_OK
 
 
+def _next_steps(checkout: bool) -> str:
+    """The same commands README and MANUAL show: `make api` / `make worker` in a source checkout (with
+    `uv run` for the CLI), the installed `maef` commands in a project made by `maef init`."""
+    cli = "uv run maef" if checkout else "maef"
+    api = "MAEF_EXECUTION_ENABLED=1 MAEF_ALLOW_DIRTY=1 make api" if checkout else "MAEF_EXECUTION_ENABLED=1 maef api"
+    worker = "make worker" if checkout else "maef worker"
+    return (
+        "next:\n"
+        f"  export MAEF_API_TOKEN=$({cli} admin token create --name me --scopes read,runs:write,experiments:write)\n"
+        f"  export MAEF_WORKER_CREDENTIAL=$({cli} admin worker create --id worker-1)\n"
+        f"  {api}   # terminal 1\n  {worker}   # terminal 2 (same exports)\n"
+        f'  {cli} run hello "What time is it?" --wait\n'
+        f"  {cli} doctor   # if something does not work"
+    )
+
+
 def _init(args) -> int:
     """Local only: never contacts a server or cloud account."""
     from .localsetup import InitError, init_local, scaffold_project, scaffold_target
@@ -1345,15 +1383,15 @@ def _init(args) -> int:
     print(f"model profile  {prof['path']} ({prof['action']})")
     print(f"artifacts      {report['artifacts']}")
     print(f"ledger         {report['ledger']}")
-    print(f"oci runtime    {report['oci_runtime'] or 'none'}")
+    runtime = report["oci_runtime"]
+    print(
+        f"oci runtime    found {runtime} (not tested: run `maef doctor --containers`)"
+        if runtime
+        else "oci runtime    none found (agents that need a container cannot run; `hello` needs none)"
+    )
     for w in report["warnings"]:
         _err(f"warning: {w}")
-    print(
-        "next:\n  export MAEF_API_TOKEN=$(maef admin token create --name me --scopes read,runs:write)\n"
-        "  export MAEF_WORKER_CREDENTIAL=$(maef admin worker create --id worker-1)\n"
-        "  MAEF_EXECUTION_ENABLED=1 maef api   # terminal 1\n  maef worker   # terminal 2 (same exports)\n"
-        "  maef run research-analyst 'your task'"
-    )
+    print(_next_steps(checkout=scaffold is None and source_checkout() is not None))
     return EXIT_OK
 
 
@@ -1573,6 +1611,8 @@ def main(argv: list[str] | None = None, client: MaefClient | None = None) -> int
     try:
         if args.cmd == "lint":
             return _lint(args)
+        if args.cmd == "doctor":
+            return _doctor(args)
         if args.cmd == "agent":
             return _agent_render(args)
         if args.cmd == "experiment":

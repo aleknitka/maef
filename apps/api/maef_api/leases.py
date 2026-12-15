@@ -26,9 +26,10 @@ class ChannelError(Exception):
     """The control plane could not be reached or answered unexpectedly. Never carries a body.
     `status` is the HTTP status when there was an answer; None for a connection-level failure."""
 
-    def __init__(self, message: str = "", *, status: int | None = None):
+    def __init__(self, message: str = "", *, status: int | None = None, url: str | None = None):
         super().__init__(message)
         self.status = status
+        self.url = url  # the endpoint that failed; never carries a credential
 
     @property
     def run_not_ours(self) -> bool:

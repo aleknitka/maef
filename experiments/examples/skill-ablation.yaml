@@ -11,6 +11,8 @@ task:
   family: bowling
   noise_levels: [0, 1, 2]
   seeds: {start: 1, count: 5}
+# dev seeds only: the held-out validation/test seeds are reserved for the final comparison (docs/RUNNING.md)
+split: dev
 repeats: 3
 metrics: [hidden_pass_rate, tokens_total, cost_usd, turns]
 budget_per_run: {max_tokens: 300000, max_turns: 30}
