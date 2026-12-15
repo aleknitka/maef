@@ -55,6 +55,11 @@ def _edit(base: list[str], edit: ListEdit | None, field: str) -> list[str]:
     return list(dict.fromkeys([*kept, *edit.add]))
 
 
+def _component_identity(ref: str) -> str:
+    """`plugin/lint-kit@^1.2` -> `plugin/lint-kit`; a path stays as it is."""
+    return ref.split("@", 1)[0]
+
+
 def _widening(base: AgentDefinition, v: Variant, tools: list[str], mcp: list[str], network_open: bool) -> list[str]:
     problems = []
     if extra := [t for t in tools if t not in base.tools]:
@@ -113,12 +118,20 @@ def apply_variant(agent: AgentDefinition, variant: str | None) -> AgentDefinitio
     if changes_harness and (found := harnesses.problems(runtime.harness, runtime.harness_options, mcp)):
         raise VariantError("invalid_variant", f"variant {variant!r}: runtime: " + "; ".join(found))
     budget = agent.budget.model_copy(update=(v.budget.model_dump(exclude_none=True) if v.budget else {}))
+    components = _edit(agent.components, v.components, "components")
+    declared = {_component_identity(c) for c in agent.components}
+    added = [c for c in components if _component_identity(c) not in declared]
+    if added:
+        raise VariantError(
+            "variant_widens", f"variant {variant!r} adds components the base agent does not declare: {added}"
+        )
     return agent.model_copy(
         update={
             "instructions": v.instructions if v.instructions is not None else agent.instructions,
             "skills": _edit(agent.skills, v.skills, "skills"),
             "tools": tools,
             "mcp_servers": mcp,
+            "components": components,
             "permissions": agent.permissions.model_copy(update={"network_open": network_open}),
             "runtime": runtime,
             "budget": budget,

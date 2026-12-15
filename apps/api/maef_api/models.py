@@ -442,6 +442,8 @@ class Variant(BaseModel):
     skills: ListEdit | None = None
     tools: ListEdit | None = None
     mcp_servers: ListEdit | None = None
+    # Plugin/component references: a variant may only drop or re-pin what the base agent declares (see variants.py).
+    components: ListEdit | None = None
     permissions: PermissionsOverlay | None = None
     runtime: RuntimeOverlay | None = None
     budget: BudgetOverride | None = None

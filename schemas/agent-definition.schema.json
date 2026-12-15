@@ -422,6 +422,24 @@
           ],
           "default": null
         },
+        "components": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "#/$defs/ListChange"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Components"
+        },
         "description": {
           "default": "",
           "title": "Description",

@@ -490,3 +490,21 @@ def test_lint_does_not_repeat_what_the_base_already_reports(lint_root):
     set_variants(lint_root, {"x": {"instructions": "ALT.md"}})
     found = [m for _, _, m in messages(lint_repo(lint_root))]
     assert found == ["file missing or outside the agent directory: skills/a.md"]
+
+
+def test_components_can_be_removed_but_not_added():
+    """A plugin ablation is a variant that drops a component; a variant can never bring a new one."""
+    base = agent(
+        components=["plugin/lint-kit@1.0.0", "skill/tdd@1.0.0"],
+        variants={"x": {"components": {"remove": ["plugin/lint-kit@1.0.0"]}}},
+    )
+    assert apply_variant(base, "x").components == ["skill/tdd@1.0.0"]
+    # re-pinning an existing component is allowed: it is the same identity
+    base = agent(
+        components=["plugin/lint-kit@^1.0.0"],
+        variants={"x": {"components": ["plugin/lint-kit@sha256:" + "a" * 64]}},
+    )
+    assert apply_variant(base, "x").components == ["plugin/lint-kit@sha256:" + "a" * 64]
+    with pytest.raises(VariantError) as err:
+        apply_variant(with_variant("x", {"components": {"add": ["plugin/evil@1.0.0"]}}), "x")
+    assert err.value.code == "variant_widens"
