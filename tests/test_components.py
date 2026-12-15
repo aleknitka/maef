@@ -352,17 +352,54 @@ def test_component_tampered_components_are_caught_by_the_worker_check(tmp_path):
     assert agent_problem(pinned.model_copy(update={"components": []})) == "agent_mismatch"
 
 
-def test_component_revision_pin_with_components_is_refused(tmp_path):
+def _committed(tmp_path, lock=True):
+    """A one-component project committed to git (with maef.lock unless `lock` is false)."""
     import subprocess
+
+    from maef_api import lockfile
 
     root = project(tmp_path, ["skill/tdd@1.0.0"])
     skill(root)
+    if lock:
+        new, _c, _w = lockfile.compute_lock(defs(root), None)
+        lockfile.write_lock(root, new)
     subprocess.run(["git", "init", "-q", str(root)], check=True)
     subprocess.run(["git", "-C", str(root), "add", "-A"], check=True)
     subprocess.run(
         ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"], check=True
     )
-    with pytest.raises(ResolveError, match="revision"):
+    return root
+
+
+def test_a_revision_with_components_resolves_from_the_commit_not_the_working_tree(tmp_path):
+    root = _committed(tmp_path)
+    at_head = defs(root).resolve("demo", revision="HEAD")
+    assert [c.digest for c in at_head.components] == [c.digest for c in defs(root).resolve("demo").components]
+    assert at_head.definition_digest == defs(root).resolve("demo").definition_digest
+    assert at_head.dirty is False
+    # the working-tree component changes (same version, new content): the revision still gives the committed one
+    skill(root, body="Changed after the commit.")
+    assert defs(root).resolve("demo", revision="HEAD").definition_digest == at_head.definition_digest
+    assert defs(root).resolve("demo", revision="HEAD").files == at_head.files
+    shutil.rmtree(root / "skills")
+    assert defs(root).resolve("demo", revision="HEAD").definition_digest == at_head.definition_digest
+
+
+def test_a_revision_without_a_lock_or_with_a_missing_locked_digest_is_refused(tmp_path):
+    import subprocess
+
+    unlocked = _committed(tmp_path / "a", lock=False)
+    with pytest.raises(ResolveError, match=r"maef\.lock"):
+        defs(unlocked).resolve("demo", revision="HEAD")
+    root = _committed(tmp_path / "b")
+    lock = root / "maef.lock"
+    data = json.loads(lock.read_text())
+    data["agents"]["demo"]["components"][0]["digest"] = "sha256:" + "1" * 64  # a digest no commit holds
+    lock.write_text(json.dumps(data))
+    subprocess.run(
+        ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "bad lock"], check=True
+    )
+    with pytest.raises(ResolveError, match="locked digest"):
         defs(root).resolve("demo", revision="HEAD")
 
 

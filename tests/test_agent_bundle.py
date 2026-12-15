@@ -24,7 +24,7 @@ from maef_api.harness import LedgerSink, PreparedRun, execute
 from maef_api.ledger import Ledger
 from maef_api.models import Budget
 from maef_api.release import promote, tag_release
-from test_release import experiment_with, git, project  # noqa: F401  (the project fixture)
+from test_release import component_project, experiment_with, git, project  # noqa: F401  (the project fixture)
 
 AGENT = "research-analyst"
 PROFILE = """schema_version: maef.dev/v1alpha1
@@ -269,31 +269,23 @@ def test_cli_bundle_and_install(released, tmp_path, monkeypatch, capsys):
     shutil.rmtree(target)
 
 
-def test_an_agent_with_a_component_installs_it_and_locks_it(project, tmp_path):  # noqa: F811
+def test_an_agent_with_a_component_installs_it_and_locks_it(component_project, tmp_path):  # noqa: F811
     from maef_api import lockfile
-    from test_components import skill
 
-    skill(project)
-    agent_yaml = project / "agents" / AGENT / "agent.yaml"
-    agent_yaml.write_text(agent_yaml.read_text() + "components: [skill/tdd@1.0.0]\n")
-    digest = project_definitions(project).resolve(AGENT).definition_digest
-    notes = project / "agents" / AGENT / "RELEASES" / "v1.md"
-    notes.parent.mkdir()
-    notes.write_text(
-        f"# {AGENT} v1\n\n- definition digest: {digest}\n- evidence: experiment e-1, arm b (better),"
-        f" arm digest {digest}\n"
-    )
-    git(project, "add", "-A")
-    assert git(project, "commit", "-qm", "release with a component").returncode == 0
-    git(project, "tag", f"agent/{AGENT}/v1")
+    source = component_project
+    ledger, artifacts, experiment = experiment_with(source, tmp_path)
+    promotion = promote(source, experiment, "b", ledger=ledger, artifacts=artifacts, actor="tester")
+    assert git(source, "merge", "--no-edit", promotion.branch).returncode == 0
+    tag_release(source, AGENT)
+    digest = promotion.digest
 
     out = tmp_path / "bundle"
-    made = make_bundle(project, f"{AGENT}@v1", out)
+    made = make_bundle(source, f"{AGENT}@v1", out)
     assert made.components == ("skill/tdd@1.0.0",)
     target = fresh_project(tmp_path)
     installed = install_bundle(out, target)
     assert (target / "skills" / "tdd" / "SKILL.md").read_bytes() == (
-        project / "skills" / "tdd" / "SKILL.md"
+        source / "skills" / "tdd" / "SKILL.md"
     ).read_bytes()
     assert "definition digest matches the release" in "\n".join(installed.lines())
     lock = lockfile.read_lock(target)

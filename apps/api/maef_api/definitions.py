@@ -5,7 +5,10 @@ Every file is read once; the same bytes are digested and used, so what ran is wh
 
 import contextlib
 import hashlib
+import io
 import subprocess
+import tarfile
+import tempfile
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 
@@ -13,14 +16,16 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .components import (
+    SEARCH_DIRS,
     ComponentError,
     ComponentSet,
     PinMismatch,
     ResolvedComponent,
     apply_components,
+    parse_ref,
     resolve_components,
 )
-from .gitrepo import GitError, GitRepo, safe_relpath
+from .gitrepo import GitError, GitRepo, run_git, safe_relpath
 from .model_settings import settings_problems
 from .models import (
     AgentDefinition,
@@ -269,8 +274,11 @@ def mcp_ref_problem(agent: AgentDefinition, manifests: list[McpServerManifest]) 
 class _GitSource:
     """Definition files read from one commit's object store instead of the working tree."""
 
-    def __init__(self, repo: GitRepo, sha: str, agents: str, sandboxes: str | None, mcps: str | None):
+    def __init__(
+        self, repo: GitRepo, sha: str, agents: str, sandboxes: str | None, mcps: str | None, project_prefix: str = ""
+    ):
         self.repo, self.sha = repo, sha
+        self.project_prefix = project_prefix  # the project folder inside the repository, "" or "dir/"
         self._prefix = {"agents": agents, "sandboxes": sandboxes, "mcps": mcps}
 
     def _read(self, kind: str, rel: str) -> bytes | None:
@@ -284,7 +292,7 @@ class _GitSource:
 
     def agent(
         self, agent_id: str, names_for, check_tools, variant: str | None = None, overrides: Variant | None = None
-    ) -> tuple[AgentDefinition, list[tuple[str, bytes]]]:
+    ) -> tuple[AgentDefinition, list[tuple[str, bytes]], ComponentSet]:
         if not agent_id or not set(agent_id) <= _ID_CHARS:
             raise ResolveError(f"Unknown agent: {agent_id}")
         raw = self._read("agents", f"{agent_id}/agent.yaml")
@@ -296,10 +304,10 @@ class _GitSource:
             raise ResolveError(f"Agent definition unreadable or invalid at {self.sha[:12]}: {agent_id}") from None
         if agent.id != agent_id:
             raise ResolveError(f"Unknown agent: {agent_id} at {self.sha[:12]}")
+        cset = ComponentSet()
         if agent.components:
-            raise ResolveError(
-                "An agent with components cannot be pinned to a revision yet; resolve it from the working tree"
-            )
+            cset = self._components(agent, variant)
+            agent = apply_components(agent, cset.records)
         try:
             agent = apply_overrides(apply_variant(agent, variant), overrides)
         except VariantError as exc:
@@ -307,13 +315,70 @@ class _GitSource:
         check_tools(agent)
         parts = [("agent.yaml", raw)]
         for name in names_for(agent)[1:]:
+            if name in cset.files:  # a component's file, from the same commit
+                parts.append((name, cset.files[name]))
+                continue
             data = None
             with contextlib.suppress(ResolveError):
                 data = self._read("agents", f"{agent_id}/{name}")
             if data is None:
                 raise ResolveError(f"Agent file missing or outside the agent directory: {name}")
             parts.append((name, data))
-        return agent, parts
+        known = {n for n, _ in parts}
+        parts.extend((n, d) for n, d in sorted(cset.files.items()) if n not in known)
+        return agent, parts, cset
+
+    def _components(self, agent: AgentDefinition, variant: str | None) -> ComponentSet:
+        """The agent's components as of this commit: their folders and `maef.lock` are read from the commit's object
+        store into a scratch folder, and each reference resolves to exactly its locked digest. A lock that is
+        missing or stale at the commit, or a locked digest the commit does not hold, is refused: nothing is read
+        from the working tree, so the same revision always gives the same definition."""
+        from . import lockfile  # lockfile imports this module
+
+        try:
+            selected = selected_components(agent, variant)
+        except VariantError as exc:
+            raise VariantRefused(exc) from None
+        wanted = [*SEARCH_DIRS, lockfile.LOCK_FILE]
+        for ref in selected:
+            if parse_ref(ref) is None:  # a path reference: a project folder outside the search path
+                try:
+                    wanted.append(safe_relpath(ref))
+                except ValueError:
+                    raise ResolveError(f"Component: bad component path: {ref[:80]!r}") from None
+        prefix = self.project_prefix
+        try:
+            present = run_git(
+                self.repo.root, "ls-tree", "--name-only", self.sha, "--", *[prefix + n for n in wanted]
+            ).split(b"\n")
+            specs = [n.decode() for n in present if n]
+            archive = run_git(self.repo.root, "archive", "--format=tar", self.sha, "--", *specs, timeout=120)
+        except GitError as exc:
+            raise ResolveError(f"Cannot read the components at {self.sha[:12]}: {exc}") from None
+        with tempfile.TemporaryDirectory(prefix=".maef-components-") as scratch:
+            tmp = Path(scratch)
+            with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+                for member in tar:
+                    handle = tar.extractfile(member) if member.isreg() else None
+                    if handle is None:  # a symlink or special file never enters the scratch tree
+                        continue
+                    try:
+                        rel = safe_relpath(member.name.removeprefix(prefix))
+                    except ValueError:
+                        continue
+                    target = tmp / rel
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(handle.read())
+            try:
+                pins = lockfile.pins_for(tmp, agent, variant)
+            except lockfile.LockError as exc:
+                raise PinRefused(f"At {self.sha[:12]}: {exc.message}") from None
+            try:
+                return resolve_components(selected, tmp, pins)
+            except PinMismatch as exc:
+                raise PinRefused(f"Component at {self.sha[:12]}: {exc}") from None
+            except ComponentError as exc:
+                raise ResolveError(f"Component at {self.sha[:12]}: {exc}") from None
 
     def sandbox(self, profile_id: str) -> bytes | None:
         if not profile_id or not set(profile_id) <= _ID_CHARS:
@@ -362,6 +427,7 @@ class Definitions:
                 prefix(self.agents.root) or "",
                 prefix(self.sandboxes.root) if self.sandboxes else None,
                 prefix(self.mcps.root) if self.mcps else None,
+                "" if self.repo_root.resolve() == top else self.repo_root.resolve().relative_to(top).as_posix() + "/",
             )
         except (GitError, ValueError) as exc:
             raise ResolveError(f"Unknown revision: {revision[:80]} ({exc})") from None
@@ -500,7 +566,7 @@ class Definitions:
 
         parts: list[tuple[str, bytes]] = []
         if src is not None:
-            agent, parts = src.agent(agent_id, names_for, check_tools, variant, overrides)
+            agent, parts, cset = src.agent(agent_id, names_for, check_tools, variant, overrides)
         else:
             check_tools(agent)
             # Only files inside the agent directory may be pinned; symlinks could escape it.

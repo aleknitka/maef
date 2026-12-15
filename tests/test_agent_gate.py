@@ -71,20 +71,8 @@ class Stack:
         return code, out.out, out.err
 
 
-@pytest.fixture(scope="module")
-def stack(tmp_path_factory):
-    root = tmp_path_factory.mktemp("gate-project").resolve()
-    demo.write_project(root, seeds=1, repeats=1)
-    revisions = {
-        "released": commit_agent(root, "released: careful", skills=True),
-        "worse": None,
-        "equivalent": None,
-    }
-    revisions["equivalent"] = commit_agent(
-        root, "same skill, a longer system prompt", skills=True, extra_instructions="Be kind.\n"
-    )
-    revisions["worse"] = commit_agent(root, "drop the skill", skills=False)
-    git(root, "tag", f"agent/{AGENT}/v1", revisions["released"])
+def _running(root: Path, revisions: dict):
+    """A Stack over the committed demo project at `root`: the API in process and an inline worker."""
     with demo.clean_environment(root):
         ledger = Ledger.open(root / "runs" / "maef.db")
         ledger.ensure_account("default", 5_000_000)
@@ -124,6 +112,64 @@ def stack(tmp_path_factory):
             for name, value in patched.items():
                 setattr(main, name, value)
             main.token_limiter.limit = limit
+
+
+@pytest.fixture(scope="module")
+def stack(tmp_path_factory):
+    root = tmp_path_factory.mktemp("gate-project").resolve()
+    demo.write_project(root, seeds=1, repeats=1)
+    revisions = {
+        "released": commit_agent(root, "released: careful", skills=True),
+        "worse": None,
+        "equivalent": None,
+    }
+    revisions["equivalent"] = commit_agent(
+        root, "same skill, a longer system prompt", skills=True, extra_instructions="Be kind.\n"
+    )
+    revisions["worse"] = commit_agent(root, "drop the skill", skills=False)
+    git(root, "tag", f"agent/{AGENT}/v1", revisions["released"])
+    yield from _running(root, revisions)
+
+
+def commit_component_agent(root: Path, message: str, *, component: bool, extra_instructions: str = "") -> str:
+    """Like `commit_agent`, but the double-check skill is the component skill/double-check@1.0.0, locked in
+    maef.lock (or no skill at all)."""
+    from maef_api import lockfile
+
+    folder = root / "skills" / "double-check"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "component.yaml").write_text(
+        "kind: skill\nname: double-check\nversion: 1.0.0\ndescription: Double-check sums.\n", encoding="utf-8"
+    )
+    (folder / "SKILL.md").write_text(
+        f"---\nname: double-check\ndescription: Double-check sums.\n---\n{demo.SKILL_MD}", encoding="utf-8"
+    )
+    (root / "agents" / AGENT / "SYSTEM.md").write_text(demo.SYSTEM_MD + extra_instructions, encoding="utf-8")
+    text = demo.AGENT_YAML + ("components: [skill/double-check@1.0.0]\n" if component else "")
+    (root / "agents" / AGENT / "agent.yaml").write_text(text, encoding="utf-8")
+    if component:
+        new, _changes, _warnings = lockfile.compute_lock(project_definitions(root), None)
+        lockfile.write_lock(root, new)
+    git(root, "add", "-A")
+    git(root, "commit", "--quiet", "--allow-empty", "-m", message)
+    return git(root, "rev-parse", "HEAD")
+
+
+@pytest.fixture(scope="module")
+def component_stack(tmp_path_factory):
+    root = tmp_path_factory.mktemp("gate-component-project").resolve()
+    demo.write_project(root, seeds=1, repeats=1)
+    revisions = {
+        "released": commit_component_agent(root, "released: the skill is a component", component=True),
+        "equivalent": None,
+        "worse": None,
+    }
+    revisions["equivalent"] = commit_component_agent(
+        root, "same component, a longer system prompt", component=True, extra_instructions="Be kind.\n"
+    )
+    revisions["worse"] = commit_component_agent(root, "drop the component", component=False)
+    git(root, "tag", f"agent/{AGENT}/v1", revisions["released"])
+    yield from _running(root, revisions)
 
 
 def first_experiment_id(out: str) -> str:
@@ -534,3 +580,17 @@ def test_promote_cli_gate_flags(project, tmp_path, monkeypatch, capsys):
     code = cli_main(["agent", "promote", experiment, "b", "--skip-gate"])
     out = capsys.readouterr()
     assert code == 0 and "warning: the regression gate was skipped" in out.out and "gate     skipped" in out.out
+
+
+def test_the_gate_works_for_an_agent_with_components(component_stack, capsys):
+    """The released arm pins the component by its locked digest at the release revision; dropping the component is a
+    regression, and the gate says so."""
+    stack = component_stack
+    code, out, err = stack.gate(capsys, "--candidate", stack.revisions["worse"], "--size", "smoke", "--yes")
+    assert code == 1, out + err
+    assert "FAIL hidden_pass_rate" in out and f"{AGENT} v1" in out
+    code, out, err = stack.gate(
+        capsys, "--candidate", stack.revisions["equivalent"], "--size", "standard", "--yes",
+        "--margin", "hidden_pass_rate=0.15", "--margin", "cost_usd=40%", "--margin", "tokens_total=40%",
+    )  # fmt: skip
+    assert code == 0, out + err
