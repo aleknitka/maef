@@ -445,3 +445,62 @@ def test_component_cli_digest_and_lint(tmp_path, capsys):
     assert main(["component", "lint", str(d), "--root", str(tmp_path)]) == 1
     assert main(["component", "digest", str(d)]) == 1
     assert main(["component", "digest", str(tmp_path / "nope")]) == 1
+
+
+# --- plugins in the loop (2.9) ---
+
+
+def rich_plugin(root: Path, name: str = "bundle") -> Path:
+    d = plugin(root, name)
+    write(d / "skills" / "extra" / "SKILL.md", "---\nname: extra\ndescription: Extra care.\n---\nDouble-check.\n")
+    write(d / "prompts" / "hint.md", "Be careful.\n")
+    write(d / "mcp-servers" / "fetch.yaml", (ROOT / "mcp-servers" / "fetch.yaml").read_bytes())
+    write(d / "hooks" / "hooks.json", "{}")
+    return d
+
+
+def test_a_plugin_contributes_skills_mcp_servers_fragments_and_hooks(tmp_path):
+    root = project(tmp_path, ["plugin/bundle@1.0.0"], extra={"permissions": {"network_open": True}})
+    write(root / "mcp-servers" / "fetch.yaml", (ROOT / "mcp-servers" / "fetch.yaml").read_bytes())
+    rich_plugin(root)
+    pinned = defs(root).resolve("demo")
+    assert "components/plugin/bundle/skills/extra/SKILL.md" in pinned.agent.skills
+    assert "fetch@0.3.0" in pinned.agent.mcp_servers
+    assert "fetch" in pinned.mcp_bytes
+    [record] = pinned.components
+    assert record.contributes == [
+        "mcp:fetch@0.3.0",
+        "prompt:components/plugin/bundle/prompts/hint.md",
+        "skill:components/plugin/bundle/skills/extra/SKILL.md",
+        "hooks",
+    ]
+
+
+def test_two_plugins_providing_the_same_skill_conflict(tmp_path):
+    root = project(tmp_path, ["plugin/a@1.0.0", "plugin/b@1.0.0"])
+    for name in ("a", "b"):
+        d = plugin(root, name)
+        write(d / "skills" / "shared" / "SKILL.md", f"---\nname: shared\ndescription: {name}.\n---\n{name}\n")
+    with pytest.raises(ResolveError, match="two plugins"):
+        defs(root).resolve("demo")
+
+
+def test_a_plugin_cannot_bring_an_mcp_server_the_project_lacks(tmp_path):
+    root = project(tmp_path, ["plugin/bundle@1.0.0"])
+    rich_plugin(root)
+    with pytest.raises(ResolveError, match="not in mcp-servers"):
+        defs(root).resolve("demo")
+
+
+def test_a_plugin_skill_disappears_when_a_variant_drops_the_plugin(tmp_path):
+    root = project(tmp_path, ["plugin/bundle@1.0.0"], extra={"permissions": {"network_open": True}})
+    write(root / "mcp-servers" / "fetch.yaml", (ROOT / "mcp-servers" / "fetch.yaml").read_bytes())
+    rich_plugin(root)
+    agent = root / "agents" / "demo" / "agent.yaml"
+    text = agent.read_text() + "variants:\n  no-bundle:\n    components: {remove: [plugin/bundle@1.0.0]}\n"
+    agent.write_text(text)
+    with_plugin = defs(root).resolve("demo")
+    without = defs(root).resolve("demo@no-bundle")
+    diff = set(with_plugin.agent.skills) ^ set(without.agent.skills)
+    assert diff == {"components/plugin/bundle/skills/extra/SKILL.md"}
+    assert "fetch@0.3.0" in with_plugin.agent.mcp_servers and without.agent.mcp_servers == []

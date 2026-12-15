@@ -242,6 +242,9 @@ class ResolvedComponent(BaseModel):
     source: str
     path: str | None = None
     provides: str = ""
+    # What a plugin contributes, in its own order: `skill:<virtual path>`, `mcp:<id>@<version>`,
+    # `prompt:<virtual path>`, `hooks`. Empty for every other kind, so other records are unchanged.
+    contributes: list[str] = Field(default_factory=list, exclude_if=lambda v: not v)
 
 
 def _read_tree(root: Path) -> tuple[dict[str, bytes], list[str]]:
@@ -547,10 +550,55 @@ class ComponentSet:
     mcp: dict[str, tuple[McpServerManifest, bytes]] = field(default_factory=dict)
     model_profile: tuple[ModelEndpointProfile, bytes] | None = None
     sandbox_profile: tuple[SandboxProfile, bytes] | None = None
+    plugin_skills: dict[str, str] = field(default_factory=dict)  # skill name -> the plugin that provides it
 
 
 def virtual_dir(kind: str, name: str) -> str:
     return f"components/{kind}/{name}"
+
+
+def _plugin_contributions(c: LoadedComponent, root: Path, out: ComponentSet) -> list[str]:
+    """What a plugin gives the definition: `skill:<path>`, `mcp:<id>@<version>`, `prompt:<path>`, `hooks`.
+
+    Refuses two plugins providing one skill name, an MCP server the project does not have (at another version,
+    or at all), and two versions of one MCP server. A plugin never brings an unpinned image: it references the
+    project's servers."""
+    base = virtual_dir(c.kind, c.name)
+    contributes: list[str] = []
+    for rel in sorted(c.files):
+        if rel.startswith("skills/") and rel.endswith("/SKILL.md"):
+            name = rel.split("/")[1]
+            if name in out.plugin_skills:
+                raise ComponentError(
+                    f"skill {name!r} is provided by two plugins ({out.plugin_skills[name]} and {c.name}): "
+                    "remove it from one"
+                )
+            out.plugin_skills[name] = c.name
+            contributes.append(f"skill:{base}/{rel}")
+        elif rel.startswith("prompts/") and rel.endswith(".md"):
+            contributes.append(f"prompt:{base}/{rel}")
+        elif rel.startswith("mcp-servers/") and rel.endswith(".yaml"):
+            manifest = McpServerManifest.model_validate(_yaml(c.files[rel]))
+            declared = root / "mcp-servers" / f"{manifest.id}.yaml"
+            if not declared.is_file():
+                raise ComponentError(
+                    f"plugin {c.name}: MCP server {manifest.id!r} is not in mcp-servers/ "
+                    "(a plugin references project servers, it never brings its own image)"
+                )
+            known = McpServerManifest.model_validate(_yaml(declared.read_bytes()))
+            if known.version != manifest.version:
+                raise ComponentError(
+                    f"plugin {c.name}: MCP server {manifest.id} is {manifest.version} here but "
+                    f"{known.version} in the project"
+                )
+            held = out.mcp.get(manifest.id)
+            if held is not None and held[0].version != known.version:
+                raise ComponentError(f"MCP server {manifest.id} is provided at two versions")
+            out.mcp[manifest.id] = (known, declared.read_bytes())
+            contributes.append(f"mcp:{manifest.id}@{manifest.version}")
+    if "hooks/hooks.json" in c.files:
+        contributes.append("hooks")
+    return contributes
 
 
 def resolve_components(refs: Iterable[str], root: Path, pins: Mapping[str, str] | None = None) -> ComponentSet:
@@ -570,10 +618,14 @@ def resolve_components(refs: Iterable[str], root: Path, pins: Mapping[str, str] 
         seen.add((c.kind, c.name))
         base = virtual_dir(c.kind, c.name)
         provides = ""
+        contributes: list[str] = []
         if c.kind in ("skill", "prompt", "plugin"):
             for rel, data in c.files.items():
                 out.files[f"{base}/{rel}"] = data
             provides = f"{base}/{c.entry}" if c.entry else ""
+            if c.kind == "plugin":
+                contributes = _plugin_contributions(c, root, out)
+                provides = "; ".join(contributes)
         elif c.kind == "mcp-server":
             manifest = McpServerManifest.model_validate(_yaml(c.payload))
             out.mcp[manifest.id] = (manifest, c.payload)
@@ -594,6 +646,7 @@ def resolve_components(refs: Iterable[str], root: Path, pins: Mapping[str, str] 
                 source=ref,
                 path=rel_path,
                 provides=provides,
+                contributes=contributes,
             )
         )
     for kind in ("prompt", "model-profile", "sandbox-profile"):
@@ -618,6 +671,14 @@ def apply_components(agent: AgentDefinition, records: Iterable[ResolvedComponent
             update["instructions"] = r.provides
         elif r.kind == "mcp-server" and r.provides not in mcp:
             mcp.append(r.provides)
+        elif r.kind == "plugin":
+            for entry in r.contributes:
+                what, _, value = entry.partition(":")
+                if what == "skill" and value not in skills:
+                    skills.append(value)
+                elif what == "mcp" and value not in mcp:
+                    mcp.append(value)
+                # `prompt` and `hooks` are recorded in `contributes`; the prompt merge comes with its own work.
         elif r.kind == "model-profile":
             runtime["model_profile"] = r.provides
         elif r.kind == "sandbox-profile":

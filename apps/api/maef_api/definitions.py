@@ -37,7 +37,15 @@ from .registry import (
     SandboxProfileRegistry,
 )
 from .tools import BUILTIN_TOOL_NAMES, SANDBOXED_TOOLS, tool_limit_problems
-from .variants import VariantError, apply_overrides, apply_variant, overrides_bytes, parse_overrides, split_ref
+from .variants import (
+    VariantError,
+    apply_overrides,
+    apply_variant,
+    overrides_bytes,
+    parse_overrides,
+    selected_components,
+    split_ref,
+)
 
 
 class ResolveError(Exception):
@@ -437,9 +445,15 @@ class Definitions:
             agent = self.agents.get_agent(agent_id)
             if agent is None:
                 raise ResolveError(f"Unknown agent: {agent_id}")
-            if agent.components:
+            # The variant selects which components resolve (it can drop a plugin, an ablation); the merge
+            # then happens before the variant is applied, so a variant still edits what components add.
+            try:
+                selected = selected_components(agent, variant)
+            except VariantError as exc:
+                raise VariantRefused(exc) from None
+            if selected:
                 try:
-                    cset = resolve_components(agent.components, self.repo_root, pins)
+                    cset = resolve_components(selected, self.repo_root, pins)
                 except PinMismatch as exc:
                     raise PinRefused(f"Component: {exc}") from None
                 except ComponentError as exc:

@@ -60,6 +60,35 @@ def _component_identity(ref: str) -> str:
     return ref.split("@", 1)[0]
 
 
+def _components(agent: AgentDefinition, v: Variant, variant: str) -> list[str]:
+    """The variant's component list, with the envelope check: it may drop or re-pin a declared component,
+    never bring a new one (that would widen what the base agent can reach)."""
+    components = _edit(agent.components, v.components, "components")
+    declared = {_component_identity(c) for c in agent.components}
+    added = [c for c in components if _component_identity(c) not in declared]
+    if added:
+        raise VariantError(
+            "variant_widens", f"variant {variant!r} adds components the base agent does not declare: {added}"
+        )
+    return components
+
+
+def selected_components(agent: AgentDefinition, variant: str | None) -> list[str]:
+    """The component references left after the variant's edit - what to resolve before applying it.
+    Raises VariantError (unknown_variant, variant_widens)."""
+    if variant is None:
+        return list(agent.components)
+    v = agent.variants.get(variant)
+    if v is None:
+        known = sorted(agent.variants)
+        raise VariantError(
+            "unknown_variant",
+            f"agent {agent.id} has no variant {variant!r}; known: {', '.join(known) or 'none'}",
+            known,
+        )
+    return _components(agent, v, variant)
+
+
 def _widening(base: AgentDefinition, v: Variant, tools: list[str], mcp: list[str], network_open: bool) -> list[str]:
     problems = []
     if extra := [t for t in tools if t not in base.tools]:
@@ -118,13 +147,7 @@ def apply_variant(agent: AgentDefinition, variant: str | None) -> AgentDefinitio
     if changes_harness and (found := harnesses.problems(runtime.harness, runtime.harness_options, mcp)):
         raise VariantError("invalid_variant", f"variant {variant!r}: runtime: " + "; ".join(found))
     budget = agent.budget.model_copy(update=(v.budget.model_dump(exclude_none=True) if v.budget else {}))
-    components = _edit(agent.components, v.components, "components")
-    declared = {_component_identity(c) for c in agent.components}
-    added = [c for c in components if _component_identity(c) not in declared]
-    if added:
-        raise VariantError(
-            "variant_widens", f"variant {variant!r} adds components the base agent does not declare: {added}"
-        )
+    components = _components(agent, v, variant)
     return agent.model_copy(
         update={
             "instructions": v.instructions if v.instructions is not None else agent.instructions,
