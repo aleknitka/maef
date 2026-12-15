@@ -24,6 +24,36 @@ optional extras you switch on when you want them.
 
 ![How MAEF fits together](docs/diagrams/design/architecture-dark.svg)
 
+## Try it in one minute
+
+No model, no key, no network, no containers. After `uv sync`, one command runs a real two-arm experiment against a
+built-in fake model and prints the report:
+
+```bash
+uv sync
+uv run maef demo            # about 20 seconds; nothing is installed or left behind
+```
+
+It compares an agent with and without one extra skill, over 5 seeds at 3 difficulty levels, each run twice, because
+a model can answer the same question differently each time. A trimmed sample of what it prints:
+
+```text
+| metric             | plain (baseline)               | careful                        |
+| hidden_pass_rate@2 | 0.444 [0.378, 0.511], sd 0.183 | 0.85 [0.806, 0.894], sd 0.158  |
+| tokens_total@1     | 290 [282, 297], sd 26          | 259 [254, 264], sd 9.93        |
+
+- careful vs plain on hidden_pass_rate: +0.41 (95% CI +0.32 to +0.49), better (n=15 instances)
+
+How to read this
+  Arm: one version of the agent. `plain` is the agent as written; `careful` adds one skill (double-checking).
+  Effect: careful minus plain on the share of questions answered right is +0.41 (95% interval +0.32 to +0.49).
+  Verdict: `better` means the interval stays above zero and the test agrees: the extra skill really helped, not just luck.
+```
+
+Options: `--keep DIR` keeps the demo project to look around, `--seeds N` and `--repeats N` change the sizes (try
+`--seeds 1 --repeats 1` to see MAEF refuse to call a winner on too little data), `--json` prints the full report.
+The demo never reads your configuration or keys and only listens on 127.0.0.1.
+
 ## Quick start (no cloud account)
 
 You need [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 for you), [Podman](https://podman.io) (or Docker) and a local model server

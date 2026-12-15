@@ -81,6 +81,15 @@ class AnthropicEndpoint(_HttpEndpoint):
     base_url: str = "https://api.anthropic.com"
 
 
+class DemoEndpoint(BaseModel):
+    """The built-in fake model of `maef demo`. It makes no network call and needs no key. The ordinary API refuses
+    it (`demo` is not in SUPPORTED_DIALECTS); only `maef demo` builds the runner that accepts it."""
+
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["demo"]
+    model_id: str = Field(default="maef-demo-model", pattern=r"^[A-Za-z0-9._:/-]+$", max_length=200)
+
+
 class DecisionsApiEndpoint(_HttpEndpoint):
     """decisions-api.dev: POST /v1/systemone (Jev and other decision models)."""
 
@@ -98,13 +107,19 @@ class WorkersAiEndpoint(_HttpEndpoint):
 
 
 Endpoint = Annotated[
-    BedrockEndpoint | OpenAICompatibleEndpoint | AnthropicEndpoint | DecisionsApiEndpoint | WorkersAiEndpoint,
+    BedrockEndpoint
+    | OpenAICompatibleEndpoint
+    | AnthropicEndpoint
+    | DemoEndpoint
+    | DecisionsApiEndpoint
+    | WorkersAiEndpoint,
     Field(discriminator="kind"),
 ]
 _KIND_DIALECT = {
     "amazon-bedrock": "bedrock-converse",
     "openai-compatible": "openai-compatible",
     "anthropic": "anthropic",
+    "demo": "demo",
     "decisions-api": "decisions-api",
     "cloudflare-workers-ai": "workers-ai-decision",
 }
@@ -152,7 +167,13 @@ class ModelEndpointProfile(BaseModel):
     display_name: str
     vendor: str
     api_dialect: Literal[
-        "bedrock-converse", "openai-compatible", "anthropic", "cli-adapter", "decisions-api", "workers-ai-decision"
+        "bedrock-converse",
+        "openai-compatible",
+        "anthropic",
+        "demo",
+        "cli-adapter",
+        "decisions-api",
+        "workers-ai-decision",
     ]
     endpoint: Endpoint
     # Where credentials come from, never a secret value: aws:default-chain, env:NAME, none:local.
