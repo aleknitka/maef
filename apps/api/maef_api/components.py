@@ -741,3 +741,120 @@ __all__ = [
     "resolve_components",
     "tree_digest",
 ]
+
+
+# --- importing a Claude Code plugin (2.9) ---
+
+
+@dataclass
+class ImportResult:
+    name: str
+    version: str
+    dest: Path | None  # None on a dry run
+    converted: list[str]  # what import made usable
+    not_converted: list[str]  # one line each, with the reason
+
+
+def import_plugin(
+    source: Path | str,
+    root: Path,
+    *,
+    name: str | None = None,
+    version: str | None = None,
+    maps: Mapping[str, str] | None = None,
+    dry_run: bool = False,
+) -> ImportResult:
+    """Turn a Claude Code plugin folder into a MAEF plugin component under `root/plugins/<name>/`.
+
+    Nothing is converted automatically except the folder itself and the skills inside it (they are already
+    agentskills format). `.mcp.json` entries are listed as not converted - they are usually `npx`/`uvx` stdio
+    commands, not pinned images - unless `maps` maps a server name to a project server `id@version`, in which case
+    the project's own manifest is written into the plugin. Hooks, commands, agents and LSP/monitor entries are
+    kept in the folder and listed. A plugin never brings an unpinned image or command.
+    """
+    import shutil
+
+    source = Path(source).resolve()
+    manifest_path = source / ".claude-plugin" / "plugin.json"
+    if not manifest_path.is_file():
+        raise ComponentError(f"{source}: not a Claude Code plugin (.claude-plugin/plugin.json is missing)")
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ComponentError(f"{manifest_path}: {exc}") from None
+    name = name or (manifest.get("name") if isinstance(manifest, dict) else None)
+    if not name or not _NAME.fullmatch(str(name)):
+        raise ComponentError(f"the plugin name {name!r} is not a component name (lowercase, hyphens); pass --name")
+    version = version or (manifest.get("version") if isinstance(manifest, dict) else None)
+    try:
+        parse_semver(str(version))
+    except ComponentError:
+        raise ComponentError(
+            f"the plugin version {version!r} is not a semantic version; pass --version MAJOR.MINOR.PATCH"
+        ) from None
+    dest = root / "plugins" / name
+    if dest.exists():
+        raise ComponentError(f"{dest} already exists: choose another --name or remove it")
+    maps = dict(maps or {})
+    converted: list[str] = []
+    not_converted: list[str] = []
+    for folder, reason in (
+        ("hooks", "hooks: only the Claude Code harness runs them, in a sandbox"),
+        ("commands", "commands are not applied by MAEF"),
+        ("agents", "plugin agents are not applied by MAEF"),
+    ):
+        if (source / folder).is_dir():
+            not_converted.append(f"{folder}/: {reason}")
+    for key in ("lspServers", "monitors"):
+        if isinstance(manifest, dict) and manifest.get(key):
+            not_converted.append(f"{key}: not applied by MAEF")
+    for rel in sorted(p for p in source.rglob("skills/*/SKILL.md")):
+        converted.append(rel.relative_to(source).as_posix())
+    server_files: dict[str, bytes] = {}
+    servers: dict[str, Any] = {}
+    mcp_path = source / ".mcp.json"
+    if mcp_path.is_file():
+        try:
+            servers = json.loads(mcp_path.read_text(encoding="utf-8")).get("mcpServers") or {}
+        except (OSError, ValueError):
+            not_converted.append(".mcp.json: unreadable")
+        for server in sorted(servers):
+            mapped = maps.get(server)
+            if mapped is None:
+                not_converted.append(
+                    f".mcp.json {server}: not converted (a command, not a pinned image); "
+                    f"map it with --map {server}=<id>@<version>"
+                )
+                continue
+            server_id, _, server_version = mapped.partition("@")
+            declared = root / "mcp-servers" / f"{server_id}.yaml"
+            if not declared.is_file():
+                raise ComponentError(f"--map {server}={mapped}: no mcp-servers/{server_id}.yaml in the project")
+            known = McpServerManifest.model_validate(_yaml(declared.read_bytes()))
+            if known.version != server_version:
+                raise ComponentError(f"--map {server}={mapped}: the project has {server_id}@{known.version}")
+            server_files[f"mcp-servers/{server_id}.yaml"] = declared.read_bytes()
+            converted.append(f".mcp.json {server} -> {mapped}")
+    for extra in sorted(maps.keys() - set(servers)):
+        not_converted.append(f"--map {extra}: no such server in .mcp.json")
+    if not dry_run:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(source, dest, ignore=shutil.ignore_patterns(".git", "__pycache__"))
+        for rel, data in server_files.items():
+            target = dest / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+        manifest_yaml = {
+            "kind": "plugin",
+            "name": name,
+            "version": str(version),
+            "description": str(manifest.get("description") or f"Imported from {source.name}."),
+        }
+        (dest / MANIFEST_FILE).write_text(yaml.safe_dump(manifest_yaml, sort_keys=False), encoding="utf-8")
+    return ImportResult(
+        name=name,
+        version=str(version),
+        dest=None if dry_run else dest,
+        converted=converted,
+        not_converted=not_converted,
+    )

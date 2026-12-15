@@ -351,6 +351,22 @@ def _parser() -> argparse.ArgumentParser:
     st.add_parser("list", help="every recorded artifact")
     s = st.add_parser("show", help="one address: digest, reference, aliases, experiments, runs")
     s.add_argument("address", metavar="ADDRESS", help="component/<kind>/<name> or agent/<id>")
+    pl = sub.add_parser("plugin", help="Claude Code plugins: import them as components").add_subparsers(
+        dest="plugin_cmd", required=True
+    )
+    s = pl.add_parser("import", help="import a Claude Code plugin folder as a plugin component")
+    s.add_argument("path")
+    s.add_argument("--name", help="the component name (default: the plugin's name)")
+    s.add_argument("--version", help="the component version, semver (default: the plugin's version)")
+    s.add_argument(
+        "--map",
+        action="append",
+        default=[],
+        metavar="SERVER=ID@VERSION",
+        help="map a .mcp.json server to a project MCP server (repeatable)",
+    )
+    s.add_argument("--dry-run", action="store_true", help="print what would happen, write nothing")
+    s.add_argument("--root", metavar="DIR", help="project root (default: the current project)")
     a = sub.add_parser("alias", help="registry aliases: movable pointers, moved with evidence").add_subparsers(
         dest="alias_cmd", required=True
     )
@@ -1210,6 +1226,33 @@ def _registry(args) -> int:
     return EXIT_OK
 
 
+def _plugin(args) -> int:
+    from .components import ComponentError, import_plugin
+
+    maps = {}
+    for item in args.map:
+        server, _, target = item.partition("=")
+        if not server or not target:
+            _err(f"error: --map wants SERVER=ID@VERSION, got {item!r}")
+            return EXIT_USAGE
+        maps[server] = target
+    try:
+        root = Path(args.root) if args.root else project_root()
+        result = import_plugin(
+            Path(args.path), root, name=args.name, version=args.version, maps=maps, dry_run=args.dry_run
+        )
+    except ComponentError as exc:
+        _err(f"error: {exc}")
+        return EXIT_FAILURE
+    for line in result.converted:
+        print(f"converted      {line}")
+    for line in result.not_converted:
+        _err(f"not converted  {line}")
+    where = f" into {result.dest}" if result.dest else ""
+    _err(f"{'would import' if args.dry_run else 'imported'} plugin/{result.name}@{result.version}{where}")
+    return EXIT_OK
+
+
 def _alias(args) -> int:
     from .aliases import AliasError, history, load_report, move, read_alias
     from .oci import OciError, RegistryClient, parse_reference
@@ -1841,6 +1884,8 @@ def main(argv: list[str] | None = None, client: MaefClient | None = None) -> int
             return _state(args)
         if args.cmd == "alias":
             return _alias(args)
+        if args.cmd == "plugin":
+            return _plugin(args)
         if args.cmd == "schema":
             return _schema_export(args)
         if args.cmd == "admin":

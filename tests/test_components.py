@@ -504,3 +504,49 @@ def test_a_plugin_skill_disappears_when_a_variant_drops_the_plugin(tmp_path):
     diff = set(with_plugin.agent.skills) ^ set(without.agent.skills)
     assert diff == {"components/plugin/bundle/skills/extra/SKILL.md"}
     assert "fetch@0.3.0" in with_plugin.agent.mcp_servers and without.agent.mcp_servers == []
+
+
+# --- importing a Claude Code plugin (2.9) ---
+
+
+def claude_plugin(source: Path) -> Path:
+    manifest = json.dumps({"name": "kit", "version": "0.1.0", "description": "Kit."})
+    write(source / ".claude-plugin" / "plugin.json", manifest)
+    write(source / "skills" / "extra" / "SKILL.md", "---\nname: extra\ndescription: Extra.\n---\nCheck.\n")
+    write(source / "hooks" / "hooks.json", "{}")
+    write(source / "commands" / "x.md", "do it")
+    write(source / ".mcp.json", json.dumps({"mcpServers": {"fetch": {"command": "uvx", "args": ["fetch"]}}}))
+    return source
+
+
+def test_plugin_import_converts_the_folder_and_lists_the_rest(tmp_path):
+    root = project(tmp_path)
+    write(root / "mcp-servers" / "fetch.yaml", (ROOT / "mcp-servers" / "fetch.yaml").read_bytes())
+    result = comp.import_plugin(claude_plugin(tmp_path / "source"), root, maps={"fetch": "fetch@0.3.0"})
+    dest = root / "plugins" / "kit"
+    assert (dest / "component.yaml").is_file() and (dest / ".claude-plugin" / "plugin.json").is_file()
+    assert (dest / "mcp-servers" / "fetch.yaml").read_bytes() == (root / "mcp-servers" / "fetch.yaml").read_bytes()
+    assert "skills/extra/SKILL.md" in result.converted
+    assert ".mcp.json fetch -> fetch@0.3.0" in result.converted
+    assert any(line.startswith("hooks/") for line in result.not_converted)
+    assert any(line.startswith("commands/") for line in result.not_converted)
+    # the imported folder is a valid plugin component
+    assert comp.load_component(dest).kind == "plugin"
+    with pytest.raises(comp.ComponentError, match="already exists"):
+        comp.import_plugin(claude_plugin(tmp_path / "again"), root)
+
+
+def test_plugin_import_lists_unmapped_mcp_servers_and_dry_run_writes_nothing(tmp_path):
+    root = project(tmp_path)
+    source = claude_plugin(tmp_path / "source")
+    result = comp.import_plugin(source, root, dry_run=True)
+    assert result.dest is None and not (root / "plugins").exists()
+    assert any("--map fetch=" in line for line in result.not_converted)
+
+
+def test_plugin_import_refuses_a_non_semver_version(tmp_path):
+    root = project(tmp_path)
+    source = claude_plugin(tmp_path / "source")
+    write(source / ".claude-plugin" / "plugin.json", json.dumps({"name": "kit", "version": "2026.12"}))
+    with pytest.raises(comp.ComponentError, match="semantic version"):
+        comp.import_plugin(source, root)

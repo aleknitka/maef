@@ -89,7 +89,9 @@ any inline overlay, so a variant can still edit the result:
 - skill: its `SKILL.md` is appended to `skills`, at `components/skill/<name>/SKILL.md`; its other files are pinned
   beside it and readable with `read_agent_file`;
 - prompt: replaces `instructions` (`components/prompt/<name>/prompt.md`); at most one;
-- plugin: pinned and recorded; it adds nothing else to the definition yet;
+- plugin: its skills are appended to `skills` and its MCP servers to `mcp_servers`, in the order the agent declares
+  its components (never sorted); its prompt fragments and hooks are recorded in `contributes` (`prompt:...`, `hooks`)
+  for now. It references project MCP servers only - it never brings an unpinned image;
 - mcp-server: `<id>@<version>` is appended to `mcp_servers` and the manifest is pinned like one from `mcp-servers/`;
 - model-profile and sandbox-profile: set `runtime.model_profile` and `runtime.sandbox_profile`; at most one of each.
 

@@ -36,6 +36,11 @@ Phase 1 of the roadmap: runs you can trust.
   moves freely; other aliases need an experiment report whose arm wins beyond noise and has no worse arm, or
   `--force --reason`. Each move attaches the report and an alias-move record as OCI referrers and appends to the
   ledger's `alias_moves` table (`apps/api/maef_api/aliases.py`).
+- Plugins as a first-class factor (2.9, maef#440, in progress): a plugin component's skills and MCP servers are
+  merged into the agent in declared order, `Variant.components` can drop one (an ablation), a `plugins` experiment
+  factor keeps plugin contributions out of the `skills`/`mcp_servers` factors for `fixed:`, and
+  `maef plugin import` converts a Claude Code plugin folder (listing what it cannot represent). The design is
+  docs/PLUGINS.md.
 - Quickstart and README (U.3, maef#521): `docs/QUICKSTART.md`, first after Home in the site nav - the demo, a free
   local or hosted model, a 10-line experiment and how to read its report. The README now leads with the problem
   ("did it help, or was it noise?"), the demo as its first command and a 3-step path, with the doc links trimmed to

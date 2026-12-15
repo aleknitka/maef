@@ -358,9 +358,7 @@ def arm_factors(pinned: PinnedDefinition, effective: AgentDefinition, budget: Bu
         "skills": sorted([n, _sha(pinned.files.get(n, b""))] for n in effective.skills if n not in plugin_skills),
         "tools": sorted(effective.tools),
         "mcp_servers": sorted(s for s in effective.mcp_servers if s.split("@")[0] not in plugin_mcp),
-        "plugins": sorted(
-            [c.source, c.digest] for c in pinned.components if c.kind == "plugin"
-        ),
+        "plugins": sorted([c.source, c.digest] for c in pinned.components if c.kind == "plugin"),
         "permissions": effective.permissions.model_dump(mode="json"),
         "model_profile": [effective.runtime.model_profile, pinned.profile_digest],
         "sandbox_profile": [effective.runtime.sandbox_profile, pinned.sandbox_digest],
