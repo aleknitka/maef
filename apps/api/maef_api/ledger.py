@@ -85,6 +85,7 @@ class Spend:
     reserved_by_arm: dict[str, int] = field(default_factory=dict)
     tokens_by_arm: dict[str, dict[str, int]] = field(default_factory=dict)
     reported_runs: int = 0  # runs whose cost came from the provider's report
+    judge_usd: float = 0.0  # the judge's cost over the runs' `bench` grades (maef#586); already part of spent_usd
 
 
 class AdmissionError(Exception):
@@ -841,6 +842,18 @@ class Ledger:
             if not r["settled"]:
                 spend.reserved_by_arm[r["arm"]] = spend.reserved_by_arm.get(r["arm"], 0) + int(r["reserved"])
                 spend.reserved_tokens_in_flight += int(r["reserved"])
+        with self.connect() as conn:  # the model judge's cost is kept in the grade, apart from the agent's usage
+            graded = conn.execute(
+                "SELECT g.result AS result FROM run_grades g JOIN experiment_slots s ON s.run_id = g.run_id "
+                "WHERE s.experiment_id=? AND g.grader='bench'",
+                (experiment_id,),
+            ).fetchall()
+        for g in graded:
+            judge = (d.load_json(g["result"]) or {}).get("judge")
+            cost = judge.get("cost_usd") if isinstance(judge, dict) else None
+            if isinstance(cost, (int, float)) and not isinstance(cost, bool):
+                spend.judge_usd += float(cost)
+                spend.spent_usd += float(cost)
         return spend
 
     def record_scores(self, experiment_id: str, run_id: str, scores: dict[str, float], source: str) -> None:

@@ -17,6 +17,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 from starlette.concurrency import run_in_threadpool
 
+from . import judging
 from .adapters.decision import DecisionRunRequest
 from .artifacts import (
     DIGEST_RE,
@@ -992,6 +993,21 @@ def post_grade(run_id: str, body: GradeBody):
         except scoring_service.ScoringError as exc:
             raise _scoring_error(exc) from exc
     return ledger.run_scores(run_id, latest_only=True)
+
+
+# Tests set this to inject a model adapter for the judge; None: the worker's own adapters and credential allowlist.
+judge_adapter_factory = None
+
+
+@app.post("/api/v1/runs/{run_id}/judge", dependencies=[runs_write])
+def judge_run_endpoint(run_id: str, force: bool = False):
+    """Judge a finished run with the server's credentials and store its `bench` grade (maef#586). Takes no body:
+    the suite, seed, noise and answer are the server's own records. 404 unknown run; 409 `run_not_finished`,
+    `not_judged`, `already_graded` (unless `force`), `suite_changed`, `ceiling_reached`."""
+    try:
+        return judging.judge_run(ledger, artifacts, runs, run_id, force=force, adapter_factory=judge_adapter_factory)
+    except judging.JudgeRefused as exc:
+        raise HTTPException(status_code=exc.status, detail={"code": exc.code, "message": exc.message}) from exc
 
 
 @app.get("/api/v1/runs/{run_id}/scores", dependencies=[read_access])
