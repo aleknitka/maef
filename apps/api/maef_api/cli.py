@@ -133,6 +133,14 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--out", metavar="FILE", help="write the markdown report here")
     _bench_parser(sub)
     s = sub.add_parser(
+        "demo",
+        help="try MAEF in about a minute: a two-arm experiment on a built-in fake model (no network, key or container)",
+    )
+    s.add_argument("--seeds", type=int, default=5, metavar="N", help="task seeds per difficulty level (default 5)")
+    s.add_argument("--repeats", type=int, default=2, metavar="N", help="runs of each arm on each task (default 2)")
+    s.add_argument("--keep", metavar="DIR", help="keep the demo project in this new or empty folder")
+    s.add_argument("--json", action="store_true", help="print the result and the full report as JSON")
+    s = sub.add_parser(
         "init", help="set up a fully local install: local-default model profile, artifacts dir, SQLite ledger"
     )
     s.add_argument("--backend", choices=("ollama", "lmstudio", "openrouter"), default="ollama")
@@ -1495,6 +1503,10 @@ def main(argv: list[str] | None = None, client: MaefClient | None = None) -> int
             return _schema_export(args)
         if args.cmd == "admin":
             return _admin(args)
+        if args.cmd == "demo":
+            from .demo import run_demo
+
+            return run_demo(seeds=args.seeds, repeats=args.repeats, keep=args.keep, as_json=args.json)
         if args.cmd == "init":
             return _init(args)
         if args.cmd == "bench":

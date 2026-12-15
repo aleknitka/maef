@@ -104,6 +104,29 @@
       "title": "DecisionsApiEndpoint",
       "type": "object"
     },
+    "DemoEndpoint": {
+      "additionalProperties": false,
+      "description": "The built-in fake model of `maef demo`. It makes no network call and needs no key. The ordinary API refuses\nit (`demo` is not in SUPPORTED_DIALECTS); only `maef demo` builds the runner that accepts it.",
+      "properties": {
+        "kind": {
+          "const": "demo",
+          "title": "Kind",
+          "type": "string"
+        },
+        "model_id": {
+          "default": "maef-demo-model",
+          "maxLength": 200,
+          "pattern": "^[A-Za-z0-9._:/-]+$",
+          "title": "Model Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "DemoEndpoint",
+      "type": "object"
+    },
     "ModelCapabilities": {
       "additionalProperties": false,
       "properties": {
@@ -320,6 +343,7 @@
         "bedrock-converse",
         "openai-compatible",
         "anthropic",
+        "demo",
         "cli-adapter",
         "decisions-api",
         "workers-ai-decision"
@@ -346,6 +370,7 @@
           "anthropic": "#/$defs/AnthropicEndpoint",
           "cloudflare-workers-ai": "#/$defs/WorkersAiEndpoint",
           "decisions-api": "#/$defs/DecisionsApiEndpoint",
+          "demo": "#/$defs/DemoEndpoint",
           "openai-compatible": "#/$defs/OpenAICompatibleEndpoint"
         },
         "propertyName": "kind"
@@ -359,6 +384,9 @@
         },
         {
           "$ref": "#/$defs/AnthropicEndpoint"
+        },
+        {
+          "$ref": "#/$defs/DemoEndpoint"
         },
         {
           "$ref": "#/$defs/DecisionsApiEndpoint"

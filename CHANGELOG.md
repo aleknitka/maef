@@ -9,6 +9,7 @@ Phase 1 of the roadmap: runs you can trust.
 
 ### Added
 
+- `maef demo` (U.2, maef#520): a one-minute, offline two-arm experiment on a built-in fake model (`api_dialect: demo`, refused by the ordinary API and worker) with a container-free `demo` task family; prints the report, a short "how to read this" and next steps. `--keep`, `--seeds`, `--repeats`, `--json`.
 - Components (A.1, maef#475): versioned, content-addressed skills, prompts, plugins, MCP servers, model profiles and
   sandbox profiles (`apps/api/maef_api/components.py`, docs/COMPONENTS.md). `maef component digest|lint`, an optional
   `components:` list in `agent.yaml` and `conditions.agent.components` in the run manifest, both omitted when empty so
