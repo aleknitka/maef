@@ -428,3 +428,31 @@ def test_committed_example_validates_in_a_project_copy(tmp_path, monkeypatch, ca
 
 def test_experiment_schema_is_exported():
     assert "experiment-spec" not in check_schemas()
+
+
+def test_a_plugin_ablation_with_fixed_skills_and_mcp_lints_clean(tmp_path):
+    """2.9: a plugin's skills and MCP servers are the `plugins` factor, not the skills/mcp_servers ones."""
+    from maef_api.sandbox import EGRESS_PROXY_IMAGE
+
+    root = make_project(tmp_path)
+    (root / "mcp-servers" / "quiet.yaml").write_text(
+        "schema_version: maef.dev/v1alpha1\nid: quiet\nversion: 1.0.0\ntransport: stdio\n"
+        f"image: {EGRESS_PROXY_IMAGE}\ncommand: [python, -c, pass]\nnetwork: none\npermission: read-only\n"
+    )
+    bundle = root / "plugins" / "bundle"
+    for folder in (bundle / ".claude-plugin", bundle / "skills" / "extra", bundle / "mcp-servers"):
+        folder.mkdir(parents=True)
+    (bundle / "component.yaml").write_text("kind: plugin\nname: bundle\nversion: 1.0.0\ndescription: Bundle.\n")
+    (bundle / ".claude-plugin" / "plugin.json").write_text('{"name": "bundle"}')
+    (bundle / "skills" / "extra" / "SKILL.md").write_text("---\nname: extra\ndescription: Extra.\n---\nCheck twice.\n")
+    (bundle / "mcp-servers" / "quiet.yaml").write_text((root / "mcp-servers" / "quiet.yaml").read_text())
+    path = root / "agents" / "tdd-engineer" / "agent.yaml"
+    data = yaml.safe_load(path.read_text())
+    data["components"] = ["plugin/bundle@1.0.0"]
+    data["variants"]["plugin-off"] = {"components": {"remove": ["plugin/bundle@1.0.0"]}}
+    path.write_text(yaml.safe_dump(data, sort_keys=False))
+    defs = project_definitions(root)
+    arms = {"with-plugin": {"agent": "tdd-engineer"}, "without-plugin": {"agent": "tdd-engineer@plugin-off"}}
+    assert errors_of(spec(arms=arms, fixed=["instructions", "skills", "mcp_servers"]), defs) == {}
+    # the difference is attributed to plugins, so fixing plugins is refused
+    assert "plugins" in errors_of(spec(arms=arms, fixed=["plugins"]), defs)["fixed.0"]

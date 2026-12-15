@@ -49,6 +49,7 @@ FACTORS: dict[str, str] = {
     "skills": "skill file names and their digests",
     "tools": "built-in tool names",
     "mcp_servers": "MCP server references",
+    "plugins": "plugin references and digests (what their contributions add is not in skills/mcp_servers)",
     "permissions": "agent permissions",
     "model_profile": "model profile id and digest",
     "sandbox_profile": "sandbox profile id and digest",
@@ -339,12 +340,27 @@ def _sha(data: bytes) -> str:
 def arm_factors(pinned: PinnedDefinition, effective: AgentDefinition, budget: Budget) -> dict[str, Any]:
     """A comparable, JSON-friendly value per factor in `FACTORS`. `pinned` carries the digests of the
     effective definition (the planner re-pins after an arm's overrides)."""
+    # Plugin contributions are their own factor: an arm that adds a plugin differs in `plugins`,
+    # not in `skills` or `mcp_servers`, so "plugin on/off with everything else fixed" lints clean.
+    plugin_skills, plugin_mcp = set(), set()
+    for component in pinned.components:
+        if component.kind != "plugin":
+            continue
+        for entry in component.contributes:
+            what, _, value = entry.partition(":")
+            if what == "skill":
+                plugin_skills.add(value)
+            elif what == "mcp":
+                plugin_mcp.add(value.split("@")[0])
     return {
         "agent": effective.id,
         "instructions": _sha(pinned.files.get(effective.instructions, b"")),
-        "skills": sorted([n, _sha(pinned.files.get(n, b""))] for n in effective.skills),
+        "skills": sorted([n, _sha(pinned.files.get(n, b""))] for n in effective.skills if n not in plugin_skills),
         "tools": sorted(effective.tools),
-        "mcp_servers": sorted(effective.mcp_servers),
+        "mcp_servers": sorted(s for s in effective.mcp_servers if s.split("@")[0] not in plugin_mcp),
+        "plugins": sorted(
+            [c.source, c.digest] for c in pinned.components if c.kind == "plugin"
+        ),
         "permissions": effective.permissions.model_dump(mode="json"),
         "model_profile": [effective.runtime.model_profile, pinned.profile_digest],
         "sandbox_profile": [effective.runtime.sandbox_profile, pinned.sandbox_digest],
