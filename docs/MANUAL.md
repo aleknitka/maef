@@ -162,6 +162,7 @@ maef experiment run experiments/examples/reasoning-effort.yaml --yes
 maef experiment status <id>
 maef experiment report <id>      # paired comparisons, intervals, losses, cost
 maef experiment attribute <id> --metric hidden_pass_rate
+maef experiment results <id> > runs.csv   # one row per run, for pandas (see ANALYSIS.md)
 maef experiment list
 ```
 
@@ -202,7 +203,7 @@ maef bench replay <run_id>     # turn by turn: replies, tool calls, running toke
 | Agents | `agents`, `agent`, `lint`, `draft` |
 | Runs | `preview`, `run`, `status`, `events`, `cancel`, `artifacts`, `result`, `get`, `runs` |
 | Decisions | `decide` |
-| Experiments | `experiment` (`validate`, `plan`, `estimate`, `power`, `run`, `stop`, `status`, `report`, `attribute`, `list`) |
+| Experiments | `experiment` (`validate`, `plan`, `estimate`, `power`, `run`, `stop`, `status`, `report`, `attribute`, `results`, `list`) |
 | Metrics | `metrics` (`list`, `rescore`) |
 | Benchmarks and evals | `bench` (`variant`, `run`, `report`, `replay`), `eval run` |
 | Serving | `api`, `worker`, `mcp` |
@@ -248,6 +249,8 @@ The API and worker print to their terminals; a run's own events are in the ledge
 | [SECURITY.md](SECURITY.md) | What is protected, how, and the known gaps |
 | [BUDGETS_OBSERVABILITY.md](BUDGETS_OBSERVABILITY.md) | Token budgets, traces and metrics |
 | [STATISTICS.md](STATISTICS.md) | How arms are compared, and power |
+| [ANALYSIS.md](ANALYSIS.md) | Runs as a pandas table, and the report's effect recomputed |
+| [FAQ.md](FAQ.md) | Cost, privacy, offline use, Windows, repeats, `within_noise` |
 | [BENCHMARKS.md](BENCHMARKS.md) | Task families, hidden grading and the TDD trace |
 | [HARNESSES.md](HARNESSES.md) | Running other agent frameworks inside MAEF |
 | [../packages/contracts/CONTRACTS.md](../packages/contracts/CONTRACTS.md) | Exact file and API formats |

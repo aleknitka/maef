@@ -51,6 +51,7 @@ from .drafts import MAX_FILE_BYTES, DraftNotFound, DraftRejected, Drafts
 from .experiments import attribution, crate
 from .experiments import export as export_service
 from .experiments import report as report_service
+from .experiments import results as results_service
 from .experiments import service as experiments_service
 from .experiments.attribution import AttributionTable
 from .experiments.report import ExperimentReport, StoredReport
@@ -900,6 +901,18 @@ def export_experiment(
         media_type="application/gzip",
         headers={"Content-Disposition": f'attachment; filename="{experiment_id}.tar.gz"'},
     )
+
+
+@app.get("/api/v1/experiments/{experiment_id}/results", response_class=Response, dependencies=[read_access])
+def get_experiment_results(experiment_id: str, format: Literal["json", "csv", "jsonl"] = "json"):
+    """One row per run as a table (see experiments/results.py): `json` is {columns, rows}; `csv` and `jsonl` are the
+    same rows as text. Like the report, scoring runs that lack a score writes derived rows only."""
+    try:
+        table = results_service.build_table(ledger, artifacts, experiment_id, runs=runs)
+    except experiments_service.ExperimentError as exc:
+        raise _experiment_error(exc) from exc
+    media = {"json": "application/json", "csv": "text/csv; charset=utf-8", "jsonl": "application/x-ndjson"}[format]
+    return Response(content=results_service.render(table, format), media_type=media)
 
 
 @app.get(

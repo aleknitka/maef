@@ -66,6 +66,7 @@ ROUTES = [
     ("GET", "/api/v1/experiments/{experiment_id}/arms", "/api/v1/experiments/nope/arms", SCOPE_READ, {}),
     ("GET", "/api/v1/experiments/{experiment_id}/spend", "/api/v1/experiments/nope/spend", SCOPE_READ, {}),
     ("GET", "/api/v1/experiments/{experiment_id}/report", "/api/v1/experiments/nope/report", SCOPE_READ, {}),
+    ("GET", "/api/v1/experiments/{experiment_id}/results", "/api/v1/experiments/nope/results", SCOPE_READ, {}),
     (
         "GET",
         "/api/v1/experiments/{experiment_id}/attribution-table",

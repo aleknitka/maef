@@ -335,6 +335,10 @@ class MaefClient:
             raise error_from_response(status, data)
         return data.decode("utf-8")
 
+    def experiment_results(self, experiment_id: str) -> dict:
+        """The experiment's runs as a table: {"columns": [...], "rows": [{column: value}, ...]}."""
+        return self._call("GET", self._exp(experiment_id, "/results"))
+
     def experiment_export(
         self,
         experiment_id: str,

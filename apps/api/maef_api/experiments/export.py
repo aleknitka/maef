@@ -39,6 +39,7 @@ from ..manifest import ARTIFACT_NAME as MANIFEST_ARTIFACT
 from ..manifest import DISTRIBUTION
 from . import crate, service
 from . import report as report_service
+from . import results as results_service
 from .service import ExperimentError
 
 REDACTED = b"[REDACTED]"
@@ -282,6 +283,8 @@ def _readme(record, spec_digest: str, redacted: list[str]) -> bytes:
         "- `scores.csv`: one row per run and metric. Columns: " + ", ".join(f"`{c}`" for c in SCORE_COLUMNS) + ".",
         "  `metric` is `name@version` for registry metrics, a bare name for scores posted from outside. Empty `value`:",
         "  the metric could not be computed for that run.",
+        "- `results.csv`: one row per run, the table `maef experiment results` prints (columns in docs/CONTRACTS.md);",
+        "  `maef_api.analysis.load_experiment` reads it into a DataFrame.",
         "- `report.md`, `report.json`: the statistical report (the stored one, or built from the stored data).",
         "- `definitions/<definition digest>/`: each distinct agent definition the runs used, as pinned at admission",
         "  (`agent.yaml`, `files/`, `mcp/`, `overlay.json` when an overlay was applied; `definition.json` names the",
@@ -367,6 +370,9 @@ def build_bundle(
         files.update(_run_files(ledger, artifacts, run_id))
     files.update(_collect_definitions(pinned_by_digest))
     files["scores.csv"] = _scores_csv(ledger, record, slots)  # after the report: building it scores the runs
+    files["results.csv"] = results_service.to_csv(
+        results_service.build_table(ledger, artifacts, record.id, runs=runs)
+    ).encode()
 
     needles = known_secrets(files, env)
     hits = _find(files, needles)

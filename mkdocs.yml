@@ -60,6 +60,8 @@ nav:
   - Quickstart: QUICKSTART.md
   - User manual: MANUAL.md
   - Concepts: CONCEPTS.md
+  - Analyse results in Python: ANALYSIS.md
+  - FAQ: FAQ.md
   - Running MAEF: RUNNING.md
   - Harnesses: HARNESSES.md
   - Components: COMPONENTS.md

@@ -9,6 +9,7 @@ Phase 1 of the roadmap: runs you can trust.
 
 ### Added
 
+- Results as a table (U.6, maef#524): `maef experiment results ID [--format csv|jsonl|parquet] [-o FILE]` and `GET /api/v1/experiments/{id}/results` give one row per run with arm, agent, factors, instance, split, ending, every metric, tokens and cost; `results.csv` joins the export bundle. `maef_api.analysis` (`load_experiment`, `paired_effect`, which recomputes the report's paired effect) and the optional `analysis` extra (pandas, pyarrow); `examples/notebooks/first-experiment.ipynb`, run by `tests/test_notebook.py`; docs/ANALYSIS.md and docs/FAQ.md.
 - `maef demo` (U.2, maef#520): a one-minute, offline two-arm experiment on a built-in fake model (`api_dialect: demo`, refused by the ordinary API and worker) with a container-free `demo` task family; prints the report, a short "how to read this" and next steps. `--keep`, `--seeds`, `--repeats`, `--json`.
 - First-run fixes (U.7, maef#525): `maef doctor` (OK/WARN/FAIL checks with a fix line; `--containers`, `--remote`, `--json`), a
   container-free starter agent `hello`, one default API port (8765) with `make api PORT=`, `maef lint --strict`, and worker

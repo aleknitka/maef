@@ -37,6 +37,10 @@ postgres = ["psycopg[binary]>=3.2,<4"]
 stats = [
     "statsmodels>=0.14.5,<0.15",
 ]
+analysis = [
+    "pandas>=2.2,<4",
+    "pyarrow>=17",
+]
 
 [dependency-groups]
 dev = [
@@ -55,6 +59,9 @@ dev = [
     "numpy>=2.4,<3",
     "statsmodels>=0.14.5,<0.15",
     "roc-validator==0.14.0",
+    "pandas>=2.2,<4",
+    "pyarrow>=17",
+    "matplotlib>=3.9,<4",
 ]
 docs = [
     "mkdocs-glightbox>=0.5.3",

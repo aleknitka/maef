@@ -394,6 +394,7 @@ maef experiment run experiments/examples/reasoning-effort.yaml --yes
 maef experiment status <id>
 maef experiment report <id>      # paired comparisons, intervals, losses, cost
 maef experiment attribute <id> --metric hidden_pass_rate
+maef experiment results <id> > runs.csv   # one row per run, for pandas (see ANALYSIS.md)
 maef experiment list
 ```
 
@@ -434,7 +435,7 @@ maef bench replay <run_id>     # turn by turn: replies, tool calls, running toke
 | Agents | `agents`, `agent`, `lint`, `draft` |
 | Runs | `preview`, `run`, `status`, `events`, `cancel`, `artifacts`, `result`, `get`, `runs` |
 | Decisions | `decide` |
-| Experiments | `experiment` (`validate`, `plan`, `estimate`, `power`, `run`, `stop`, `status`, `report`, `attribute`, `list`) |
+| Experiments | `experiment` (`validate`, `plan`, `estimate`, `power`, `run`, `stop`, `status`, `report`, `attribute`, `results`, `list`) |
 | Metrics | `metrics` (`list`, `rescore`) |
 | Benchmarks and evals | `bench` (`variant`, `run`, `report`, `replay`), `eval run` |
 | Serving | `api`, `worker`, `mcp` |
@@ -480,9 +481,88 @@ The API and worker print to their terminals; a run's own events are in the ledge
 | [SECURITY.md](SECURITY.md) | What is protected, how, and the known gaps |
 | [BUDGETS_OBSERVABILITY.md](BUDGETS_OBSERVABILITY.md) | Token budgets, traces and metrics |
 | [STATISTICS.md](STATISTICS.md) | How arms are compared, and power |
+| [ANALYSIS.md](ANALYSIS.md) | Runs as a pandas table, and the report's effect recomputed |
+| [FAQ.md](FAQ.md) | Cost, privacy, offline use, Windows, repeats, `within_noise` |
 | [BENCHMARKS.md](BENCHMARKS.md) | Task families, hidden grading and the TDD trace |
 | [HARNESSES.md](HARNESSES.md) | Running other agent frameworks inside MAEF |
 | [../packages/contracts/CONTRACTS.md](../packages/contracts/CONTRACTS.md) | Exact file and API formats |
+
+---
+
+# Source: docs/ANALYSIS.md
+
+# Analyse results in Python
+
+The report answers one question per metric. If you want to look at the runs yourself, plot them or join them with other
+data, get them as a table. One line:
+
+```bash
+maef experiment results <id> > runs.csv                       # csv to stdout
+maef experiment results <id> --format jsonl -o runs.jsonl
+maef experiment results <id> --format parquet -o runs.parquet  # needs the analysis extra
+```
+
+```python
+from maef_api.analysis import load_experiment, paired_effect
+
+df = load_experiment("<id>")  # from the API (MAEF_API_URL, MAEF_API_TOKEN)
+df = load_experiment("my-experiment.tar.gz")  # or from `maef experiment export`
+df = load_experiment("./maef-demo")  # or a project folder (what `maef demo --keep` leaves)
+paired_effect(df, "hidden_pass_rate", "plain", "careful")
+```
+
+Install the extra for pandas and parquet: `uv pip install 'maef-control-plane[analysis]'` (`uv sync --extra analysis` in a
+checkout). Without it the commands that need pandas or pyarrow say so and name the extra; the CSV and JSONL output need
+neither.
+
+## The table
+
+One row per run, every attempt (a retried slot has a row per attempt), in a fixed order: arms in spec order, then seed,
+noise level, repeat, attempt. The columns, in order:
+
+| Column | Meaning |
+|---|---|
+| `experiment_id`, `run_id`, `arm` | identity |
+| `agent`, `variant` | the arm's agent and its `@variant` |
+| `factor_<name>` | the arm's level of each factor, for a factorial experiment |
+| `task_family`, `seed`, `noise`, `split`, `repeat`, `attempt` | where the run sits in the plan. `(task_family, seed, noise)` is the instance. |
+| `status`, `ending`, `ending_class` | how the run ended: the terminal reason, and its class (`agent`, `infrastructure`, `configuration`) |
+| `counted` | true when the report uses the row (see below) |
+| one column per metric | the value, empty when the run has none |
+| `metric_versions` | JSON `{metric: version}`: which version of each metric the numbers are from (`@2` in the report) |
+| `tokens_in`, `tokens_out`, `tokens_cache_read`, `tokens_cache_write` | tokens used |
+| `reported_cost_usd` | cost the provider reported; empty if it reported none |
+| `started_at`, `finished_at` | times |
+
+The full definition is in `packages/contracts/CONTRACTS.md`. The same table is in every export bundle as `results.csv`.
+
+## How the table maps to the report
+
+The report does not use every row. It uses the rows with `counted == True`: the latest attempt of each slot, not
+abandoned, that ended as the agent's own outcome (`ending_class == "agent"`). Runs lost to infrastructure or
+configuration are in the table so you can see them, and are left out of the statistics ([STATISTICS.md](STATISTICS.md)).
+Then it pairs the arms on the instance, averages the repeats of each arm on each instance first, takes `other - baseline`
+per instance, and the effect is the mean of those differences.
+
+`paired_effect(df, metric, arm_a, arm_b)` does exactly that, in the standard library, for `arm_a` as the baseline:
+
+```python
+>>> e = paired_effect(df, "hidden_pass_rate", "plain", "careful")
+>>> e["n_pairs"], round(e["mean_diff"], 3)
+(15, 0.406)
+```
+
+It returns `n_pairs`, `mean_diff`, `mean_baseline`, `mean_other`, how many instances only one arm had, and the
+per-instance values (`instances`) to plot. It does not give the interval, p-value or verdict: those are the report's
+bootstrap and permutation tests, and the number to check is the report's `diff.mean`. With held-out splits the report's
+headline uses only the held-out seeds, and each split has its own table; pass `split="dev"` (or filter the frame on
+`df.split`) to match one.
+
+## The notebook
+
+`examples/notebooks/first-experiment.ipynb` runs `maef demo --keep`, loads it with `load_experiment`, shows a per-arm
+summary and a plot of the per-instance differences (matplotlib, skipped with a note if it is missing), recomputes the
+effect with `paired_effect` and asserts it equals the report's. `tests/test_notebook.py` runs it in `make check`.
 
 ---
 
@@ -1583,6 +1663,65 @@ Body: `{"model": "clef-omni", "state": ..., "questions": {id: question}}` (`mode
 - decisions-api retries reuse one Idempotency-Key, so a retry after an ambiguous failure can come back 409 (fails closed, no double charge) rather than succeeding.
 - The `decisions-api` request cap is 32 KiB for text plus questions (checked by the adapter), below MAEF's 64 KiB state limit.
 - No dedicated adapter for TypeSafe's own `api.typesafe.ai` response shape.
+
+---
+
+# Source: docs/FAQ.md
+
+# FAQ
+
+Short answers, each from the page it links to.
+
+## What does it cost?
+
+Local models (Ollama, LM Studio) cost nothing but your hardware; `maef demo` uses a built-in fake model and needs no key
+([QUICKSTART](QUICKSTART.md)). Hosted models are billed by their provider; OpenRouter has free models that are
+rate-limited ([RUNNING](RUNNING.md)). Before an experiment, `maef experiment estimate SPEC` says what it should cost, and
+the number of runs is `arms x seeds x noise levels x repeats` (`maef experiment plan SPEC` lists them). A spec can carry
+a `ceiling_usd` and budgets stop a run at its token ceiling ([BUDGETS_OBSERVABILITY](BUDGETS_OBSERVABILITY.md)). `cost_usd`
+is what the provider reported; the ledger does not use it for admission.
+
+## What leaves my machine?
+
+It depends on the model backend ([RUNNING](RUNNING.md)):
+
+- **`maef demo`:** nothing. It uses a fake model, never reads your keys, and listens on 127.0.0.1 only.
+- **Ollama or LM Studio on your machine:** nothing; the profile uses `none:local`.
+- **OpenRouter (or any hosted endpoint):** prompts and tool results go to that service. Free models (`:free`) may be
+  logged by their providers: use them for tests and non-sensitive work.
+- **A key** is read from an environment variable on the worker (`env:NAME`) and is never stored in a profile, a run
+  or an export; exports refuse to contain a known secret unless you ask for `--redact` ([SECURITY](SECURITY.md)).
+
+## Can I use it offline?
+
+Yes. `maef demo` needs no network at all. With a local model server and a local model already pulled, so do your own
+experiments; the API and the worker run on your machine. Containers (for agents that use MCP servers) are driven through
+podman or docker, also locally ([RUNNING](RUNNING.md)).
+
+## Does it run on Windows?
+
+Use WSL2. The code runs on Linux, WSL2 and macOS ([ARCHITECTURE](ARCHITECTURE.md)). If Ollama or LM Studio runs on Windows
+and MAEF in WSL2, `localhost` does not reach it: use the Windows IP in the profile's `base_url` and set
+`allow_private_network: true` ([RUNNING](RUNNING.md)).
+
+## Why do I need repeats?
+
+An agent run is not deterministic: the same task can give two different results ([STATISTICS](STATISTICS.md)). Repeats are
+the same instance run again; MAEF averages them first and then compares arms, so they shrink the noise in each
+instance's number. They do not add instances. A directional verdict needs at least 6 instances (seeds times noise
+levels), however many repeats you run; `maef experiment power` estimates how many seeds and repeats you need from a pilot.
+
+## Why is my verdict `within_noise`?
+
+`within_noise` means the data do not separate the arms at this confidence. It does not show they are equal
+([STATISTICS](STATISTICS.md)). The usual causes: the bootstrap interval of the difference contains zero; the interval
+excludes zero but the permutation p-value is above alpha; the Holm correction over many comparisons pushed p above
+alpha; or there are too few instances (under 6, no comparison can reach `better` or `worse`). More seeds help most.
+`maef demo` prints a hint when it happens.
+
+## How do I get the numbers into pandas?
+
+`maef experiment results ID`, then [Analyse results in Python](ANALYSIS.md).
 
 ---
 
@@ -5865,6 +6004,42 @@ exited with any code but 0 or 1, was killed, or passed its output cap), `model_p
 
 `tool_calls` and `tool_results` come from the transcript when it exists (`arguments`, `exit_code`, `stdout`, `stderr`), and from the events otherwise (`argument_bytes`, `result_bytes`). `running` is the cumulative total through that turn; `totals` is the last one.
 
+## Experiment results table (implemented, U.6)
+
+The runs of an experiment as one table, for pandas and notebooks. Code: `experiments/results.py` (`build_table`,
+`to_csv`, `to_jsonl`), `main.py` (the route), `client.py` (`experiment_results`), `cli.py` (`maef experiment results`) and
+`analysis.py` (`load_experiment`, `paired_effect`). Guide: docs/ANALYSIS.md.
+
+| Method and path | Scope | Purpose | Errors |
+|---|---|---|---|
+| `GET /api/v1/experiments/{id}/results?format=json\|csv\|jsonl` | `read` | The table. `json` (default) is `{"columns": [...], "rows": [{column: value}]}`; `csv` and `jsonl` are the same rows as text. Like the report, it scores runs that lack a score (derived rows only). | 404 for an unknown experiment |
+
+| Command or method | Purpose |
+|---|---|
+| `maef experiment results ID [--format csv\|jsonl\|parquet] [-o FILE]` | Prints the table (csv by default) or writes it. `parquet` needs `-o` and pyarrow (the `analysis` extra); without it the command exits 2 and names the extra. |
+| `MaefClient.experiment_results(id) -> dict` | The `json` form. |
+
+One row per run, every attempt of every slot that has a run. Order: arms in spec order, then `seed`, `noise`, `repeat`,
+`attempt`. Columns, in order:
+
+| Column | Meaning |
+|---|---|
+| `experiment_id`, `run_id`, `arm` | identity |
+| `agent`, `variant` | the arm's agent and its `@variant` (empty when none); for a factorial design the base agent |
+| `factor_<name>` | one column per factor of a `design: factorial`: the arm's level (none for `design: arms`) |
+| `task_family`, `seed`, `noise`, `split`, `repeat`, `attempt` | the slot and the instance (`task_family`, `seed`, `noise`) |
+| `status` | the run's status |
+| `ending` | the terminal reason without its detail (`completed`, `turns_exhausted`, `worker_lost`, ...) |
+| `ending_class` | `agent`, `infrastructure` or `configuration` |
+| `counted` | true when the report's statistics use the row: latest attempt of its slot, not abandoned, `ending_class` `agent` |
+| one column per spec metric | the metric's name; the run's stored score at the registry's latest version, or the posted value for an external metric; empty when missing. A metric whose name is another column (or starts with `factor_`) is named `metric:<name>`. |
+| `metric_versions` | JSON object `{metric: version}` (null for an external metric) |
+| `tokens_in`, `tokens_out`, `tokens_cache_read`, `tokens_cache_write` | summed over the run's usage events |
+| `reported_cost_usd` | the provider-reported cost, empty when none was reported (no price table is applied) |
+| `started_at`, `finished_at` | the run's creation and finish times (ISO 8601; `finished_at` empty while it runs) |
+
+CSV: booleans are `true`/`false`, a missing value is empty, floats are written with `repr`. JSONL and JSON use `null`.
+
 ## Experiment export (implemented, phases 5.1 and 5.2)
 
 A bundle of one experiment that opens without MAEF: plain files in open formats, and run artifacts as their original
@@ -5897,7 +6072,7 @@ bytes. Code: `experiments/export.py` (`build_bundle`, `to_tar_gz`, `verify_check
 ### Layout
 
 ```
-README.md  spec.yaml  experiment.json  scores.csv  report.md  report.json  SHA256SUMS
+README.md  spec.yaml  experiment.json  scores.csv  results.csv  report.md  report.json  SHA256SUMS
 ro-crate-metadata.json  CITATION.cff
 definitions/<definition digest>/{agent.yaml, definition.json, files/..., mcp/<id>.yaml, overlay.json?}
 profiles/models/<id>.yaml   profiles/sandboxes/<id>.yaml
@@ -5908,6 +6083,8 @@ runs/<run id>/{manifest.json, events.jsonl, transcript.jsonl?, artifacts.json, a
 - `scores.csv`: one row per run and metric, with the header `experiment, arm, seed, noise, repeat, split, attempt,
   run_id, ending, metric, value`. `metric` is `name@version` for a registry metric, and a bare name for a score posted
   from outside. An empty `value` means the metric was not computed for that run. Values are written with `repr`.
+- `results.csv`: the results table (below), the same bytes `maef experiment results` prints. `maef_api.analysis.load_experiment`
+  reads it.
 - `definition.json` names the agent, the variant, the digests, `git_rev`, `dirty`, the MCP servers, whether an overlay
   was applied, and the model and sandbox profile files.
 - `profiles/<id>.yaml` is written as `<id>@<sha12>.yaml` when one profile id has several contents. Credentials appear as
