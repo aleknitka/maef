@@ -1,0 +1,146 @@
+"""`maef task` (B.2, maef#527): new, lint, preview, import."""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from maef_api import cli
+from maef_api.bench.task_graders import GRADER_TYPES
+
+
+@pytest.fixture
+def proj(tmp_path, monkeypatch):
+    monkeypatch.setenv("MAEF_HOME", str(tmp_path))
+    return tmp_path
+
+
+def run(capsys, *argv):
+    code = cli.main(["task", *argv])
+    out = capsys.readouterr()
+    return code, out.out, out.err
+
+
+@pytest.mark.parametrize("grader", GRADER_TYPES)
+def test_new_passes_lint(proj, capsys, grader):
+    code, out, _ = run(capsys, "new", "my-quiz", "--grader", grader)
+    assert code == 0
+    assert (proj / "tasks/my-quiz/task.yaml").read_text().count("#") > 3
+    assert len((proj / "tasks/my-quiz/cases.jsonl").read_text().splitlines()) == 3
+    code, out, _ = run(capsys, "lint", "my-quiz")
+    assert code == 0, out
+    code, out, _ = run(capsys, "preview", "my-quiz")
+    assert code == 0, out
+
+
+def test_new_refusals(proj, capsys):
+    assert run(capsys, "new", "quiz")[0] == 0
+    code, _, err = run(capsys, "new", "quiz")
+    assert code == 1 and "already exists" in err
+    code, _, err = run(capsys, "new", "Bad_Id")
+    assert code == 1 and "not a valid task id" in err
+    code, _, err = run(capsys, "new", "bowling")
+    assert code == 1 and "built-in" in err
+    assert not (proj / "tasks/bowling").exists()
+
+
+def test_lint_reports_lines_and_json(proj, capsys):
+    run(capsys, "new", "quiz")
+    cases = proj / "tasks/quiz/cases.jsonl"
+    cases.write_text(
+        '{"id": "a", "question": "q1", "expected": "x"}\n'
+        '{"id": "a", "question": "q2", "expected": "y"}\n'
+        '{"id": "c", "question": "q3", "expected": ""}\n'
+        '{"id": "d", "expected": "z"}\n'
+        "not json\n"
+    )
+    code, out, _ = run(capsys, "lint", "quiz")
+    assert code == 1
+    for needle in (
+        "cases.jsonl:2: duplicate id",
+        "cases.jsonl:3: `expected` is empty",
+        "cases.jsonl:4: no field 'question'",
+        "cases.jsonl:5: not valid JSON",
+    ):
+        assert needle in out
+    assert "fix:" in out
+    code, out, _ = run(capsys, "lint", "quiz", "--json")
+    data = json.loads(out)
+    assert code == 1 and not data["ok"]
+    assert {p["line"] for p in data["problems"]} >= {2, 3, 4, 5}
+
+
+def test_lint_task_yaml_problems(proj, capsys):
+    run(capsys, "new", "quiz")
+    y = proj / "tasks/quiz/task.yaml"
+    good = y.read_text()
+    y.write_text(good.replace("type: exact", "type: exact\n  bogus: 1"))
+    code, out, _ = run(capsys, "lint", "quiz")
+    assert code == 1 and "bogus" in out and "task.yaml" in out
+    y.write_text(good.replace("\nprompt: ", "\nprompt: '{nope} {expected}' #", 1))
+    code, out, _ = run(capsys, "lint", "quiz")
+    assert code == 1 and "{expected}" in out and "cases.jsonl:1: no field 'nope'" in out
+
+
+def test_lint_clean_path_and_size_cap(proj, capsys, monkeypatch):
+    run(capsys, "new", "quiz")
+    assert run(capsys, "lint", str(proj / "tasks/quiz"))[0] == 0
+    monkeypatch.setattr("maef_api.bench.suites.MAX_CASES_BYTES", 10)
+    code, out, _ = run(capsys, "lint", "quiz")
+    assert code == 1 and "too large" in out
+
+
+def test_preview_never_leaks_expected(proj, capsys):
+    run(capsys, "new", "quiz")
+    code, out, _ = run(capsys, "preview", "quiz", "--seed", "3")
+    assert code == 0 and "split " in out
+    prompt = out.split("===== TASK TEXT")[1].split("===== END TASK TEXT")[0]
+    expected = out.split("===== EXPECTED")[1]
+    assert "Q1" in expected
+    answers = [json.loads(line)["expected"] for line in (proj / "tasks/quiz/cases.jsonl").read_text().splitlines()]
+    assert not any(a in prompt for a in answers)
+    assert any(a in expected for a in answers)
+    assert run(capsys, "preview", "quiz", "--noise", "2")[0] == 1
+
+
+def test_import_csv(proj, capsys):
+    f = proj / "data.csv"
+    f.write_text(
+        "key,country,answer,topic\nk1,France,Paris,geo;eu\nk2,Japan,Tokyo,geo\nk3,Peru,Lima,\n", encoding="utf-8"
+    )
+    code, out, _ = run(
+        capsys, "import", "caps", str(f), "--input", "country", "--expected", "answer", "--id", "key", "--tags", "topic"
+    )
+    assert code == 0 and "lint: ok" in out
+    rows = [json.loads(x) for x in (proj / "tasks/caps/cases.jsonl").read_text().splitlines()]
+    assert rows[0] == {"id": "k1", "country": "France", "expected": "Paris", "tags": ["geo", "eu"]}
+    assert "{country}" in (proj / "tasks/caps/task.yaml").read_text()
+    code, _, err = run(capsys, "import", "caps", str(f), "--input", "country", "--expected", "answer")
+    assert code == 1 and "--force" in err
+    assert run(capsys, "import", "caps", str(f), "--input", "country", "--expected", "answer", "--force")[0] == 0
+
+
+def test_import_jsonl_and_semicolon(proj, capsys):
+    j = proj / "d.jsonl"
+    j.write_text('{"q": "1+1", "a": 2}\n{"q": "2+2", "a": 4}\n')
+    assert run(capsys, "import", "sums", str(j), "--input", "q", "--expected", "a", "--grader", "number")[0] == 0
+    s = proj / "d.csv"
+    s.write_text("q;a\nx;y\n")
+    assert run(capsys, "import", "semi", str(s), "--input", "q", "--expected", "a", "--delimiter", ";")[0] == 0
+
+
+def test_import_refusals(proj, capsys):
+    f = proj / "d.csv"
+    f.write_text("my col,a\nx,y\n,\n")
+    code, _, err = run(capsys, "import", "t1", str(f), "--input", "my col", "--expected", "a")
+    assert code == 1 and "cannot be a prompt field" in err
+    f.write_text("q,a\nx,y\nz,\n")
+    code, _, err = run(capsys, "import", "t1", str(f), "--input", "q", "--expected", "a")
+    assert code == 1 and "row 2" in err
+    code, _, err = run(capsys, "import", "t1", "https://example.com/d.csv", "--input", "q", "--expected", "a")
+    assert code == 1 and "local files only" in err
+    code, _, err = run(capsys, "import", "t1", str(f), "--input", "q", "--expected", "nope")
+    assert code == 1 and "not in the file" in err
+    code, _, err = run(capsys, "import", "bowling", str(f), "--input", "q", "--expected", "a")
+    assert code == 1 and "built-in" in err
+    assert not (Path(proj) / "tasks/t1").exists()

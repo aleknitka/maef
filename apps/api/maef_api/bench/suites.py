@@ -221,7 +221,12 @@ def _expected_problems(task: TaskDef, cases: list[Case]) -> list[str]:
     kind, out = task.grader["type"], []
     for c in cases:
         why = None
-        if kind == "number" and not _is_number(c.expected):
+        empty = isinstance(c.expected, (str, list, dict)) and not (
+            c.expected.strip() if isinstance(c.expected, str) else c.expected
+        )
+        if c.expected is None or empty:
+            why = "`expected` is empty"
+        elif kind == "number" and not _is_number(c.expected):
             why = "`expected` must be a number for the number grader"
         elif kind == "choice" and not (isinstance(c.expected, str) and re.fullmatch(r"[A-Za-z]", c.expected.strip())):
             why = "`expected` must be one letter A-Z for the choice grader"

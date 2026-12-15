@@ -14,9 +14,63 @@ tasks/
     cases.jsonl    one case per line: the inputs and the expected answer
 ```
 
-Copy the example into your project (`mkdir -p tasks && cp -r examples/tasks/capitals tasks/`), then check any suite with
-`maef lint`. The API looks for `tasks/` under the project root, not the shell's current directory: the folder named by
-`MAEF_HOME`, or else the nearest parent of the API's start directory that holds a `maef.toml`.
+## Start in one minute
+
+1. Scaffold a suite with the grader you need:
+
+   ```bash
+   maef task new mytask --grader exact
+   ```
+
+2. Edit `tasks/mytask/task.yaml` (the question and the grader) and `tasks/mytask/cases.jsonl` (one case per line).
+3. Check the suite:
+
+   ```bash
+   maef task lint mytask
+   ```
+
+4. See the exact text an agent gets for one seed:
+
+   ```bash
+   maef task preview mytask --seed 1
+   ```
+
+To start from a finished example instead, copy `examples/tasks/capitals/` into `tasks/`.
+
+## Commands
+
+| Command | What it does | Key flags |
+|---|---|---|
+| `maef task new ID` | Writes `tasks/ID/task.yaml` and `cases.jsonl` with a starting template. | `--grader` (one of the six graders), `--dir` |
+| `maef task lint ID\|PATH` | Checks a suite and lists every problem. | `--json`, `--dir` |
+| `maef task preview ID\|PATH` | Shows the task text an agent gets for a seed, and the expected answers. | `--seed`, `--noise`, `--dir` |
+| `maef task import ID FILE` | Makes a suite from a local CSV or JSONL file. | `--input`, `--expected`, `--id`, `--tags`, `--grader`, `--delimiter`, `--force`, `--dir` |
+
+`--dir` sets the tasks folder. By default it is `tasks/` under the project root: the folder named by `MAEF_HOME`, else
+the nearest parent directory that holds a `maef.toml`, else the current directory.
+
+`maef task lint` exits 0 when the suite is clean. It exits 1 when there are problems. Each problem prints as
+`file:line`, the message, and a `fix:` line. Add `--json` for a machine-readable report with an `ok` flag and a list of
+`problems`.
+
+## Import an existing dataset
+
+To turn a table you already have into a suite, use `maef task import`:
+
+```bash
+maef task import qa data.csv --input question --expected answer
+```
+
+- Only local files are read. The command never fetches a URL. The file is CSV or JSONL.
+- `--input` names the columns that become prompt fields. Use a comma to list more than one.
+- `--expected` names the column with the expected answer.
+- `--delimiter` sets the CSV delimiter. The default is a comma.
+- `--id` names the column that holds the case id. Without it, ids are numbered.
+- `--tags` names a column of tags. Split tags on `;` or `|`.
+- Column names must be letters, digits and underscores.
+- `--grader` takes only `exact`, `contains`, `number` or `choice`. Other graders need a hand-written `task.yaml`.
+- An existing suite folder is not overwritten unless you pass `--force`. `--force` replaces the two files only.
+- The command runs lint on the new suite and reports its problems.
 
 ## task.yaml
 
