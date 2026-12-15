@@ -239,6 +239,7 @@ def spend(ledger: Ledger, runs, experiment_id: str, profiles=None) -> Experiment
         reserved_by_arm=raw.reserved_by_arm,
         tokens_by_arm=raw.tokens_by_arm,
         reported_runs=raw.reported_runs,
+        judge_usd=raw.judge_usd,
     )
 
 

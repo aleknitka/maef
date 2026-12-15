@@ -51,6 +51,7 @@ ROUTES = [
     ("POST", "/api/v1/runs", "/api/v1/runs", SCOPE_RUNS, {"json": RUN_BODY}),
     ("POST", "/api/v1/runs/{run_id}/cancel", "/api/v1/runs/nope/cancel", SCOPE_RUNS, {}),
     ("GET", "/api/v1/runs/{run_id}/scores", "/api/v1/runs/nope/scores", SCOPE_READ, {}),
+    ("POST", "/api/v1/runs/{run_id}/judge", "/api/v1/runs/nope/judge", SCOPE_RUNS, {}),
     (
         "POST",
         "/api/v1/runs/{run_id}/grades",

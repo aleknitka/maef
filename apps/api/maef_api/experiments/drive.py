@@ -3,7 +3,8 @@
 The scheduler runs in this process over `HttpBackend`; the server only stores. If this process dies, the
 experiment stays `running` in the store and `run_experiment(resume=<id>)` builds a new scheduler on it. Finished
 runs are graded here, the way `maef bench run` grades: the hidden-case grader needs a container runtime, so it
-runs on the client and posts its raw result to the server as the run's `bench` grade.
+runs on the client and posts its raw result to the server as the run's `bench` grade. A model judge runs on the
+server (`POST /runs/{id}/judge`), with the server's credentials.
 
 Exit codes (the CLI's): 0 finished with no abandoned slots; 1 stopped (ceiling, user, a refusal), finished with
 abandoned slots, or an API/file error; 2 invalid spec; 3 the timeout elapsed (the scheduler stops, runs already
@@ -18,7 +19,6 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from ..bench import grade
-from ..bench.judge import build_judge
 from ..bench.runner import download_artifacts
 from ..bench.suites import require_family
 from ..client import MaefClient, MaefClientError
@@ -57,29 +57,31 @@ def grade_slot(
     slot: ExperimentSlot,
     run: RunRecord,
     grader: Grader,
-    judge_for: Callable[[Any], Any] | None = None,
 ):
     """Grade one finished run: download its artifacts, run the family grader, post its raw result as the run's
     `bench` grade (the server scores `hidden_pass_rate` from it). Returns an error text, or None when the grade
     was stored and checked cases."""
-    variant = family.sample(slot.seed, slot.noise)
     result: dict[str, Any]
-    with tempfile.TemporaryDirectory(prefix="maef-exp-grade-") as tmp:
-        download_artifacts(client, run.id, Path(tmp))
-        if getattr(family, "grades_in_process", False):
-            # A task suite from files with a built-in grader: graded here from output.md, no container (maef#526).
-            result = family.grade_run(variant, Path(tmp))
-        elif getattr(family, "judged", False):
-            # A model judge (maef#529): called from here through the model adapter; no container, no user code.
-            try:
-                judge = judge_for(family) if judge_for else None
-            except ValueError as exc:  # a configuration problem: stored as an errored grade, the run is unchanged
-                judge, result = None, {"passed": 0, "failed": 0, "total": 0, "errors": [], "error": str(exc)[:300]}
+    if getattr(family, "judged", False):
+        # A model judge (maef#529, #586): the server judges with its own credentials and stores the grade; this
+        # process holds no model key and sends no seed, noise or answer. A run already judged (a resumed
+        # experiment) is not judged, or paid for, twice.
+        try:
+            result = client.run_judge(run.id)["result"]
+        except MaefClientError as exc:
+            if exc.code == "already_graded":
+                return None
+            raise
+    else:
+        variant = family.sample(slot.seed, slot.noise)
+        with tempfile.TemporaryDirectory(prefix="maef-exp-grade-") as tmp:
+            download_artifacts(client, run.id, Path(tmp))
+            if getattr(family, "grades_in_process", False):
+                # A task suite from files with a built-in grader: graded here from output.md, no container (maef#526).
+                result = family.grade_run(variant, Path(tmp))
             else:
-                result = family.grade_run(variant, Path(tmp), judge)
-        else:
-            result = grader(family.grader_source(variant), family.hidden_cases(variant), Path(tmp))
-    client.run_grade(run.id, GRADE_NAME, result)  # even a failed grading is kept: the metric is then None
+                result = grader(family.grader_source(variant), family.hidden_cases(variant), Path(tmp))
+        client.run_grade(run.id, GRADE_NAME, result)  # even a failed grading is kept: the metric is then None
     checked = sum(v for v in (result.get("passed"), result.get("failed")) if isinstance(v, int))
     if result.get("error") or checked == 0:
         return str(result.get("error") or "the grader checked no cases")
@@ -116,7 +118,6 @@ def run_experiment(
     test_split_why: str | None = None,
     no_lock: bool = False,
     grader: Grader = grade.run_grader,
-    judge_factory: Callable[[Any], Any] | None = None,
     history: HistoryLookup | None = None,
     poll_seconds: float = 1.0,
     sleep: Callable[[float], object] = time.sleep,
@@ -186,18 +187,11 @@ def run_experiment(
         spec = backend.spec(experiment_id)
         family = require_family(spec.task.family, spec._root)
 
-        judges: dict[str, Any] = {}
-
-        def judge_for(fam):  # one judge (one adapter) per experiment, built when the first run needs it
-            if fam.id not in judges:
-                judges[fam.id] = (judge_factory or (lambda f: build_judge(f, project_root())))(fam)
-            return judges[fam.id]
-
         def on_finished(slot: ExperimentSlot, run: RunRecord) -> None:
             if not do_grade:
                 return
             try:
-                problem = grade_slot(client, experiment_id, family, slot, run, grader, judge_for)
+                problem = grade_slot(client, experiment_id, family, slot, run, grader)
             except Exception as exc:  # noqa: BLE001  # grading must not crash the experiment
                 problem = f"{type(exc).__name__}: {exc}"[:300]
             if problem:

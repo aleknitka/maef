@@ -251,8 +251,9 @@ recorded in the run manifest (`conditions.task.grader_image`).
 **`judge`.** A model reads your rubric, the case and the agent's answer, and returns one JSON object:
 `{"passed": true, "score": 0.8, "reason": "..."}`. The model is the one in `profile`, a profile id from
 `model-profiles/`. A reply that is not that object is a grading error for that case. With `repeats: N`, a case passes
-on a strict majority of the N verdicts. The judge runs from the process that grades, the `maef experiment run` CLI,
-with that machine's model credentials. Those keys are never given to a container.
+on a strict majority of the N verdicts. The judge is called by the API server, with the server's credentials (the
+model-profile variables the server's project names). `maef experiment run` only asks the server to judge each finished
+run, so the machine running it needs no model key. Those keys are never given to a container.
 
 ```yaml
 grader:
@@ -273,7 +274,8 @@ Fail if it names a cause that is not in the case, or if it gives more than one f
 
 **Costs.** Each answered case is one model call, times `repeats`. The judge's tokens and cost are recorded apart from
 the agent's. They appear as `judge_tokens_total` and `judge_cost_usd`. `tokens_total` and `cost_usd` stay the agent's
-numbers. `maef experiment run` includes the judge in its cost estimate as an upper bound. `maef task lint` and
+numbers. The judge's cost counts toward the experiment's `ceiling_usd`: once the spend reaches the ceiling, the server
+refuses to judge more runs (409 `ceiling_reached`) and those runs stay ungraded. `maef experiment run` includes the judge in its cost estimate as an upper bound. `maef task lint` and
 `maef lint` warn that a judge costs money.
 
 **Noise.** The same answer can get a different verdict on another day. Set `repeats` to 3 or more for any result you

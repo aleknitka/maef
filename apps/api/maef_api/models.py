@@ -699,6 +699,7 @@ class ExperimentSpend(BaseModel):
     reserved_by_arm: dict[str, int] = Field(default_factory=dict)
     tokens_by_arm: dict[str, dict[str, int]] = Field(default_factory=dict)
     reported_runs: int = 0
+    judge_usd: float = 0.0  # the model judge's cost, already included in spent_usd
 
 
 class ArmProgress(BaseModel):

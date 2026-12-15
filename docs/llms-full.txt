@@ -4133,8 +4133,9 @@ recorded in the run manifest (`conditions.task.grader_image`).
 **`judge`.** A model reads your rubric, the case and the agent's answer, and returns one JSON object:
 `{"passed": true, "score": 0.8, "reason": "..."}`. The model is the one in `profile`, a profile id from
 `model-profiles/`. A reply that is not that object is a grading error for that case. With `repeats: N`, a case passes
-on a strict majority of the N verdicts. The judge runs from the process that grades, the `maef experiment run` CLI,
-with that machine's model credentials. Those keys are never given to a container.
+on a strict majority of the N verdicts. The judge is called by the API server, with the server's credentials (the
+model-profile variables the server's project names). `maef experiment run` only asks the server to judge each finished
+run, so the machine running it needs no model key. Those keys are never given to a container.
 
 ```yaml
 grader:
@@ -4155,7 +4156,8 @@ Fail if it names a cause that is not in the case, or if it gives more than one f
 
 **Costs.** Each answered case is one model call, times `repeats`. The judge's tokens and cost are recorded apart from
 the agent's. They appear as `judge_tokens_total` and `judge_cost_usd`. `tokens_total` and `cost_usd` stay the agent's
-numbers. `maef experiment run` includes the judge in its cost estimate as an upper bound. `maef task lint` and
+numbers. The judge's cost counts toward the experiment's `ceiling_usd`: once the spend reaches the ceiling, the server
+refuses to judge more runs (409 `ceiling_reached`) and those runs stay ungraded. `maef experiment run` includes the judge in its cost estimate as an upper bound. `maef task lint` and
 `maef lint` warn that a judge costs money.
 
 **Noise.** The same answer can get a different verdict on another day. Set `repeats` to 3 or more for any result you
@@ -4898,6 +4900,7 @@ exits 1 when there are any.
 | Method and path | Scope | Purpose | Errors |
 |---|---|---|---|
 | `POST /api/v1/runs/{id}/grades` | `runs:write` (audited) | Body `grader` (matches `^[a-z][a-z0-9_-]{0,62}$`) and `result` (a JSON object of at most 64 KiB). Stores the raw result and replaces that grader's earlier one. Scores the run when it is terminal. Returns the latest-version rows of the run. | 404 `run_not_found`; 422 for a bad `grader`, or a `result` over 64 KiB |
+| `POST /api/v1/runs/{id}/judge` | `runs:write` (audited) | Judges a finished run with the server's model credentials and stores the `bench` grade, as `POST .../grades` would. Takes no body; `?force=true` judges again. The suite comes from the server's own project, the seed and noise from the run's experiment slot, the answer from the run's stored `output.md`. Judge usage goes into the grade (`judge_tokens_total`, `judge_cost_usd`; the agent's `tokens_total` is unchanged) and counts toward the experiment's `ceiling_usd`. A judge configuration problem (profile missing, credential unusable) is stored as an errored grade and returned with 200 and `error` set; no message holds a secret. Returns `{grader, result, error, scores}`. | 404 `run_not_found`; 409 `run_not_finished`, `not_judged` (the run's suite is not a judge suite), `already_graded` (unless `force`), `suite_changed` (the suite or judge digest differs from the run manifest's), `ceiling_reached` (the experiment's spend has reached its ceiling; nothing is judged) |
 | `GET /api/v1/runs/{id}/scores` | `read` | The run's stored scores: the latest version of each metric. `?all_versions=true` returns every stored version. Lazy scoring runs first (see above). | 404 `run_not_found` |
 | `POST /api/v1/scoring/rescore` | `experiments:write` (audited) | Body: exactly one of `run_id` or `experiment_id`, and an optional `metrics` list. Scores the run, or the finished runs of the experiment, with the latest versions. Older rows are kept. Returns `{runs, rows_written, errors: [{run_id, metric, version, error}]}`. | 422 `invalid_target` (not exactly one target); 422 `unknown_metric`; 404 `run_unknown`; 409 `not_terminal` (single run not finished); 404 `experiment_unknown` |
 

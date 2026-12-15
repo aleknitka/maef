@@ -315,6 +315,12 @@ class MaefClient:
         """Store a grader's raw result for a run; the server rescores the run and returns its scores."""
         return self._call("POST", f"/api/v1/runs/{quote(run_id, safe='')}/grades", {"grader": grader, "result": result})
 
+    def run_judge(self, run_id: str, force: bool = False) -> dict:
+        """Ask the server to judge a finished run with its own credentials and store the `bench` grade. The request
+        carries no input: the server uses its stored suite, seed, noise and answer. Returns `{grader, result, error,
+        scores}`."""
+        return self._call("POST", f"/api/v1/runs/{quote(run_id, safe='')}/judge" + ("?force=true" if force else ""))
+
     def run_scores(self, run_id: str, all_versions: bool = False) -> list[dict]:
         return self._call(
             "GET", f"/api/v1/runs/{quote(run_id, safe='')}/scores" + ("?all_versions=true" if all_versions else "")

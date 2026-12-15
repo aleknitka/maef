@@ -8,9 +8,10 @@ from pathlib import Path
 import pytest
 import yaml
 
+from maef_api import main
 from maef_api.adapters.base import ModelResponse
 from maef_api.bench import code_graders, grade
-from maef_api.bench.judge import Judge, VerdictError, build_judge, parse_verdict
+from maef_api.bench.judge import Judge, VerdictError, parse_verdict
 from maef_api.bench.suites import load_suite, project_suite, suite_ref, suite_warnings
 from maef_api.experiments.cost import estimate, render
 from maef_api.lint import lint_task_suites
@@ -307,13 +308,12 @@ def test_unanswered_question_fails_without_a_judge_call(tmp_path):
     assert (result["passed"], result["failed"]) == (1, 1) and len(judge.adapter.calls) == 1
 
 
-def test_judge_experiment_scores_judge_tokens_apart_from_the_agents(fake):  # noqa: F811
+def test_judge_experiment_scores_judge_tokens_apart_from_the_agents(fake, monkeypatch):  # noqa: F811
     judge_suite(fake.root, repeats=2)
     fake.api.adapter.text = "yes"
     scripted = Scripted(['{"passed": true, "score": 1}', '{"passed": false, "score": 0}'] * 20, tokens=(70, 30))
-    code, _out, err = fake.run(
-        spec=suite_spec(fake, seeds=[0, 1]), judge_factory=lambda fam: build_judge(fam, fake.root, lambda _p: scripted)
-    )
+    monkeypatch.setattr(main, "judge_adapter_factory", lambda _p: scripted)  # the server judges (maef#586)
+    code, _out, err = fake.run(spec=suite_spec(fake, seeds=[0, 1]))
     assert code == 0, err
     assert fake.graded == []  # no container grader for a judge
     detail = fake.client.experiment_get(fake.only_experiment())
@@ -325,15 +325,16 @@ def test_judge_experiment_scores_judge_tokens_apart_from_the_agents(fake):  # no
     assert scores["hidden_pass_rate"]["value"] is not None
 
 
-def test_judge_with_an_unusable_model_stores_an_errored_grade(fake):  # noqa: F811
+def test_judge_with_an_unusable_model_stores_an_errored_grade(fake, monkeypatch):  # noqa: F811
     judge_suite(fake.root)
     fake.api.adapter.text = "yes"
 
-    def refuse(_family):
-        raise ValueError("the judge model cannot be used: CredentialNotAllowed")
+    def refuse(_profile):
+        raise RuntimeError("no key")
 
-    code, _out, err = fake.run(spec=suite_spec(fake, seeds=[0]), judge_factory=refuse)
-    assert code == 0 and "grading failed" in err and "CredentialNotAllowed" in err
+    monkeypatch.setattr(main, "judge_adapter_factory", refuse)
+    code, _out, err = fake.run(spec=suite_spec(fake, seeds=[0]))
+    assert code == 0 and "grading failed" in err and "RuntimeError" in err
 
 
 def test_cost_estimate_includes_judge_calls(fake):  # noqa: F811
