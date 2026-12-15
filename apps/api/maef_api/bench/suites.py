@@ -379,6 +379,11 @@ class FileTaskSuite:
         return grade_answers(text, self.hidden_cases(v))
 
     @property
+    def grader_image(self) -> str | None:
+        """The `image` a `python` or `command` grader runs in; None for the default (the python-sandbox image)."""
+        return self.task.grader.get("image")
+
+    @property
     def judge_spec(self) -> dict | None:
         """`{profile, rubric (text), repeats}` of a judge grader, else None."""
         if not self.judged:
@@ -603,6 +608,8 @@ def suite_ref(family_id: str, root: Path | str | None = None) -> dict | None:
         "cases": len(suite.cases),
         "cases_per_run": suite.cases_per_run,
     }
+    if suite.grader_image:  # the grading image is pinned, so a changed image is a changed manifest
+        ref["grader_image"] = suite.grader_image
     spec = suite.judge_spec
     if spec is not None:  # the judge model profile and the rubric are pinned, so a changed judge is a changed manifest
         raw = profile_bytes(suite.path, spec["profile"])

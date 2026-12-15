@@ -3999,8 +3999,8 @@ A grading result has the same shape as the container graders': `passed`, `failed
 
 | `type` | Passes when | Options |
 |---|---|---|
-| `python` | Your `grade(output, case)` returns `{"passed": true}`. | `file` (required, in the suite folder), `function` (default `grade`), `timeout_s` (per case, default 10, at most 600). |
-| `command` | The command exits 0 in a copy of the agent's workspace. | `run` (required, for example `python -m unittest`), `timeout_s` (required). One case per run: `cases_per_run` must be 1. |
+| `python` | Your `grade(output, case)` returns `{"passed": true}`. | `file` (required, in the suite folder), `function` (default `grade`), `timeout_s` (per case, default 10, at most 600), `image` (see [Custom grading image](#custom-grading-image)). |
+| `command` | The command exits 0 in a copy of the agent's workspace. | `run` (required, for example `python -m unittest`), `timeout_s` (required), `image` (optional). One case per run: `cases_per_run` must be 1. |
 | `judge` | A model's JSON verdict says `passed`. | `profile` (a model profile id, required), `rubric` (a file in the suite folder, required), `repeats` (default 1, at most 9). |
 
 `expected` may be left out of `cases.jsonl` for these three graders.
@@ -4034,7 +4034,8 @@ has no `hidden_pass_rate`. A grading error is never counted as an agent failure.
 **`command`.** For coding tasks. The command runs with `sh -c` in the same kind of container, in a scratch copy of the
 files the agent left in its workspace. Only those files are copied. Your suite folder is not copied, so the command
 must check what the agent wrote. It cannot read a test file you keep next to `task.yaml`. The image is Python 3.12 with
-the standard library and `unittest`. It has no `pytest`, so write `python -m unittest` or a script. Exit 0 passes. Any
+the standard library and `unittest`. It has no `pytest`, so use `python -m unittest` with the default image, or a
+[custom image](#custom-grading-image) that has `pytest`. Exit 0 passes. Any
 other exit fails, and a command that runs past `timeout_s` is killed and fails. Exit codes 125, 126 and 127 mean the
 runtime could not start the command. That is a grading error, not a failed case.
 
@@ -4045,6 +4046,43 @@ grader:
   run: python -c "from solution import add; assert add(2, 3) == 5"
   timeout_s: 30
 ```
+
+#### Custom grading image
+
+The default image has only the Python standard library. A `python` or `command` grader can name its own image with
+`image:` when it needs more, such as `pytest`. For example, a `Containerfile`:
+
+```dockerfile
+FROM python:3.12-slim
+RUN pip install --no-cache-dir pytest==8.3.4
+```
+
+Build it and push it to a registry, then read its digest:
+
+```
+docker build -t registry.example/graders/py-pytest -f Containerfile .
+docker push registry.example/graders/py-pytest
+docker inspect --format '{{index .RepoDigests 0}}' registry.example/graders/py-pytest
+```
+
+With podman, use `podman image inspect --format '{{index .RepoDigests 0}}' IMAGE`. Then reference the digest:
+
+```yaml
+grader:
+  type: command
+  run: python -m pytest -q
+  timeout_s: 60
+  image: registry.example/graders/py-pytest@sha256:<64 hex digits>
+```
+
+The image must be pinned by digest, as sandbox profile images are. `maef task lint` refuses a tag, with a fix hint,
+unless `MAEF_ALLOW_UNPINNED_IMAGES=1` is set (for a local image). `image` is refused for the other grader types. The
+`python` grader runs `python3 -I`, so the image needs `python3` on `PATH`. An image that does not exist or lacks
+`python3` is a grading error, not an agent failure.
+
+The security model does not change: the container has no network, a read-only file system, no capabilities, user
+65534:65534, and the same memory, process and time limits. The image reference is part of the suite digest and is
+recorded in the run manifest (`conditions.task.grader_image`).
 
 **`judge`.** A model reads your rubric, the case and the agent's answer, and returns one JSON object:
 `{"passed": true, "score": 0.8, "reason": "..."}`. The model is the one in `profile`, a profile id from

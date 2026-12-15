@@ -14,6 +14,7 @@ import yaml
 from ..registry import sandbox_profiles_dir
 from ..sandbox import detect_sandbox
 from .code_graders import command_argv, command_result, stage_workspace
+from .task_graders import image_problems
 
 TIMEOUT_SECONDS = 120
 NOT_DELIVERABLES = {"output.md", "transcript.jsonl", "run-manifest.json"}
@@ -25,6 +26,18 @@ def _error(msg: str) -> dict:
 
 def _image() -> str:
     return yaml.safe_load((sandbox_profiles_dir() / "python-sandbox.yaml").read_text(encoding="utf-8"))["image"]
+
+
+def _image_for(cases: list[dict]) -> str:
+    """The suite's own grading image (`grader.image`, checked again here: digest-pinned unless the environment allows
+    tags), else the python-sandbox profile image. Raises ValueError for a refused image."""
+    custom = (cases[0].get("grader") or {}).get("image") if cases else None
+    if custom is None:
+        return _image()
+    problems = image_problems(custom)
+    if problems:
+        raise ValueError(problems[0])
+    return custom
 
 
 def _mount_opts() -> str:
@@ -58,7 +71,7 @@ def run_grader(grader_source: str, cases: list[dict], artifacts_dir: Path) -> di
         binary = shutil.which(sandbox.runtime) if sandbox else None
         if not sandbox or not binary:
             return _error("no podman or docker available")
-        runtime, image = sandbox.runtime, _image()
+        runtime, image = sandbox.runtime, _image_for(cases)
         with tempfile.TemporaryDirectory(prefix="maef-grade-") as tmp:
             work, grader = Path(tmp) / "work", Path(tmp) / "grader"
             for d in (Path(tmp), work, grader):
@@ -147,7 +160,12 @@ def parse_output(stdout: str, stderr: str, returncode: int, total: int) -> dict:
                 if key in data:
                     out[key] = data[key]
             return out
-    return _error(f"no result line from the grader (exit {returncode}): {stderr.strip()[-300:]}")
+    hint = (
+        " (the container could not start the grader: does the image exist and have python3 on PATH?)"
+        if returncode in (125, 126, 127)
+        else ""
+    )
+    return _error(f"no result line from the grader (exit {returncode}){hint}: {stderr.strip()[-300:]}")
 
 
 def _rm(binary: str, runtime: str, name: str) -> None:

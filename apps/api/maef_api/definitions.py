@@ -87,6 +87,7 @@ class TaskSuitePin(BaseModel):
     cases: int
     cases_per_run: int = 1
     judge: JudgePin | None = None
+    grader_image: str | None = None  # the custom image of a python or command grader; None for the default
 
 
 class PinnedDefinition(BaseModel):
