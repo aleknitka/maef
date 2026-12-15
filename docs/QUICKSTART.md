@@ -84,6 +84,20 @@ and `report` prints the Markdown report.
   one repeat you will usually see `insufficient data` - MAEF refusing to call a winner on too little data. Grow
   `seeds` and `repeats` when you want an answer.
 
+## 5. Ask your own question
+
+`maef experiment new` writes the spec for you. Name the agent, the question, the task and the size with flags:
+
+```text
+uv run maef experiment new --agent hello --question skill --skill NAME --task capitals --size smoke
+```
+
+`NAME` is the skill to test. The command writes `experiments/<name>.yaml` and checks it.
+
+Run it with no flags in a terminal and it asks each question in turn. Before it runs anything, it shows the run
+count, the cost estimate and the lint result, then asks for confirmation. Pass `--yes` to run without asking, or
+`--no-run` to write the spec only.
+
 To test on your own problem, see [Bring your own task](TASKS.md).
 
 Next: [CONCEPTS.md](CONCEPTS.md) for the words, [MANUAL.md](MANUAL.md) for everything else.
