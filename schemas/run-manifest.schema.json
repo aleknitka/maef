@@ -132,6 +132,13 @@
       "additionalProperties": false,
       "description": "A component the agent uses (A.1): its identity is `digest`; `source` is the reference as written in agent.yaml\nand `path` the project-relative folder it was read from (a local component).",
       "properties": {
+        "contributes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Contributes",
+          "type": "array"
+        },
         "digest": {
           "title": "Digest",
           "type": "string"
@@ -318,6 +325,13 @@
           ],
           "default": null,
           "title": "Framework Version"
+        },
+        "hooks_not_run": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Hooks Not Run",
+          "type": "array"
         },
         "image": {
           "anyOf": [

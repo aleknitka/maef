@@ -493,3 +493,23 @@ def test_two_container_runtimes_differ_only_in_the_runtime_fields():
     _digest, sections = digest_conditions(one)
     _other, other_sections = digest_conditions(two)
     assert {k for k in sections if sections[k] != other_sections[k]} == {"environment"}
+
+
+def test_plugin_hooks_are_recorded_as_not_run():
+    """2.9: only the Claude Code harness runs plugin hooks; the manifest says which ones did not run, and a
+    run without hook-bearing plugins is unchanged."""
+    from helpers import repin
+    from maef_api.components import ResolvedComponent
+
+    hook = ResolvedComponent(
+        kind="plugin",
+        name="bundle",
+        version="1.0.0",
+        digest="sha256:" + "a" * 64,
+        source="plugin/bundle@1.0.0",
+        contributes=["hooks"],
+    )
+    plain = build_conditions(**inputs())
+    assert plain.harness.hooks_not_run == [] and "hooks_not_run" not in plain.model_dump(mode="json")["harness"]
+    hooked = build_conditions(**{**inputs(), "pinned": repin(inputs()["pinned"], components=[hook])})
+    assert hooked.harness.hooks_not_run == ["bundle"]

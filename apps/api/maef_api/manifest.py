@@ -69,6 +69,9 @@ class ComponentConditions(_Strict):
     digest: str
     source: str
     path: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    # What a plugin contributes (2.9): `skill:<path>`, `mcp:<id>@<version>`, `prompt:<path>`, `hooks`.
+    # Omitted when empty, so every other component record keeps its digest.
+    contributes: list[str] = Field(default_factory=list, exclude_if=lambda v: not v)
 
 
 class AgentConditions(_Strict):
@@ -166,6 +169,9 @@ class HarnessConditions(_Strict):
     # `image_digest` is None for an image referenced by tag only; `options` is the agent's runtime.harness_options.
     image: str | None = Field(default=None, exclude_if=lambda v: v is None)
     image_digest: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    # Plugin hooks that were not run: only the Claude Code harness runs them. Omitted when empty, so a
+    # manifest without hook-bearing plugins keeps the digest it always had.
+    hooks_not_run: list[str] = Field(default_factory=list, exclude_if=lambda v: not v)
     image_pinned: bool | None = Field(default=None, exclude_if=lambda v: v is None)
     framework: str | None = Field(default=None, exclude_if=lambda v: v is None)
     framework_version: str | None = Field(default=None, exclude_if=lambda v: v is None)
@@ -439,6 +445,11 @@ def build_conditions(
             skills_mode=agent.runtime.skills_mode,
             exec_timeout_seconds=limits[0],
             max_tool_result_bytes=limits[1],
+            hooks_not_run=(
+                [r.name for r in pinned.components if r.kind == "plugin" and "hooks" in r.contributes]
+                if agent.runtime.harness != "claude-code"
+                else []
+            ),
             **_external_harness(agent.runtime.harness, agent.runtime.harness_options),
         ),
         environment=env if env is not None else environment(used_container),
