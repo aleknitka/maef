@@ -79,7 +79,9 @@ fails when the table differs from the CLI output.
 <!-- metrics:begin -->
 | name | version | group | unit | better | description |
 | --- | --- | --- | --- | --- | --- |
+| `grader_score` | 1 | outcome | ratio | higher | Mean score (0 to 1) a python or judge grader gave the run's cases; pass/fail cases score 1 or 0. |
 | `hidden_pass_rate` | 2 | outcome | ratio | higher | Hidden test cases passed / checked, from the `bench` grade; not applicable to an infrastructure loss. |
+| `judge_agreement` | 1 | outcome | ratio | higher | Share of repeated judge calls that agreed with the majority verdict, averaged over cases: judge noise. |
 | `success` | 2 | outcome | 1/0 | higher | 1 when the run ended succeeded, else 0; not applicable to an infrastructure loss. |
 | `tdd_cycle_size` | 1 | process | edits | - | Mean number of file-writing commands between consecutive test runs (smaller steps are more TDD-like). |
 | `test_first` | 1 | process | 1/0 | higher | 1 when the transcript shows tests written first, seen failing, then passing; else 0 (was tdd_verdict_ok). |
@@ -87,6 +89,8 @@ fails when the table differs from the CLI output.
 | `test_runs_empty` | 1 | process | count | lower | Test runs that collected 0 tests (neither red nor green). |
 | `cost_usd` | 1 | efficiency | usd | lower | The provider-reported cost when any usage event carried one, else priced from the model profile. |
 | `duration_seconds` | 1 | efficiency | seconds | lower | Seconds from the run's creation to its finish. |
+| `judge_cost_usd` | 1 | efficiency | usd | lower | Cost of the judge model's calls grading this run (provider cost or profile pricing); not the agent's cost. |
+| `judge_tokens_total` | 1 | efficiency | tokens | lower | Input plus output tokens of the judge model's calls grading this run; the agent's own tokens_total excludes them. |
 | `model_latency_p50` | 1 | efficiency | seconds | lower | Median model call latency (nearest-rank percentile of model.response latency_ms). |
 | `model_latency_p95` | 1 | efficiency | seconds | lower | 95th percentile model call latency (nearest-rank percentile of model.response latency_ms). |
 | `reasoning_share` | 1 | efficiency | ratio | - | Reasoning tokens / output tokens. |

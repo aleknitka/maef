@@ -440,6 +440,43 @@
       "type": "object"
     },
     "JsonValue": {},
+    "JudgeConditions": {
+      "additionalProperties": false,
+      "description": "The judge model and rubric a suite with a `judge` grader grades with (B.4).",
+      "properties": {
+        "profile_digest": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Profile Digest"
+        },
+        "profile_id": {
+          "title": "Profile Id",
+          "type": "string"
+        },
+        "repeats": {
+          "title": "Repeats",
+          "type": "integer"
+        },
+        "rubric_digest": {
+          "title": "Rubric Digest",
+          "type": "string"
+        }
+      },
+      "required": [
+        "profile_id",
+        "profile_digest",
+        "rubric_digest",
+        "repeats"
+      ],
+      "title": "JudgeConditions",
+      "type": "object"
+    },
     "ManifestContext": {
       "additionalProperties": false,
       "description": "Stored with the manifest but not digested: it differs between otherwise identical runs.",
@@ -787,7 +824,7 @@
     },
     "TaskConditions": {
       "additionalProperties": false,
-      "description": "The task suite from files (B.1) an experiment run's task came from, pinned by content digest.",
+      "description": "The task suite from files (B.1) an experiment run's task came from, pinned by content digest. For a suite\ngraded by code or a judge (B.4) the grader files are part of `digest`; a judge adds `judge`.",
       "properties": {
         "cases": {
           "title": "Cases",
@@ -800,6 +837,17 @@
         "digest": {
           "title": "Digest",
           "type": "string"
+        },
+        "judge": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/JudgeConditions"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "suite": {
           "title": "Suite",

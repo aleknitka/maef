@@ -328,4 +328,6 @@ def lint_task_suites(root: Path | str) -> list[Finding]:
         for name, message in report.problems:
             path = f"tasks/{report.name}/{name}" if name else f"tasks/{report.name}"
             out.append(Finding(path=path, message=message))
+        for message in report.warnings:
+            out.append(Finding(path=f"tasks/{report.name}/task.yaml", message=message, severity="warning"))
     return out

@@ -16,6 +16,7 @@ The estimate rests on one of four bases per arm, from best to worst:
 
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
+from pathlib import Path
 from typing import Literal
 
 from ..bench.suites import require_family
@@ -121,6 +122,7 @@ class Estimate:
     arms: list[ArmEstimate]
     total_usd: float | None  # None when any arm's price is unknown
     notes: list[str] = field(default_factory=list)
+    judge_usd: float | None = None  # the part of total_usd that is judge model calls (suite graded by a judge)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -181,7 +183,45 @@ def estimate(
             f"history (at least {MIN_HISTORY} finished runs of the same agent and profile) gives a closer figure"
         )
     total = None if any(e.usd is None for e in entries) else sum(e.usd or 0.0 for e in entries)
-    return Estimate(entries, total, notes)
+    judge_usd = _judge_usd(spec, runs, notes)
+    if judge_usd is not None and total is not None:
+        total += judge_usd
+    elif judge_usd is None and _judge_spec(spec) is not None:
+        total = None
+    return Estimate(entries, total, notes, judge_usd)
+
+
+def _judge_spec(spec: ExperimentSpec) -> dict | None:
+    family = require_family(spec.task.family, spec._root)
+    return getattr(family, "judge_spec", None)
+
+
+def _judge_usd(spec: ExperimentSpec, runs: int, notes: list[str]) -> float | None:
+    """The judge's share of the estimate when the suite is graded by a judge model: one call per case answered, times
+    `repeats`. Input is the rubric, the case and an answer at the grader's cap, output the judge's output cap, all
+    at the profile's dearest price: an upper bound. None when the suite has no judge or the price is unknown."""
+    from ..bench.judge import JUDGE_MAX_OUTPUT_TOKENS, SYSTEM
+    from ..registry import ModelProfileRegistry
+
+    judge = _judge_spec(spec)
+    if judge is None or spec._root is None:
+        return None
+    family = require_family(spec.task.family, spec._root)
+    notes.append(
+        f"judge grading adds model calls (profile {judge['profile']}, repeats {judge['repeats']}); "
+        "it is noisy, and its tokens are counted apart from the agent's"
+    )
+    profile = ModelProfileRegistry(Path(spec._root) / "model-profiles").get_profile(judge["profile"])
+    if profile is None or price_kind(profile) == "unknown":
+        notes.append(f"judge profile {judge['profile']} has no pricing, so the judge's cost is unknown")
+        return None
+    price = max_price_per_mtok(profile) or 0.0
+    from ..bench.task_graders import MAX_ANSWER_CHARS
+
+    in_tokens = (len(SYSTEM) + len(judge["rubric"]) + _task_bytes(spec) + MAX_ANSWER_CHARS) // 4 + 200
+    out_tokens = min(profile.max_output_tokens, JUDGE_MAX_OUTPUT_TOKENS)
+    calls = runs * family.cases_per_run * judge["repeats"]
+    return calls * (in_tokens + out_tokens) * price / 1_000_000
 
 
 def _usd(value: float) -> str:
@@ -203,8 +243,10 @@ def render(est: Estimate) -> str:
                 + f"{_usd(e.usd)} (basis: {e.basis}; {_usd(e.usd_per_run)} per run, "
                 + f"{tokens.get('input', 0)} in / {tokens.get('output', 0)} out tokens per run)"
             )
+    if est.judge_usd is not None:
+        lines.append(f"  judge model calls: up to {_usd(est.judge_usd)} (included in the total)")
     if est.total_usd is None:
-        lines.append("total: unknown (an arm has no price)")
+        lines.append("total: unknown (an arm or the judge has no price)")
     else:
         lines.append(f"total: {_usd(est.total_usd)}")
     lines.extend(f"note: {n}" for n in est.notes)

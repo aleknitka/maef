@@ -19,7 +19,7 @@ docs-llm:
 test:
 	uv run pytest -q
 test-oci:
-	MAEF_ALLOW_UNPINNED_IMAGES=1 uv run pytest -q -m oci tests/test_sandbox_oci.py tests/test_harness_oci.py
+	MAEF_ALLOW_UNPINNED_IMAGES=1 uv run pytest -q -m oci tests/test_sandbox_oci.py tests/test_harness_oci.py tests/test_task_graders_code.py
 test-registry:
 	uv run pytest -q -m registry
 test-pg:
