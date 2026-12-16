@@ -586,20 +586,23 @@ def run_states() -> Diagram:
                         Node("failed", "failed", ["budget · error · lost"], "isolated"),
                         Node("succeeded", "succeeded", ["reason: completed"], "worker"),
                     ],
+                ]
+            ),
+            Row(
+                [
                     [
                         Node(
                             "reasons",
                             "failed carries a reason",
                             [
-                                "tokens_exhausted · turns_exhausted",
-                                "duration_exhausted · output_truncated",
-                                "model_error:… · worker_lost",
+                                "tokens_exhausted · turns_exhausted · duration_exhausted",
+                                "output_truncated · model_error:… · worker_lost",
                             ],
                             "plain",
                         )
-                    ],
+                    ]
                 ]
-            )
+            ),
         ],
         groups=[Group("PRIMARY PHASES", 0, 0, row=0), Group("TERMINAL OUTCOMES", 1, 1, row=0)],
         edges=[

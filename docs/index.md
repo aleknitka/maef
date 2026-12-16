@@ -5,6 +5,20 @@ MAEF runs specialist AI agents for you, safely and within a budget, on your own 
 **New here?** [QUICKSTART.md](QUICKSTART.md) goes from a clone to your first experiment in about 10 minutes, then
 the [user manual](MANUAL.md) covers first runs and everyday workflows.
 
+## What people use MAEF for
+
+- **Answering "did my change help?"** - you edited a prompt, a skill, a model setting or the model itself. MAEF runs
+  both versions on the same noisy tasks and says whether the difference is real or luck. Start with the
+  [cookbook](COOKBOOK.md).
+- **Measuring an agent before trusting it** - benchmarks with seeded noise and hidden grading, so an agent cannot
+  pass by memorising the examples.
+- **Running specialist agents safely** - one agent per job, pinned by git revision and digest, in a sealed container
+  with a token budget and a full record of what it did. `maef run <agent> "..."`.
+- **Delegating from a coding assistant** - Claude Code or Codex hand a task to an agent through `maef mcp`, without
+  loading the agent's tools or secrets into the assistant.
+- **Working offline or in private** - a file database, a local artifact folder, local models (Ollama, LM Studio) and
+  containers: nothing leaves the machine unless you point it at a hosted model.
+
 ## The short map
 
 | If you want to... | Read |

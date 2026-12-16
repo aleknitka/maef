@@ -901,6 +901,8 @@ when a step fails or you press Ctrl-C. A run of 9 costs about $0.10.
 
 # Budgets, monitoring and observability
 
+How a run's tokens are counted, capped and traced: the budget model, what the ledger records, and what is exported.
+
 ## Budget model
 The unit is the integer token (`input_tokens + output_tokens` as the provider reports them). A run has three ceilings: `max_tokens`, `max_duration_seconds` and `max_turns` (`models.py` `Budget`). A request can only tighten the agent's ceiling, never raise it (`BudgetOverride`, `runs.py`). There is no per-tool, USD, CPU-second, storage or network ceiling; `cost_usd` is provider-reported information and the ledger never reads it for admission.
 
@@ -969,10 +971,11 @@ Implemented: live event stream over SSE (`GET /api/v1/runs/{id}/events`), run li
 
 # Components
 
-Status: implemented in A.1 (maef#475), the lock file in A.2 (maef#476) and the OCI registry in A.4
-(maef#477). The design is in [AGENTS_AS_CODE.md](AGENTS_AS_CODE.md). This page covers the component format,
-the digests, how an agent references components, what a run records, the lock file, and how to push and pull
-components. Plan/apply (A.3) is not built.
+A component is a reusable piece of agent setup - a skill, a prompt, a plugin, an MCP server definition, a model
+profile or a sandbox profile - kept in its own folder with a name and a version. An agent references components
+instead of copying files, and a component's identity is the sha256 of its content: `name@version` is only a label,
+the digest is the truth. This page covers the format, the digests, how an agent references them, what a run
+records, the lock file, and how to push and pull them to a registry.
 
 A component is a versioned, content-addressed piece an agent is composed of. Code: `apps/api/maef_api/components.py`.
 
@@ -1882,10 +1885,11 @@ alpha; or there are too few instances (under 6, no comparison can reach `better`
 
 # Harnesses: Deep Agents and AWS Strands
 
-Draft, 2026-11-26. How MAEF runs agents built with other frameworks, starting with
-[LangChain Deep Agents](https://docs.langchain.com/oss/python/deepagents/overview) (`deepagents`, MIT, 0.7.41) and
-[AWS Strands Agents](https://strandsagents.com/) (`strands-agents`, Apache-2.0, 1.65.0). This expands package 3.6
-of [PLAN_OF_ACTION.md](PLAN_OF_ACTION.md).
+How MAEF runs agents built with other frameworks - [LangChain Deep Agents](https://docs.langchain.com/oss/python/deepagents/overview) (`deepagents`, MIT) and
+[AWS Strands Agents](https://strandsagents.com/) (`strands-agents`, Apache-2.0) - inside its own sandbox, budget
+and ledger. A *harness* is the loop that talks to the model; MAEF's own loop is the default (`maef`), and an
+external harness runs the same agent in a container instead. This page covers what each harness is, when to use
+one, and how they are configured.
 
 ## Status
 
@@ -3401,6 +3405,9 @@ More: [BUDGETS_OBSERVABILITY.md](BUDGETS_OBSERVABILITY.md).
 
 # Threat model and security requirements
 
+What MAEF protects, how, and what it does not protect yet. The controls are described as the code implements them;
+"not implemented" means the requirement stands but nothing enforces it today.
+
 ## Trust boundaries
 (1) Browser -> control-plane API; (2) control plane -> worker; (3) worker -> sandbox; (4) sandbox -> model endpoint/tool/MCP; (5) worker -> artifact store; (6) untrusted Git/skill/tool source -> runtime.
 
@@ -3471,7 +3478,7 @@ Fetch server. Anything an agent can fetch is also a place it can send data (a UR
 # Statistics
 
 How MAEF compares two agent arms on one metric, what each number means, and how to recompute it. The code is
-`apps/api/maef_api/experiments/stats.py`: pure functions, standard library only. Roadmap task 4.3.
+`apps/api/maef_api/experiments/stats.py`: pure functions, standard library only.
 
 Every number below comes from that module. Where this page says "the code does X", the module docstring and the
 tests in `tests/test_experiment_stats.py` say the same thing.
@@ -4403,6 +4410,20 @@ MAEF runs specialist AI agents for you, safely and within a budget, on your own 
 
 **New here?** [QUICKSTART.md](QUICKSTART.md) goes from a clone to your first experiment in about 10 minutes, then
 the [user manual](MANUAL.md) covers first runs and everyday workflows.
+
+## What people use MAEF for
+
+- **Answering "did my change help?"** - you edited a prompt, a skill, a model setting or the model itself. MAEF runs
+  both versions on the same noisy tasks and says whether the difference is real or luck. Start with the
+  [cookbook](COOKBOOK.md).
+- **Measuring an agent before trusting it** - benchmarks with seeded noise and hidden grading, so an agent cannot
+  pass by memorising the examples.
+- **Running specialist agents safely** - one agent per job, pinned by git revision and digest, in a sealed container
+  with a token budget and a full record of what it did. `maef run <agent> "..."`.
+- **Delegating from a coding assistant** - Claude Code or Codex hand a task to an agent through `maef mcp`, without
+  loading the agent's tools or secrets into the assistant.
+- **Working offline or in private** - a file database, a local artifact folder, local models (Ollama, LM Studio) and
+  containers: nothing leaves the machine unless you point it at a hosted model.
 
 ## The short map
 

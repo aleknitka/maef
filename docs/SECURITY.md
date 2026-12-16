@@ -1,5 +1,8 @@
 # Threat model and security requirements
 
+What MAEF protects, how, and what it does not protect yet. The controls are described as the code implements them;
+"not implemented" means the requirement stands but nothing enforces it today.
+
 ## Trust boundaries
 (1) Browser -> control-plane API; (2) control plane -> worker; (3) worker -> sandbox; (4) sandbox -> model endpoint/tool/MCP; (5) worker -> artifact store; (6) untrusted Git/skill/tool source -> runtime.
 

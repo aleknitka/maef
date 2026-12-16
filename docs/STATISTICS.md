@@ -1,7 +1,7 @@
 # Statistics
 
 How MAEF compares two agent arms on one metric, what each number means, and how to recompute it. The code is
-`apps/api/maef_api/experiments/stats.py`: pure functions, standard library only. Roadmap task 4.3.
+`apps/api/maef_api/experiments/stats.py`: pure functions, standard library only.
 
 Every number below comes from that module. Where this page says "the code does X", the module docstring and the
 tests in `tests/test_experiment_stats.py` say the same thing.

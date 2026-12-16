@@ -1,5 +1,7 @@
 # Budgets, monitoring and observability
 
+How a run's tokens are counted, capped and traced: the budget model, what the ledger records, and what is exported.
+
 ## Budget model
 The unit is the integer token (`input_tokens + output_tokens` as the provider reports them). A run has three ceilings: `max_tokens`, `max_duration_seconds` and `max_turns` (`models.py` `Budget`). A request can only tighten the agent's ceiling, never raise it (`BudgetOverride`, `runs.py`). There is no per-tool, USD, CPU-second, storage or network ceiling; `cost_usd` is provider-reported information and the ledger never reads it for admission.
 

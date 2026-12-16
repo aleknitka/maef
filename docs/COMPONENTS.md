@@ -1,9 +1,10 @@
 # Components
 
-Status: implemented in A.1 (maef#475), the lock file in A.2 (maef#476) and the OCI registry in A.4
-(maef#477). The design is in [AGENTS_AS_CODE.md](AGENTS_AS_CODE.md). This page covers the component format,
-the digests, how an agent references components, what a run records, the lock file, and how to push and pull
-components. Plan/apply (A.3) is not built.
+A component is a reusable piece of agent setup - a skill, a prompt, a plugin, an MCP server definition, a model
+profile or a sandbox profile - kept in its own folder with a name and a version. An agent references components
+instead of copying files, and a component's identity is the sha256 of its content: `name@version` is only a label,
+the digest is the truth. This page covers the format, the digests, how an agent references them, what a run
+records, the lock file, and how to push and pull them to a registry.
 
 A component is a versioned, content-addressed piece an agent is composed of. Code: `apps/api/maef_api/components.py`.
 
