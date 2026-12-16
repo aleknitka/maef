@@ -164,6 +164,11 @@ as a project: run `maef` from it or any subfolder, or set `MAEF_HOME`. Then foll
   (cached and reasoning included), latency, provider and reported cost; optionally a full transcript of the run.
 - **Benchmarks that resist memorisation** (`maef bench`): well-known tasks with seeded noise (changed rules, numbers
   and names), graded by hidden tests, with a test-driven-development trace of how the agent worked.
+- **Your own tasks** (`maef task`): task suites from a CSV/JSONL table, an Inspect AI task, or plain files, with
+  built-in, code and model-judge graders - so agents are compared on your problem, not a toy one.
+- **Reusable agent parts** (`maef component`, `maef agent`): versioned skills, prompts, plugins, MCP servers, model
+  and sandbox profiles with content digests and a lock file, pushed or pulled as OCI artifacts; releases with
+  promote, tag, a regression gate and portable bundles.
 - **Storage choices**: SQLite or Postgres for the log; a local folder or S3-compatible storage for results.
 
 Not done yet: workers on a *second* machine (planned next), and the web Studio still lacks login support.
@@ -177,6 +182,8 @@ Not done yet: workers on a *second* machine (planned next), and the web Studio s
 | [docs/MANUAL.md](docs/MANUAL.md) | The user manual: first run, workflows, CLI, troubleshooting |
 | [docs/RUNNING.md](docs/RUNNING.md) | Every setup option: models, containers, Postgres, S3, tokens, TUI |
 | [docs/STATISTICS.md](docs/STATISTICS.md) | How arms are compared: paired intervals, effect sizes, p-values and verdicts |
+| [docs/TASKS.md](docs/TASKS.md) | Bring your own task: the suite format, graders, and importing a dataset or an Inspect AI task |
+| [docs/COOKBOOK.md](docs/COOKBOOK.md) | Six worked examples, each starting from a question |
 | [packages/contracts/CONTRACTS.md](packages/contracts/CONTRACTS.md) | Exact file and API formats |
 
 Everything else - architecture, security, components, budgets, benchmarks, harnesses - is at
