@@ -25,6 +25,22 @@ export interface RunRecord {
   finished_at: string | null; cancel_requested: boolean
 }
 export interface RunEvent { seq: number; type: string; ts: string; payload: unknown }
+export interface ExperimentHeadline { metric: string; arm: string; baseline: string; diff: number; verdict: string }
+export interface ExperimentRecord {
+  id: string; spec_id: string; question: string; status: string; stop_reason: string | null
+  ceiling_usd: number | null; created_at: string; counts: Record<string, number>
+}
+export interface ExperimentListItem extends ExperimentRecord {
+  arm_count: number; run_count: number; headline: ExperimentHeadline | null
+}
+export interface ArmProgress { done: number; in_flight: number; queued: number; lost: number; abandoned: number }
+export interface ExperimentSpend {
+  spent_usd: number; reserved_usd: number | null; ceiling_usd: number | null; reserved_tokens_in_flight?: number
+}
+export interface ExperimentProgress { by_arm: Record<string, ArmProgress>; total: number; done: number }
+export interface ExperimentDetail extends ExperimentRecord {
+  spend: ExperimentSpend; progress: ExperimentProgress; eta_seconds: number | null
+}
 export interface ArtifactRef { digest: string; size: number; mime: string; name: string }
 
 export class ApiError extends Error {
@@ -70,6 +86,9 @@ export interface Api {
   submit(agentId: string, instruction: string, budget?: BudgetOverride): Promise<{ run_id: string; status: string }>
   runs(): Promise<RunRecord[]>
   run(id: string): Promise<RunRecord>
+  experiments(): Promise<ExperimentListItem[]>
+  experiment(id: string): Promise<ExperimentDetail>
+  stopExperiment(id: string): Promise<ExperimentRecord>
   cancel(id: string): Promise<{ outcome: string }>
   artifacts(id: string): Promise<ArtifactRef[]>
   download(digest: string): Promise<Uint8Array>
@@ -169,6 +188,9 @@ export function createApi(baseUrl: string = DEFAULT_URL, fetchImpl: typeof fetch
     submit: (a, i, b) => json("POST", "/api/v1/runs", runBody(a, i, b)),
     runs: () => json("GET", "/api/v1/runs"),
     run: (id) => json("GET", `/api/v1/runs/${enc(id)}`),
+    experiments: () => json("GET", "/api/v1/experiments"),
+    experiment: (id) => json("GET", `/api/v1/experiments/${enc(id)}`),
+    stopExperiment: (id) => json("POST", `/api/v1/experiments/${enc(id)}/stop`),
     cancel: (id) => json("POST", `/api/v1/runs/${enc(id)}/cancel`),
     artifacts: (id) => json("GET", `/api/v1/runs/${enc(id)}/artifacts`),
     async download(digest) {
