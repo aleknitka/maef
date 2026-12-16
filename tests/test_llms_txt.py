@@ -25,6 +25,7 @@ UNPUBLISHED = {
     "ENTERPRISE_SDLC_REPORT.md",
     "HARNESS_SENSITIVITY.md",
     "HER_BENCH.md",
+    "DSPY.md",
     "HARBOR.md",
     "INSPECT.md",
     "M1_PLAN.md",
