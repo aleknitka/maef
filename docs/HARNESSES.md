@@ -1,8 +1,8 @@
-# Harnesses: Deep Agents and AWS Strands
+# Harnesses: other agent frameworks
 
-How MAEF runs agents built with other frameworks - [LangChain Deep Agents](https://docs.langchain.com/oss/python/deepagents/overview) (`deepagents`, MIT) and
-[AWS Strands Agents](https://strandsagents.com/) (`strands-agents`, Apache-2.0) - inside its own sandbox, budget
-and ledger. A *harness* is the loop that talks to the model; MAEF's own loop is the default (`maef`), and an
+How MAEF runs agents built with other frameworks - [LangChain Deep Agents](https://docs.langchain.com/oss/python/deepagents/overview) (`deepagents`, MIT),
+[AWS Strands Agents](https://strandsagents.com/) (`strands-agents`, Apache-2.0), Claude Code and the Codex CLI -
+inside its own sandbox, budget and ledger. A *harness* is the loop that talks to the model; MAEF's own loop is the default (`maef`), and an
 external harness runs the same agent in a container instead. This page covers what each harness is, when to use
 one, and how they are configured.
 

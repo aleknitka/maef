@@ -12,6 +12,9 @@ the [user manual](MANUAL.md) covers first runs and everyday workflows.
   [cookbook](COOKBOOK.md).
 - **Measuring an agent before trusting it** - benchmarks with seeded noise and hidden grading, so an agent cannot
   pass by memorising the examples.
+- **Using the tasks you already have** - a table of questions (CSV or JSONL) or an existing Inspect AI
+  benchmark becomes a MAEF task suite (`maef task import`), so agents are compared on real benchmarks, not a toy
+  example. See [TASKS.md](TASKS.md).
 - **Running specialist agents safely** - one agent per job, pinned by git revision and digest, in a sealed container
   with a token budget and a full record of what it did. `maef run <agent> "..."`.
 - **Delegating from a coding assistant** - Claude Code or Codex hand a task to an agent through `maef mcp`, without

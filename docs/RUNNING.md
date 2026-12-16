@@ -196,9 +196,10 @@ maef artifacts <run-id>
 maef get sha256:<digest> -o out.bin          # downloads and checks the fingerprint
 ```
 
-**Terminal UI:** `cd apps/tui && bun install` once, then `make tui`. Keys: `1`/`2`/`3` agents, new run, runs;
-`Enter` select; in a new run `Tab` next field, `ctrl+p` preview, `ctrl+s` submit; in a run `c` cancel, `r` result,
-`a` artifacts; `Esc` back; `q` quit. Works over SSH and in WSL2, macOS and Linux terminals.
+**Terminal UI:** `cd apps/tui && bun install` once, then `make tui`. Keys: `1`/`2`/`3`/`4` agents, new run, runs,
+experiments; `Enter` select; in a new run `Tab` next field, `ctrl+p` preview, `ctrl+s` submit; in a run `c` cancel,
+`r` result, `a` artifacts; in an experiment `s` stop (it asks first); `Esc` back; `q` quit. Works over SSH and in
+WSL2, macOS and Linux terminals.
 
 **HTTP:** the API is documented at http://127.0.0.1:8765/docs. Live events are server-sent events:
 

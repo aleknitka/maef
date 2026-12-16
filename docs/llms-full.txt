@@ -1883,11 +1883,11 @@ alpha; or there are too few instances (under 6, no comparison can reach `better`
 
 # Source: docs/HARNESSES.md
 
-# Harnesses: Deep Agents and AWS Strands
+# Harnesses: other agent frameworks
 
-How MAEF runs agents built with other frameworks - [LangChain Deep Agents](https://docs.langchain.com/oss/python/deepagents/overview) (`deepagents`, MIT) and
-[AWS Strands Agents](https://strandsagents.com/) (`strands-agents`, Apache-2.0) - inside its own sandbox, budget
-and ledger. A *harness* is the loop that talks to the model; MAEF's own loop is the default (`maef`), and an
+How MAEF runs agents built with other frameworks - [LangChain Deep Agents](https://docs.langchain.com/oss/python/deepagents/overview) (`deepagents`, MIT),
+[AWS Strands Agents](https://strandsagents.com/) (`strands-agents`, Apache-2.0), Claude Code and the Codex CLI -
+inside its own sandbox, budget and ledger. A *harness* is the loop that talks to the model; MAEF's own loop is the default (`maef`), and an
 external harness runs the same agent in a container instead. This page covers what each harness is, when to use
 one, and how they are configured.
 
@@ -2508,9 +2508,10 @@ maef artifacts <run-id>
 maef get sha256:<digest> -o out.bin          # downloads and checks the fingerprint
 ```
 
-**Terminal UI:** `cd apps/tui && bun install` once, then `make tui`. Keys: `1`/`2`/`3` agents, new run, runs;
-`Enter` select; in a new run `Tab` next field, `ctrl+p` preview, `ctrl+s` submit; in a run `c` cancel, `r` result,
-`a` artifacts; `Esc` back; `q` quit. Works over SSH and in WSL2, macOS and Linux terminals.
+**Terminal UI:** `cd apps/tui && bun install` once, then `make tui`. Keys: `1`/`2`/`3`/`4` agents, new run, runs,
+experiments; `Enter` select; in a new run `Tab` next field, `ctrl+p` preview, `ctrl+s` submit; in a run `c` cancel,
+`r` result, `a` artifacts; in an experiment `s` stop (it asks first); `Esc` back; `q` quit. Works over SSH and in
+WSL2, macOS and Linux terminals.
 
 **HTTP:** the API is documented at http://127.0.0.1:8765/docs. Live events are server-sent events:
 
@@ -4444,6 +4445,9 @@ the [user manual](MANUAL.md) covers first runs and everyday workflows.
   [cookbook](COOKBOOK.md).
 - **Measuring an agent before trusting it** - benchmarks with seeded noise and hidden grading, so an agent cannot
   pass by memorising the examples.
+- **Using the tasks you already have** - a table of questions (CSV or JSONL) or an existing Inspect AI
+  benchmark becomes a MAEF task suite (`maef task import`), so agents are compared on real benchmarks, not a toy
+  example. See [TASKS.md](TASKS.md).
 - **Running specialist agents safely** - one agent per job, pinned by git revision and digest, in a sealed container
   with a token budget and a full record of what it did. `maef run <agent> "..."`.
 - **Delegating from a coding assistant** - Claude Code or Codex hand a task to an agent through `maef mcp`, without
