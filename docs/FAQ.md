@@ -28,6 +28,14 @@ Yes. `maef demo` needs no network at all. With a local model server and a local 
 experiments; the API and the worker run on your machine. Containers (for agents that use MCP servers) are driven through
 podman or docker, also locally ([RUNNING](RUNNING.md)).
 
+## Can I use my own tasks?
+
+Yes. A task suite is a folder in `tasks/` with a `task.yaml` and a `cases.jsonl`, and `maef task import` builds one from a CSV/JSONL table or from an existing Inspect AI task (`--inspect`). Graders can be built-in (`exact`, `contains`, `regex`, `number`, `choice`, `json_fields`), code (`python`, `command`) or a model judge ([TASKS](TASKS.md)).
+
+## Can I run an agent built with another framework?
+
+Yes: Deep Agents, AWS Strands, Claude Code and the Codex CLI run as harness arms inside MAEF's sandbox, budget and ledger, with every model call through MAEF's proxy ([HARNESSES](HARNESSES.md)).
+
 ## Does it run on Windows?
 
 Use WSL2. The code runs on Linux, WSL2 and macOS ([ARCHITECTURE](ARCHITECTURE.md)). If Ollama or LM Studio runs on Windows
