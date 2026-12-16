@@ -1,6 +1,6 @@
 # Running MAEF
 
-This is the full setup reference. For the five-minute version, see the [README](../README.md#quick-start-no-cloud-account).
+This is the full setup reference. For the five-minute version, see the [README](QUICKSTART.md).
 For how the parts fit together, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
 - [1. Install](#1-install)
@@ -240,7 +240,7 @@ maef run tdd-engineer@no-python-skill "Build the slugify module" --wait
 A variant can change `instructions`, `skills`, `runtime` (the model and sandbox profiles) and `budget`. It can
 narrow `tools`, `mcp_servers` and `budget`, but it cannot add tools, MCP servers, network access or budget above
 the base agent. The base agent sets the limit. Lists take a plain list to replace them, or `{add: [...], remove: [...]}`
-to edit them. The full rules are in [packages/contracts/CONTRACTS.md](../packages/contracts/CONTRACTS.md).
+to edit them. The full rules are in [packages/contracts/CONTRACTS.md](contracts.md).
 
 `maef lint` applies each variant and checks it. Its problems are printed with a `variants.<name>: ` prefix, for
 example `variants.short-run: unknown tool: <name>`. Run `maef lint` before you run a variant.
@@ -297,7 +297,7 @@ Run it with `maef run tdd-engineer@cold "Build the slugify module" --wait`.
 
 - `maef lint` refuses a setting the profile's adapter cannot send, unless it is listed in `optional`, and checks each
   variant. The wire name of each setting on each adapter is in the table in
-  [packages/contracts/CONTRACTS.md](../packages/contracts/CONTRACTS.md) ("runtime.model").
+  [packages/contracts/CONTRACTS.md](contracts.md) ("runtime.model").
 - `optional` lets a run ignore a setting the adapter cannot send, or drop one the provider rejects. A dropped setting
   is not sent again in that run, and its turn is resent without it.
 - A provider rejection of a setting that is not optional ends the run as `setting_rejected`. It is a configuration
@@ -467,7 +467,7 @@ Each arm is pinned to a model profile, so the profile must exist. Run `maef init
 and exit 2. `maef lint` shows the same problem as a warning, and it still exits 0.
 
 Errors go to stderr, one per line as `path: message`, and the exit code is 2. The rules, the `--json` shape and
-the exit codes are in [packages/contracts/CONTRACTS.md](../packages/contracts/CONTRACTS.md).
+the exit codes are in [packages/contracts/CONTRACTS.md](contracts.md).
 
 `maef experiment estimate` prices a spec before anything runs. It uses each arm's model profile and, when the project
 has a ledger, the token use of earlier runs of the same agent and profile. It submits nothing:
@@ -488,7 +488,7 @@ has a commented example. A spec's `ceiling_usd` stops the experiment before it w
 Every seed belongs to one split: `dev` (tune on it), `validation` (choose between candidates) or `test` (report final
 claims). The split of a seed comes from a hash of the task family and the seed, so it is the same in every
 experiment. For the bowling family, seeds 4, 11 and 16 are `validation`, and seeds 1, 2 and 3 are `test`. See
-"Held-out seed splits" in [packages/contracts/CONTRACTS.md](../packages/contracts/CONTRACTS.md), and
+"Held-out seed splits" in [packages/contracts/CONTRACTS.md](contracts.md), and
 [docs/STATISTICS.md](STATISTICS.md#held-out-splits-why-the-headline-never-uses-dev) for why.
 
 Set `split` to run one split. With `{start, count}` seeds, `count` seeds of that split are taken, scanning upward from
@@ -689,7 +689,7 @@ nothing):
 ```
 
 The statistics behind the verdicts are in [STATISTICS.md](STATISTICS.md). The report sections are described in
-"Experiment report" in [CONTRACTS.md](../packages/contracts/CONTRACTS.md).
+"Experiment report" in [CONTRACTS.md](contracts.md).
 
 Stopping and resuming:
 
@@ -795,7 +795,7 @@ stay in the store. `GET /api/v1/runs/<id>/scores` returns the latest version of 
 
 `maef experiment export` writes a finished experiment as a bundle that opens without MAEF: JSON, JSONL, CSV, YAML and
 Markdown, plus the run artifacts as their original bytes. The layout is in
-[packages/contracts/CONTRACTS.md](../packages/contracts/CONTRACTS.md) ("Experiment export"). It needs a token with `read`:
+[packages/contracts/CONTRACTS.md](contracts.md) ("Experiment export"). It needs a token with `read`:
 
 ```bash
 maef experiment export <id> -o exports/<id>.tar.gz     # one file, exactly as the server built it

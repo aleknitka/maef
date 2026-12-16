@@ -46,13 +46,13 @@ stdout, stderr; used to write files with `sh -c "cat > file"` and to run `python
 
 **What the model was given.**
 
-1. The system prompt [`agents/tdd-engineer/SYSTEM.md`](../../agents/tdd-engineer/SYSTEM.md): read both skills first;
+1. The system prompt [`agents/tdd-engineer/SYSTEM.md`](https://github.com/aleknitka/maef/blob/main/agents/tdd-engineer/SYSTEM.md): read both skills first;
    work in small red→green cycles, test file first and watch it fail; "think briefly… every turn should end in a
    tool call"; do not stop while a test fails; finish with deliverables, test result, requirement coverage and
    assumptions; "trust the task text over what you remember".
-2. Two skills: [test-driven development](../../agents/tdd-engineer/skills/test-driven-development.md) (red, green,
+2. Two skills: [test-driven development](https://github.com/aleknitka/maef/blob/main/agents/tdd-engineer/skills/test-driven-development.md) (red, green,
    refactor; one requirement at a time; tests named like `test_r3_spare_bonus`; expected values worked out by hand)
-   and [the Python sandbox](../../agents/tdd-engineer/skills/python-sandbox.md) (standard library only, no pytest;
+   and [the Python sandbox](https://github.com/aleknitka/maef/blob/main/agents/tdd-engineer/skills/python-sandbox.md) (standard library only, no pytest;
    the exact commands for writing files and running tests).
 3. The generated task, `task.md` in each run folder. For seed 9, noise 2: a game of **4 frames** with **5 pins**;
    R1 `total(rolls)` in module `alley`; R2–R3 strike, spare, open; R4 a strike scores 5 plus the next **3** balls;
@@ -141,7 +141,7 @@ turn 3), which is why the transcript is switched on for every benchmark run.
 Each run folder (`bench-results/<run id>/`) holds `task.md` (exactly what the agent was given), `variant.json`,
 `cases.json` (the hidden cases), `events.jsonl` (the append-only event log), `report.json` / `report.md`, and
 `artifacts/` (the agent's deliverables, its final reply `output.md`, and `transcript.jsonl`). The raw data for every
-run is in [`2026-11-24-inkling-2-mini/`](2026-11-24-inkling-2-mini/): `aws/` (the 9 AWS runs, plus the machine's
+run is in [`2026-11-24-inkling-2-mini/`](2026-11-24-inkling-2-mini.md): `aws/` (the 9 AWS runs, plus the machine's
 `environment.txt`, `metrics.txt`, API and worker logs and one log per bench run) and `local/` (the failed run
 `72c014a5…`, the passing rerun `f481771a…` and the clean-clone rehearsal `be236aa1…`). The ledger databases are not
 included.

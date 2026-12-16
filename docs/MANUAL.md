@@ -253,4 +253,4 @@ The API and worker print to their terminals; a run's own events are in the ledge
 | [FAQ.md](FAQ.md) | Cost, privacy, offline use, Windows, repeats, `within_noise` |
 | [BENCHMARKS.md](BENCHMARKS.md) | Task families, hidden grading and the TDD trace |
 | [HARNESSES.md](HARNESSES.md) | Running other agent frameworks inside MAEF |
-| [../packages/contracts/CONTRACTS.md](../packages/contracts/CONTRACTS.md) | Exact file and API formats |
+| [../packages/contracts/CONTRACTS.md](contracts.md) | Exact file and API formats |

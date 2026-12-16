@@ -133,7 +133,7 @@ maef pull ghcr.io/acme/agents/research-analyst:0.1.0        # the agent and its 
 Auth reuses the docker/podman config: `$REGISTRY_AUTH_FILE`, `~/.docker/config.json` or
 `~/.config/containers/auth.json`. `docker login ghcr.io` (or `podman login`) is enough. Credential helpers are
 refused, and a secret is never written to a manifest or a lock fragment. The media types and annotations are in
-[CONTRACTS.md](../packages/contracts/CONTRACTS.md).
+[CONTRACTS.md](contracts.md).
 
 `make test-registry` runs the whole path (push, pull, resolve, run on the fake model) against a throwaway Zot, and
 checks with the plain `oras` CLI, when it is installed, that what MAEF pushed is an ordinary OCI artifact.

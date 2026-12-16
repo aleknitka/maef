@@ -6,12 +6,12 @@ nothing.
 
 | Your question | Example | What differs between the arms |
 |---|---|---|
-| Did my prompt rewrite help? | [prompt-ab](../examples/prompt-ab/README.md) | the instructions file |
-| Does this skill do anything? | [skill-ablation](../examples/skill-ablation/README.md) | one skill, on or off |
-| Which model should I use? | [model-ab](../examples/model-ab/README.md) | the model profile |
-| Does this setting matter? | [setting-ab](../examples/setting-ab/README.md) | temperature |
-| Does another harness do better? | [harness-ab](../examples/harness-ab/README.md) | the harness |
-| Does it help on my own tasks? | [own-task](../examples/own-task/README.md) | your task suite |
+| Did my prompt rewrite help? | [prompt-ab](https://github.com/aleknitka/maef/tree/main/examples/prompt-ab) | the instructions file |
+| Does this skill do anything? | [skill-ablation](https://github.com/aleknitka/maef/tree/main/examples/skill-ablation) | one skill, on or off |
+| Which model should I use? | [model-ab](https://github.com/aleknitka/maef/tree/main/examples/model-ab) | the model profile |
+| Does this setting matter? | [setting-ab](https://github.com/aleknitka/maef/tree/main/examples/setting-ab) | temperature |
+| Does another harness do better? | [harness-ab](https://github.com/aleknitka/maef/tree/main/examples/harness-ab) | the harness |
+| Does it help on my own tasks? | [own-task](https://github.com/aleknitka/maef/tree/main/examples/own-task) | your task suite |
 
 Every example follows the same shape:
 
