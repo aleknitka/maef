@@ -2056,8 +2056,7 @@ Example (the values are illustrative; the keys are in the order the file has the
 
 The entry point gets its environment from the worker, not from the file: `OPENAI_BASE_URL` (the relay URL),
 `OPENAI_API_KEY` (the run key) and `MAEF_RUN_JSON` (`/maef/run.json`). A run with MCP servers also gets `MAEF_MCP_SERVERS` (see "MCP servers"). The stub's entry point is
-`python /opt/maef-harness/entry.py`. The `maef-harness-run` name above is the planned entry point for the shipped
-images (H.3, H.4).
+`python /opt/maef-harness/entry.py`; the shipped harness images (H.3, H.4, H.7) use `maef-harness-run`.
 
 An entry point reports its result through its exit code (`harness_ending` in `harness_run.py`):
 
