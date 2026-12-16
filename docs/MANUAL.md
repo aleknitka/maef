@@ -200,14 +200,16 @@ maef bench replay <run_id>     # turn by turn: replies, tool calls, running toke
 
 | Group | Commands |
 |---|---|
-| Agents | `agents`, `agent`, `lint`, `draft` |
+| Agents | `agents`, `agent` (`render`, `promote`, `gate`, `tag`, `info`, `bundle`, `install`), `lint`, `draft` |
 | Runs | `preview`, `run`, `status`, `events`, `cancel`, `artifacts`, `result`, `get`, `runs` |
 | Decisions | `decide` |
 | Experiments | `experiment` (`validate`, `plan`, `estimate`, `power`, `run`, `stop`, `status`, `report`, `attribute`, `results`, `list`) |
 | Metrics | `metrics` (`list`, `rescore`) |
 | Benchmarks and evals | `bench` (`variant`, `run`, `report`, `replay`), `eval run` |
+| Tasks | `task` (`new`, `lint`, `preview`, `import`) |
+| Components and registry | `component` (`digest`, `lint`), `lock`, `plan`, `apply`, `state`, `push`, `pull`, `alias` (`set`, `show`, `history`), `plugin import` |
 | Serving | `api`, `worker`, `mcp` |
-| Setup and admin | `init`, `admin` (`token`, `worker`, `account`), `schema`, `otel` |
+| Setup and admin | `init`, `admin` (`token`, `worker`, `account`), `doctor`, `demo`, `schema`, `otel` |
 
 Every command takes `-h`; `maef <group> <command> -h` prints its options.
 
