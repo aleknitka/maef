@@ -4081,6 +4081,31 @@ maef task import qa data.csv --input question --expected answer
 - An existing suite folder is not overwritten unless you pass `--force`. `--force` replaces the two files only.
 - The command runs lint on the new suite and reports its problems.
 
+### Import an Inspect AI task
+
+[Inspect AI](https://inspect.aisi.org.uk/) is another evaluation framework, and `inspect_evals` has thousands of
+ready tasks. With the optional `inspect` extra installed (`uv sync --extra inspect`), MAEF can turn one into a
+suite:
+
+```bash
+maef task import --inspect inspect_evals/hellaswag --limit 50
+```
+
+- The dataset becomes the cases: a sample's input is the question, its target the expected answer, and scalar
+  metadata becomes tags.
+- The scorer becomes the grader: `exact`, `match`, `includes`, `choice`, `pattern` and the `answer` scorers are
+  mapped to a built-in grader, and `model_graded_qa`/`model_graded_fact` to a `judge` (which needs a model
+  profile). A scorer MAEF has no equivalent for is refused with its name, not guessed.
+- Multiple-choice samples get their options in the prompt, formatted `A) ...` as Inspect does.
+- The solver must be a plain generation loop (`generate()`). An agentic or tool-using solver is refused: MAEF's
+  own loop runs the agent, so importing it would hide the agent.
+- `--limit N` keeps the first N cases; `--first-target` keeps the first answer when a case accepts several;
+  `--sandbox PROFILE` records a sandbox profile in `source:`; `--force` overwrites an existing folder.
+- The suite records where it came from in `source:` (the task, the Inspect versions, a dataset revision when one
+  is known), and the command prints every part it could not represent - nothing is dropped silently.
+
+The import downloads the dataset (Inspect caches it) but never a model, and never calls one.
+
 ## task.yaml
 
 | Key | Required | Meaning |
@@ -4094,6 +4119,7 @@ maef task import qa data.csv --input question --expected answer
 | `noise` | no | A list of prompt templates, one per noise level (at most 10). Level 0 is `prompt`; level 1 is `noise[0]`, and so on. |
 | `cases_per_run` | no | How many cases one run answers. Default 1. |
 | `metrics` | no | Metric names for your own notes. The experiment spec's `metrics:` decides what is reported. |
+| `source` | no | Where the cases came from (written by `maef task import --inspect`): a mapping such as `kind: inspect`, the task, the versions. Informational; it is shown by `maef task lint` and `maef task preview`. |
 
 Placeholders are plain names only: `{country}` works, `{country.name}`, `{a[0]}`, `{a!r}` and `{a:>5}` are refused. Write
 a literal brace as `{{`. A value that is not a string is written as JSON. `{expected}` is refused, so a prompt cannot

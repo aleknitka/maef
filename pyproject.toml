@@ -41,6 +41,10 @@ analysis = [
     "pandas>=2.2,<4",
     "pyarrow>=17",
 ]
+inspect = [
+    "inspect-ai>=0.3.297,<0.4",
+    "inspect-evals>=0.30.0,<1",
+]
 
 [dependency-groups]
 dev = [

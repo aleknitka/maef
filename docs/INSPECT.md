@@ -1,10 +1,10 @@
 # Importing Inspect AI tasks
 
-Status: design (S1.1, maef#595). Inspect AI (UK AI Safety Institute, MIT) is a Python evaluation framework with
+Status: implemented (S1.1, maef#595). Inspect AI (UK AI Safety Institute, MIT) is a Python evaluation framework with
 thousands of ready tasks (`inspect_evals`). Mapping one of its tasks to a MAEF task family gives MAEF real,
-non-saturated benchmarks without writing them again. This note settles the mapping, the pins and what is refused;
-the build follows. Code: `apps/api/maef_api/bench/suites.py` (the suite format), `apps/api/maef_api/task_cli.py`
-(`maef task`).
+non-saturated benchmarks without writing them again. This note settles the mapping, the pins and what is refused.
+Code: `apps/api/maef_api/inspect_import.py` (the importer), `apps/api/maef_api/bench/suites.py` (the suite format),
+`apps/api/maef_api/task_cli.py` (`maef task import --inspect`). The user-facing section is in docs/TASKS.md.
 
 ## What Inspect gives, and what MAEF needs
 
@@ -62,9 +62,15 @@ core: `uv sync --extra inspect`. The importer imports them lazily and says exact
    grader, an unsupported solver refused, `--limit`, and a sandbox mapping; `source:` recorded.
 5. Docs: a section in COMPONENTS.md (or a task-suites page) and the CHANGELOG entry.
 
-## Open questions
+## What the build settled
 
-1. **Dataset revision.** Inspect datasets come from Hugging Face; the revision is taken from the loaded dataset
-   when available, else recorded as `unknown` and the import warns. Recommended: refuse `--pin` when unknown.
-2. **Where the imported task lives.** Recommended: `tasks/<id>/` in the project, committed, like any suite.
-3. **Epochs.** Recommended: import one case per sample; repeats belong to the experiment.
+1. **Dataset revision.** Inspect does not expose the loaded Hugging Face revision on the task, so the `source:`
+   block records one only when the task's metadata carries `dataset_revision` (or `revision`); otherwise the import
+   prints that it is not recorded. Reproduction does not depend on it: the suite digest pins the exact cases.
+2. **Where the imported task lives.** `tasks/<id>/` in the project, committed like any suite; the id defaults to
+   the task name and is the first positional argument when you want another one.
+3. **Epochs.** One case per sample; `epochs` is listed as not represented, since repeats belong to the experiment.
+4. **List targets.** Inspect accepts several target answers per sample; MAEF graders compare one, so the import
+   refuses unless `--first-target` is given (and then says what it dropped).
+5. **Multiple scorers and solvers.** The first scorer grades; the solver chain is flattened, and any solver that is
+   not generation (an agent, tools, multi-turn) is refused rather than imported.

@@ -334,15 +334,29 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--seed", type=int, default=0)
     s.add_argument("--noise", type=int, default=0, metavar="LEVEL")
     s.add_argument("--dir", metavar="DIR", help="tasks folder (default: tasks/ in the project)")
-    s = t.add_parser("import", help="make a suite from a local CSV or JSONL file (never fetches a URL)")
-    s.add_argument("id_arg", metavar="id")
-    s.add_argument("file", metavar="FILE")
-    s.add_argument("--input", required=True, metavar="COL[,COL...]", help="columns that become prompt fields")
-    s.add_argument("--expected", required=True, metavar="COL")
+    s = t.add_parser("import", help="make a suite from a local CSV or JSONL file, or an Inspect AI task (--inspect)")
+    s.add_argument("id_arg", metavar="id", nargs="?", help="suite id (with --inspect, default: the task name)")
+    s.add_argument("file", metavar="FILE", nargs="?")
+    s.add_argument(
+        "--input",
+        metavar="COL[,COL...]",
+        help="columns that become prompt fields (required without --inspect)",
+    )
+    s.add_argument("--expected", metavar="COL", help="column with the expected answer (required without --inspect)")
     s.add_argument("--id", metavar="COL", help="column holding the case id")
     s.add_argument("--tags", metavar="COL", help="column of tags separated by ; or |")
     s.add_argument("--grader", choices=(*IMPORT_GRADERS, "command"), default="exact")
     s.add_argument("--delimiter", default=",", help="CSV delimiter (default comma)")
+    s.add_argument(
+        "--inspect",
+        metavar="TASK",
+        help="import an Inspect AI task instead (inspect_evals/<task> or a local .py); needs the inspect extra",
+    )
+    s.add_argument("--limit", type=int, metavar="N", help="with --inspect: keep only the first N cases")
+    s.add_argument(
+        "--first-target", action="store_true", help="with --inspect: keep the first target when a case accepts several"
+    )
+    s.add_argument("--sandbox", metavar="PROFILE", help="with --inspect: record this sandbox profile in source:")
     s.add_argument("--force", action="store_true", help="overwrite an existing suite folder's two files")
     s.add_argument("--dir", metavar="DIR", help="tasks folder (default: tasks/ in the project)")
     c = sub.add_parser("component", help="versioned components: content digests and lint").add_subparsers(

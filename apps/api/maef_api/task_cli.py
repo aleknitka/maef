@@ -110,7 +110,7 @@ def locate(target: str, dir_arg: str | None = None) -> tuple[Path, Path | None]:
     return root / target, root
 
 
-def lint(target: str, *, dir_arg: str | None = None) -> tuple[Path, list[dict[str, Any]]]:
+def lint(target: str, *, dir_arg: str | None = None) -> tuple[Path, list[dict[str, Any]], suites.FileTaskSuite | None]:
     directory, root = locate(target, dir_arg)
     if not directory.is_dir():
         raise TaskCliError(f"no suite folder at {directory}")
@@ -126,14 +126,15 @@ def lint(target: str, *, dir_arg: str | None = None) -> tuple[Path, list[dict[st
                 "severity": "warning",
             }
         )
-    return directory, records
+    return directory, records, suite
 
 
 def cmd_lint(args) -> int:
-    directory, records = lint(args.target, dir_arg=args.dir)
+    directory, records, suite = lint(args.target, dir_arg=args.dir)
     errors = [r for r in records if r.get("severity") != "warning"]
+    source = (suite.task.source if suite is not None else None) or None
     if args.json:
-        print(json.dumps({"suite": str(directory), "ok": not errors, "problems": records}, indent=2))
+        print(json.dumps({"suite": str(directory), "ok": not errors, "source": source, "problems": records}, indent=2))
     elif not records:
         print(f"{directory}: ok")
     else:
@@ -145,6 +146,8 @@ def cmd_lint(args) -> int:
             print(f"{len(errors)} problem{'s' if len(errors) != 1 else ''} in {directory}", file=sys.stderr)
         else:
             print(f"{directory}: ok, with {len(records)} warning{'s' if len(records) != 1 else ''}", file=sys.stderr)
+    if not args.json and source:
+        print(f"source: {json.dumps(source, ensure_ascii=False)}")
     return 1 if errors else 0
 
 
@@ -496,6 +499,8 @@ def cmd_preview(args) -> int:
     variant = suite.sample(args.seed, args.noise)
     split = splits.split_of(suite.id, args.seed)
     print(f"suite {suite.id}: seed {args.seed}, noise level {args.noise}, split {split}")
+    if suite.task.source:
+        print(f"source: {json.dumps(suite.task.source, ensure_ascii=False)}")
     print("\n===== TASK TEXT (exactly what the agent receives) =====")
     print(suite.render_task(variant), end="")
     print("===== END TASK TEXT =====")
@@ -618,7 +623,39 @@ def build_import(columns: list[str], rows: list[dict[str, Any]], args) -> tuple[
     return cases, task
 
 
+def _suite_directory(root: Path, suite_id: str, force: bool) -> Path:
+    """The suite folder to write, refusing links and (without --force) an existing one."""
+    directory = root / suite_id
+    if directory.is_symlink() or (directory.exists() and not directory.is_dir()):
+        raise TaskCliError(f"{directory} is not a plain folder")
+    if directory.exists() and not force:
+        raise TaskCliError(f"{directory} already exists; pass --force to overwrite its task.yaml and cases.jsonl")
+    for name in (TASK_FILE, CASES_FILE):
+        if (directory / name).is_symlink():
+            raise TaskCliError(f"{directory / name} is a link; remove it first")
+    directory.mkdir(parents=True, exist_ok=True)
+    return directory
+
+
+def _print_lint(directory: Path) -> int:
+    _dir, records, _suite = lint(str(directory), dir_arg=None)
+    for r in records:
+        where = f"{r['file']}:{r['line']}" if r["line"] else r["file"]
+        print(f"{where}: {r['message']}\n    fix: {r['hint']}")
+    errors = [r for r in records if r.get("severity") != "warning"]
+    print("lint: ok" if not errors else f"lint: {len(errors)} problem(s)")
+    return 1 if errors else 0
+
+
 def cmd_import(args) -> int:
+    if args.inspect:
+        return _import_inspect(args)
+    if not args.id_arg or not args.file:
+        raise TaskCliError(
+            "usage: maef task import id FILE --input COL[,COL...] --expected COL (or maef task import --inspect TASK)"
+        )
+    if not args.input or not args.expected:
+        raise TaskCliError("--input and --expected are required when importing a file")
     if args.grader == "command":
         raise TaskCliError(
             "--grader command cannot be imported: a command grader tests the files an agent writes, so a table of "
@@ -631,15 +668,7 @@ def cmd_import(args) -> int:
     body = "".join(json.dumps(c, ensure_ascii=False) + "\n" for c in cases)
     if len(body.encode()) > MAX_CASES_BYTES:
         raise TaskCliError(f"the cases come to more than the {MAX_CASES_BYTES} byte limit for a suite; split the file")
-    directory = tasks_root(args.dir) / args.id_
-    if directory.is_symlink() or (directory.exists() and not directory.is_dir()):
-        raise TaskCliError(f"{directory} is not a plain folder")
-    if directory.exists() and not args.force:
-        raise TaskCliError(f"{directory} already exists; pass --force to overwrite its task.yaml and cases.jsonl")
-    for name in (TASK_FILE, CASES_FILE):
-        if (directory / name).is_symlink():
-            raise TaskCliError(f"{directory / name} is a link; remove it first")
-    directory.mkdir(parents=True, exist_ok=True)
+    directory = _suite_directory(tasks_root(args.dir), args.id_, args.force)
     (directory / CASES_FILE).write_text(body, encoding="utf-8")
     (directory / TASK_FILE).write_text(yaml.safe_dump(task, sort_keys=False, allow_unicode=True), encoding="utf-8")
     print(f"wrote {directory}/{TASK_FILE} and {CASES_FILE} ({len(cases)} cases)")
@@ -656,13 +685,51 @@ def cmd_import(args) -> int:
             print(
                 f"you must set grader.profile in task.yaml: {PLACEHOLDER_PROFILE!r} is a placeholder (no profile found)"
             )
-    _directory, records = lint(str(directory), dir_arg=None)
-    for r in records:
-        where = f"{r['file']}:{r['line']}" if r["line"] else r["file"]
-        print(f"{where}: {r['message']}\n    fix: {r['hint']}")
-    errors = [r for r in records if r.get("severity") != "warning"]
-    print("lint: ok" if not errors else f"lint: {len(errors)} problem(s)")
-    return 1 if errors else 0
+    return _print_lint(directory)
+
+
+def _import_inspect(args) -> int:
+    from .inspect_import import InspectImportError, import_inspect
+
+    extra = [
+        name
+        for name, given in (
+            ("FILE", args.file),
+            ("--input", args.input),
+            ("--expected", args.expected),
+            ("--delimiter", args.delimiter != ","),
+        )
+        if given
+    ]
+    if extra:
+        raise TaskCliError(f"--inspect does not take {', '.join(extra)}; the Inspect task supplies them")
+    if args.grader != "exact":
+        raise TaskCliError("--inspect chooses the grader from the Inspect scorer; --grader is not used")
+    root = tasks_root(args.dir)
+    if args.id_arg:
+        check_id(args.id_arg)
+    try:
+        suite = import_inspect(
+            args.inspect,
+            limit=args.limit,
+            profile=first_profile(root),
+            first_target=args.first_target,
+            sandbox_profile=args.sandbox,
+            suite_id=args.id_arg,
+        )
+    except InspectImportError as exc:
+        raise TaskCliError(str(exc)) from exc
+    directory = _suite_directory(root, suite.id, args.force)
+    for name, text in suite.files().items():
+        (directory / name).write_text(text, encoding="utf-8")
+    print(f"wrote {directory}/{TASK_FILE} and {CASES_FILE} ({len(suite.cases)} cases)")
+    for line in suite.mapped:
+        print(f"mapped: {line}")
+    for line in suite.not_represented:
+        print(f"not represented: {line}")
+    if suite.task["grader"]["type"] == "judge":
+        print("warning: judging costs money (one model call per case answered) and is noisy")
+    return _print_lint(directory)
 
 
 def run(args) -> int:

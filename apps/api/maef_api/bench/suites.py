@@ -118,6 +118,16 @@ class TaskDef(BaseModel):
     noise: list[str] = Field(default_factory=list, max_length=10)
     metrics: list[str] = Field(default_factory=list)
     cases_per_run: int = Field(default=1, ge=1, le=MAX_CASES_PER_RUN)
+    source: dict[str, Any] | None = None
+
+    @field_validator("source")
+    @classmethod
+    def _source(cls, value: dict[str, Any] | None) -> dict[str, Any] | None:
+        if value is None:
+            return value
+        if any(not isinstance(k, str) or not k for k in value):
+            raise ValueError("source keys must be non-empty strings")
+        return value
 
     @field_validator("grader")
     @classmethod

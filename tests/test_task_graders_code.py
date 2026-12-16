@@ -205,7 +205,7 @@ def test_task_lint_cli_prints_the_judge_warning_and_succeeds(tmp_path, capsys):
     from maef_api import task_cli
 
     d = judge_suite(tmp_path)
-    _directory, records = task_cli.lint(str(d))
+    _directory, records, _suite = task_cli.lint(str(d))
     assert [r["severity"] for r in records] == ["warning"] and "noisy" in records[0]["message"]
 
     class Args:
