@@ -718,6 +718,9 @@ See [BACKEND_PLAN.md](BACKEND_PLAN.md) and [ROADMAP.md](ROADMAP.md).
 
 > Intelligence is not what you do when you know what to do, but what you do when you don't know what to do.
 
+How MAEF measures an agent on work it has not memorised: the task families it ships, how a seed turns one into a
+fresh instance, and what a run records of the agent's work.
+
 ## Why
 
 Famous coding tasks (katas, public benchmarks) end up in every model's training data. An agent that solves them may
