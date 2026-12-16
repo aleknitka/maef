@@ -27,12 +27,17 @@ the [user manual](MANUAL.md) covers first runs and everyday workflows.
 | If you want to... | Read |
 |---|---|
 | run your first experiment | [QUICKSTART.md](QUICKSTART.md) |
+| see worked examples | [COOKBOOK.md](COOKBOOK.md) |
 | use MAEF for the first time | [MANUAL.md](MANUAL.md) |
 | learn the words MAEF uses | [CONCEPTS.md](CONCEPTS.md) |
 | set it up in a particular way (models, containers, Postgres, S3, tokens, TUI) | [RUNNING.md](RUNNING.md) |
 | understand how the pieces fit | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | compare agent arms honestly | [STATISTICS.md](STATISTICS.md) |
 | measure an agent | [BENCHMARKS.md](BENCHMARKS.md) |
+| bring your own task, or import an Inspect AI task | [TASKS.md](TASKS.md) |
+| package and share agent parts | [COMPONENTS.md](COMPONENTS.md) |
+| analyse results in Python | [ANALYSIS.md](ANALYSIS.md) |
+| get a quick answer | [FAQ.md](FAQ.md) |
 | know what is protected and what is not | [SECURITY.md](SECURITY.md) |
 | run another agent framework inside MAEF | [HARNESSES.md](HARNESSES.md) |
 | check an exact file or API format | [Contracts](contracts.md) |
