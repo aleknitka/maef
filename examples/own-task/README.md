@@ -12,6 +12,11 @@ cp examples/model-profiles/ollama.yaml model-profiles/ollama-qwen3-8b.yaml
 maef task preview capitals          # what the agent will be asked, and checked against
 ```
 
+If you already have the cases, `maef task import` writes the suite for you: a CSV or JSONL table
+(`maef task import capitals data.csv --input question --expected answer`) or an Inspect AI task
+(`maef task import --inspect inspect_evals/hellaswag --limit 50`, with `uv sync --extra inspect`).
+See [docs/TASKS.md](../../docs/TASKS.md#import-an-existing-dataset).
+
 **Command:**
 
 ```bash
