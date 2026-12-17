@@ -24,6 +24,7 @@ uv sync --extra bedrock       # + AWS Bedrock models
 uv sync --extra s3            # + S3 artifact storage
 uv sync --extra postgres      # + Postgres database
 uv sync --extra stats         # + statsmodels, for `maef experiment attribute`
+uv sync --extra inspect       # + Inspect AI, for `maef task import --inspect`
 uv sync --all-extras          # all of the above
 uv run maef init              # local model profile, results folder, SQLite database
 uv tool install .             # optional: a global `maef` command (then drop `uv run`)
