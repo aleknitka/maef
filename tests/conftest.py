@@ -85,13 +85,21 @@ class LiveApi:
         return self.worker.run_once()
 
     def finish_later(self, delay: float = 0.1):
-        """Claim and run one queued run on a background thread after `delay` seconds."""
+        """Claim and run one queued run on a background thread once it is queued (after `delay` seconds).
+
+        It retries instead of running once: a fixed delay is a race when the run has not been submitted yet,
+        which leaves it queued forever and makes a `--wait` client time out on a loaded machine.
+        """
         import threading
         import time
 
         def go():
             time.sleep(delay)
-            self.worker.run_once()
+            deadline = time.monotonic() + 30
+            while time.monotonic() < deadline:
+                if self.worker.run_once():
+                    return
+                time.sleep(0.02)
 
         thread = threading.Thread(target=go, daemon=True)
         thread.start()
