@@ -1,5 +1,9 @@
 # Giving agents work
 
+How to run agents and experiments from the CLI: submitting runs, writing experiment specs, variants and
+per-agent settings, held-out splits, factorial designs, reading reports, metrics and exports. Setup is in
+[RUNNING.md](RUNNING.md); the concepts are in [CONCEPTS.md](CONCEPTS.md).
+
 **Command line** (`maef`; exit codes: 0 ok, 1 failure (run failed or cancelled, API error such as an unknown agent or variant), 2 usage error, 3 timeout):
 
 ```bash
