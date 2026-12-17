@@ -262,7 +262,7 @@ factor, so the spec is refused if an arm changes a model setting, a skill, a too
 `scripts/run-harness-comparison.sh [--pilot]` runs either spec end to end. It makes real, paid model calls, so run it
 only after the owner has approved the model. It checks the key file, builds the two framework images locally, runs
 `maef experiment plan` (which must print `factors under test: harness`) and `estimate`, runs the experiment, and writes
-the report to `docs/experiments/`. The commands and the cost are in [RUNNING.md](RUNNING.md#the-harness-comparison).
+the report to `docs/experiments/`. The commands and the cost are in [WORKING.md](WORKING.md#the-harness-comparison).
 
 ## Spike: Claude Code and Codex CLI as harness arms (H.7)
 

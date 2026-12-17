@@ -75,7 +75,7 @@ maef run tdd-engineer@no-python-skill "Build the slugify module" --wait
 ```
 
 A variant can change the instructions, the skills, the runtime (model and sandbox profile) and the budget.
-Deep dive: [RUNNING.md](RUNNING.md#variants).
+Deep dive: [WORKING.md](WORKING.md#variants).
 
 ## Model profile
 
@@ -247,7 +247,7 @@ not a final claim. To use test seeds on purpose, you pass `--use-test-split --re
 is recorded.
 
 Deep dive: [STATISTICS.md](STATISTICS.md#held-out-splits-why-the-headline-never-uses-dev),
-[RUNNING.md](RUNNING.md#held-out-splits-dev-validation-and-test).
+[WORKING.md](WORKING.md#held-out-splits-dev-validation-and-test).
 
 ## Metrics
 
@@ -328,7 +328,7 @@ Deep dive: [STATISTICS.md](STATISTICS.md#how-many-instances-do-i-need).
 | Term | Definition | Link |
 |---|---|---|
 | Agent | A folder in `agents/` with `agent.yaml` and instruction files, kept in Git. | [MANUAL.md](MANUAL.md#the-ideas-you-need) |
-| agent@variant | Runs a named variant of an agent, for example `tdd-engineer@no-python-skill`. | [RUNNING.md](RUNNING.md#variants) |
+| agent@variant | Runs a named variant of an agent, for example `tdd-engineer@no-python-skill`. | [WORKING.md](WORKING.md#variants) |
 | Append-only log | The event record for runs. Events cannot be changed or deleted through the application. | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | API | The service that checks requests, reserves budgets, keeps the log and hands out work. It never runs agent code. | [MANUAL.md](MANUAL.md#the-ideas-you-need) |
 | API token | A bearer token for the API. It has scopes, such as `read` or `runs:write`, and it can expire. | [RUNNING.md](RUNNING.md) |
