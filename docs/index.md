@@ -31,6 +31,7 @@ the [user manual](MANUAL.md) covers first runs and everyday workflows.
 | use MAEF for the first time | [MANUAL.md](MANUAL.md) |
 | learn the words MAEF uses | [CONCEPTS.md](CONCEPTS.md) |
 | set it up in a particular way (models, containers, Postgres, S3, tokens, TUI) | [RUNNING.md](RUNNING.md) |
+| work with agents and experiments day to day | [WORKING.md](WORKING.md) |
 | understand how the pieces fit | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | compare agent arms honestly | [STATISTICS.md](STATISTICS.md) |
 | measure an agent | [BENCHMARKS.md](BENCHMARKS.md) |

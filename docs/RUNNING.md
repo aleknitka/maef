@@ -1,6 +1,7 @@
 # Running MAEF
 
 This is the full setup reference. For the five-minute version, see the [README](QUICKSTART.md).
+For running agents and experiments in detail, see [WORKING.md](WORKING.md).
 For how the parts fit together, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
 - [1. Install](#1-install)
