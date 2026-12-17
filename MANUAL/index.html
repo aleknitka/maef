@@ -1,0 +1,1687 @@
+<!DOCTYPE html><html lang="en" class="no-js"><head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Modular Agent Execution Framework - documentation">
+      
+      
+      
+        <link rel="canonical" href="https://aleknitka.github.io/maef/MANUAL/">
+      
+      
+        <link rel="prev" href="../COOKBOOK/">
+      
+      
+        <link rel="next" href="../CONCEPTS/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>User manual - MAEF</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  <link href="../assets/stylesheets/glightbox.min.css" rel="stylesheet"><script src="../assets/javascripts/glightbox.min.js"></script><style id="glightbox-style">
+            html.glightbox-open { overflow: initial; height: 100%; }
+            .gslide-title { margin-top: 0px; user-select: text; }
+            .gslide-desc { color: #666; user-select: text; }
+            .gslide-image img { background: white; }
+            .gscrollbar-fixer { padding-right: 15px; }
+            .gdesc-inner { font-size: 0.75rem; }
+            body[data-md-color-scheme="slate"] .gdesc-inner { background: var(--md-default-bg-color); }
+            body[data-md-color-scheme="slate"] .gslide-title { color: var(--md-default-fg-color); }
+            body[data-md-color-scheme="slate"] .gslide-desc { color: var(--md-default-fg-color); }
+        </style></head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="lime">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#maef-user-manual" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="MAEF" class="md-header__button md-logo" aria-label="MAEF" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"></path></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"></path></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            MAEF
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              User manual
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="lime" aria-hidden="true" type="radio" name="__palette" id="__palette_0">
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required="">
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"></path></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"></path></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix="">
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/aleknitka/maef" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="MAEF" class="md-nav__button md-logo" aria-label="MAEF" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"></path></svg>
+
+    </a>
+    MAEF
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/aleknitka/maef" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix="">
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../QUICKSTART/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quickstart
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../COOKBOOK/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cookbook
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User manual
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#try-it-in-one-minute" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Try it in one minute
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-you-need" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What you need
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#first-run-in-five-steps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        First run, in five steps
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-ideas-you-need" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The ideas you need
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#everyday-workflows" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Everyday workflows
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Everyday workflows">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#run-a-task-and-read-the-result" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Run a task and read the result
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#write-your-own-agent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Write your own agent
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#run-an-experiment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Run an experiment
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#watch-the-budget" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Watch the budget
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#use-maef-from-another-assistant" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Use MAEF from another assistant
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#benchmark-an-agent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Benchmark an agent
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-cli-at-a-glance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The CLI at a glance
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Configuration
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#troubleshooting" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Troubleshooting
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#where-to-learn-more" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where to learn more
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CONCEPTS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Concepts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ANALYSIS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Analyse results in Python
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../FAQ/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    FAQ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../TASKS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bring your own task
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../RUNNING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running MAEF
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../WORKING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Giving agents work
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../HARNESSES/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Harnesses
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../COMPONENTS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Components
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../DECISION_MODELS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Decision models
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../STATISTICS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Statistics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../BENCHMARKS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Benchmarks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../BUDGETS_OBSERVABILITY/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Budgets and observability
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ARCHITECTURE/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../SECURITY/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_19">
+        
+          
+          <label class="md-nav__link" for="__nav_19" id="__nav_19_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_19_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_19">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contracts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contracts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#try-it-in-one-minute" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Try it in one minute
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-you-need" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What you need
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#first-run-in-five-steps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        First run, in five steps
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-ideas-you-need" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The ideas you need
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#everyday-workflows" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Everyday workflows
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Everyday workflows">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#run-a-task-and-read-the-result" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Run a task and read the result
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#write-your-own-agent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Write your own agent
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#run-an-experiment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Run an experiment
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#watch-the-budget" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Watch the budget
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#use-maef-from-another-assistant" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Use MAEF from another assistant
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#benchmark-an-agent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Benchmark an agent
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-cli-at-a-glance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The CLI at a glance
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Configuration
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#troubleshooting" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Troubleshooting
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#where-to-learn-more" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where to learn more
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="maef-user-manual">MAEF user manual<a class="headerlink" href="#maef-user-manual" title="Permanent link">¶</a></h1>
+<p>MAEF runs specialist AI agents for you, safely and within a budget, on your own machine. You describe an
+agent in a few text files, hand it a task, and MAEF checks the request, reserves a token budget, runs the
+agent in an isolated worker process, records what happened and stores the result as a file.</p>
+<p>This page is the entry point for <em>using</em> MAEF. The deep documentation is in the table at the end.</p>
+<h2 id="try-it-in-one-minute">Try it in one minute<a class="headerlink" href="#try-it-in-one-minute" title="Permanent link">¶</a></h2>
+<p>No model, no key, no network, no containers. After <code>uv sync</code>, one command runs a real two-arm experiment against a
+built-in fake model and prints the report:</p>
+<div class="highlight"><pre><span></span><code>uv<span class="w"> </span>sync
+uv<span class="w"> </span>run<span class="w"> </span>maef<span class="w"> </span>demo<span class="w">            </span><span class="c1"># about 20 seconds; nothing is installed or left behind</span>
+</code></pre></div>
+<p>It compares an agent with and without one extra skill, over 5 seeds at 3 difficulty levels, each run twice, because
+a model can answer the same question differently each time. A trimmed sample of what it prints:</p>
+<div class="highlight"><pre><span></span><code>| metric             | plain (baseline)               | careful                        |
+| hidden_pass_rate@2 | 0.444 [0.378, 0.511], sd 0.183 | 0.85 [0.806, 0.894], sd 0.158  |
+| tokens_total@1     | 290 [282, 297], sd 26          | 259 [254, 264], sd 9.93        |
+
+- careful vs plain on hidden_pass_rate: +0.41 (95% CI +0.32 to +0.49), better (n=15 instances)
+
+How to read this
+  Arm: one version of the agent. `plain` is the agent as written; `careful` adds one skill (double-checking).
+  Effect: careful minus plain on the share of questions answered right is +0.41 (95% interval +0.32 to +0.49).
+  Verdict: `better` means the interval stays above zero and the test agrees: the extra skill really helped, not just luck.
+</code></pre></div>
+<p>Options: <code>--keep DIR</code> keeps the demo project to look around, <code>--seeds N</code> and <code>--repeats N</code> change the sizes (try
+<code>--seeds 1 --repeats 1</code> to see MAEF refuse to call a winner on too little data), <code>--json</code> prints the full report.
+The demo never reads your configuration or keys and only listens on 127.0.0.1.</p>
+<h2 id="what-you-need">What you need<a class="headerlink" href="#what-you-need" title="Permanent link">¶</a></h2>
+<ul>
+<li><a href="https://docs.astral.sh/uv/">uv</a> (it installs Python 3.12 for you)</li>
+<li><a href="https://podman.io">Podman</a> (or Docker) for the sandboxes</li>
+<li>a local model server: <a href="https://ollama.com">Ollama</a> or LM Studio</li>
+<li>from the checkout, <code>uv sync</code> installs the <code>maef</code> command</li>
+</ul>
+<p>Commands below are written as <code>maef ...</code>; inside the checkout run them as <code>uv run maef ...</code>.</p>
+<h2 id="first-run-in-five-steps">First run, in five steps<a class="headerlink" href="#first-run-in-five-steps" title="Permanent link">¶</a></h2>
+<ol>
+<li><strong>Get a model.</strong></li>
+</ol>
+<div class="highlight"><pre><span></span><code>ollama<span class="w"> </span>pull<span class="w"> </span>qwen3:8b<span class="w">          </span><span class="c1"># any model that supports tool calling</span>
+</code></pre></div>
+<ol>
+<li><strong>Set up this project.</strong> It writes <code>model-profiles/local-default.yaml</code>, <code>artifacts/</code> and the
+   SQLite database <code>runs/maef.db</code>:</li>
+</ol>
+<div class="highlight"><pre><span></span><code>maef<span class="w"> </span>init<span class="w">                     </span><span class="c1"># or: maef init --backend lmstudio --model-id &lt;name&gt;</span>
+</code></pre></div>
+<p>There is no local model? <code>maef init --backend openrouter</code> uses a free hosted model (export
+   <code>OPENROUTER_API_KEY</code> first; prompts then leave your machine).</p>
+<ol>
+<li><strong>Create the keys</strong> the API and the worker authenticate with:</li>
+</ol>
+<div class="highlight"><pre><span></span><code><span class="nb">export</span><span class="w"> </span><span class="nv">MAEF_API_TOKEN</span><span class="o">=</span><span class="k">$(</span>maef<span class="w"> </span>admin<span class="w"> </span>token<span class="w"> </span>create<span class="w"> </span>--name<span class="w"> </span>me<span class="w"> </span>--scopes<span class="w"> </span>read,runs:write,experiments:write<span class="k">)</span>
+<span class="nb">export</span><span class="w"> </span><span class="nv">MAEF_WORKER_CREDENTIAL</span><span class="o">=</span><span class="k">$(</span>maef<span class="w"> </span>admin<span class="w"> </span>worker<span class="w"> </span>create<span class="w"> </span>--id<span class="w"> </span>worker-1<span class="k">)</span>
+</code></pre></div>
+<ol>
+<li><strong>Start the API and the worker</strong>, in two terminals, with the same exports:</li>
+</ol>
+<div class="highlight"><pre><span></span><code><span class="nv">MAEF_EXECUTION_ENABLED</span><span class="o">=</span><span class="m">1</span><span class="w"> </span><span class="nv">MAEF_ALLOW_DIRTY</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>make<span class="w"> </span>api<span class="w">    </span><span class="c1"># terminal 1</span>
+make<span class="w"> </span>worker<span class="w">                                            </span><span class="c1"># terminal 2</span>
+</code></pre></div>
+<p><code>MAEF_EXECUTION_ENABLED=1</code> is what allows runs to start; without it the API answers 501.
+   <code>MAEF_ALLOW_DIRTY=1</code> allows a checkout with uncommitted changes. The API listens on port 8765
+   (<code>make api PORT=9000</code> changes it; set <code>MAEF_API_URL</code> to match for the worker and the CLI).</p>
+<ol>
+<li><strong>Give the starter agent a task.</strong> <code>hello</code> needs only the model: no container, no MCP server.</li>
+</ol>
+<div class="highlight"><pre><span></span><code>maef<span class="w"> </span>run<span class="w"> </span>hello<span class="w"> </span><span class="s2">"What time is it?"</span><span class="w"> </span>--wait
+</code></pre></div>
+<p>Next, try <code>research-analyst</code>. It reads web pages through an MCP <code>fetch</code> server, so it needs a working container
+   runtime (check with <code>maef doctor --containers</code>):</p>
+<div class="highlight"><pre><span></span><code>maef<span class="w"> </span>run<span class="w"> </span>research-analyst<span class="w"> </span><span class="s2">"Summarise what HTTP caching headers do"</span><span class="w"> </span>--wait
+</code></pre></div>
+<p>That is the whole loop. <code>maef agents</code> lists the agents, <code>maef status &lt;run_id&gt;</code> shows a run,
+<code>maef result &lt;run_id&gt;</code> prints its output, <code>maef events &lt;run_id&gt;</code> the event log.</p>
+<p>Prefer a screen? <code>make tui</code> (needs <a href="https://bun.sh">Bun</a>; <code>cd apps/tui &amp;&amp; bun install</code> once).</p>
+<h2 id="the-ideas-you-need">The ideas you need<a class="headerlink" href="#the-ideas-you-need" title="Permanent link">¶</a></h2>
+<table>
+<thead>
+<tr>
+<th>Term</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Agent</strong></td>
+<td>A folder in <code>agents/</code> with <code>agent.yaml</code> (settings) and instruction files. Kept in Git, so every change is reviewable.</td>
+</tr>
+<tr>
+<td><strong>Run</strong></td>
+<td>One task given to one agent: a status, a budget, an event log and result files.</td>
+</tr>
+<tr>
+<td><strong>API</strong></td>
+<td>The front desk: checks requests, reserves budgets, keeps the log, hands out work. It never runs agent code.</td>
+</tr>
+<tr>
+<td><strong>Worker</strong></td>
+<td>The process that runs agents: asks the API for work, calls the model, runs tools, reports back.</td>
+</tr>
+<tr>
+<td><strong>Model profile</strong></td>
+<td>Which model server to call and how (<code>model-profiles/*.yaml</code>). Per machine, never committed, no secrets.</td>
+</tr>
+<tr>
+<td><strong>Sandbox</strong></td>
+<td>A locked-down container for running commands: read-only, no network, no special permissions.</td>
+</tr>
+<tr>
+<td><strong>MCP server</strong></td>
+<td>A packaged tool (for example "fetch a web page") that runs in its own container behind a filtering proxy.</td>
+</tr>
+<tr>
+<td><strong>Budget</strong></td>
+<td>Token limits per run, reserved up front; unused tokens are returned.</td>
+</tr>
+<tr>
+<td><strong>Artifact</strong></td>
+<td>A result file, stored under its sha256 fingerprint and checked every time it is read.</td>
+</tr>
+<tr>
+<td><strong>Harness</strong></td>
+<td>The loop that drives the model. <code>maef</code> is built in; <code>deepagents</code>, <code>strands</code>, <code>claude-code</code> and <code>codex</code> run as sandboxed containers (see HARNESSES.md).</td>
+</tr>
+</tbody>
+</table>
+<p>For the full list of terms, with plain definitions, see <a href="../CONCEPTS/">CONCEPTS.md</a>.</p>
+<h2 id="everyday-workflows">Everyday workflows<a class="headerlink" href="#everyday-workflows" title="Permanent link">¶</a></h2>
+<h3 id="run-a-task-and-read-the-result">Run a task and read the result<a class="headerlink" href="#run-a-task-and-read-the-result" title="Permanent link">¶</a></h3>
+<div class="highlight"><pre><span></span><code>maef<span class="w"> </span>preview<span class="w"> </span>research-analyst<span class="w"> </span><span class="s2">"Extract the action items from notes.md"</span><span class="w">   </span><span class="c1"># what would be sent</span>
+maef<span class="w"> </span>run<span class="w"> </span>research-analyst<span class="w"> </span><span class="s2">"Extract the action items from notes.md"</span><span class="w"> </span>--wait
+maef<span class="w"> </span>status<span class="w"> </span>&lt;run_id&gt;<span class="w">            </span><span class="c1"># status, budget, ending</span>
+maef<span class="w"> </span>events<span class="w"> </span>&lt;run_id&gt;<span class="w">           </span><span class="c1"># the event log, one line per event</span>
+maef<span class="w"> </span>artifacts<span class="w"> </span>&lt;run_id&gt;<span class="w">        </span><span class="c1"># result files with their digests</span>
+maef<span class="w"> </span>result<span class="w"> </span>&lt;run_id&gt;<span class="w">           </span><span class="c1"># the agent's output.md</span>
+maef<span class="w"> </span>get<span class="w"> </span>&lt;digest&gt;<span class="w"> </span>-o<span class="w"> </span>notes.json<span class="w"> </span><span class="c1"># download one artifact</span>
+maef<span class="w"> </span>cancel<span class="w"> </span>&lt;run_id&gt;<span class="w">           </span><span class="c1"># stop it</span>
+</code></pre></div>
+<h3 id="write-your-own-agent">Write your own agent<a class="headerlink" href="#write-your-own-agent" title="Permanent link">¶</a></h3>
+<p>An agent is a folder under <code>agents/</code> with <code>agent.yaml</code> (id, version, model profile, sandbox profile,
+budget, outputs, skills, MCP servers) and its instruction files (for example <code>SYSTEM.md</code>). Then:</p>
+<div class="highlight"><pre><span></span><code>maef<span class="w"> </span>lint<span class="w">                      </span><span class="c1"># validate every definition in the repository</span>
+</code></pre></div>
+<p>To change an agent on a server with authoring enabled (<code>MAEF_AUTHORING_ENABLED=1</code>), drafts keep the
+change on its own Git branch until a human merges it:</p>
+<div class="highlight"><pre><span></span><code>maef<span class="w"> </span>draft<span class="w"> </span>new<span class="w"> </span>research-analyst
+maef<span class="w"> </span>draft<span class="w"> </span>write<span class="w"> </span>&lt;draft_id&gt;<span class="w"> </span>SYSTEM.md<span class="w"> </span>SYSTEM.md
+maef<span class="w"> </span>draft<span class="w"> </span>review<span class="w"> </span>&lt;draft_id&gt;
+maef<span class="w"> </span>draft<span class="w"> </span>publish<span class="w"> </span>&lt;draft_id&gt;<span class="w"> </span>-m<span class="w"> </span><span class="s2">"Say what changed"</span>
+</code></pre></div>
+<h3 id="run-an-experiment">Run an experiment<a class="headerlink" href="#run-an-experiment" title="Permanent link">¶</a></h3>
+<p>An experiment is one YAML spec: arms, the task, seeds, repeats, metrics. It expands to many runs.</p>
+<div class="highlight"><pre><span></span><code>maef<span class="w"> </span>experiment<span class="w"> </span>validate<span class="w"> </span>experiments/examples/reasoning-effort.yaml
+maef<span class="w"> </span>experiment<span class="w"> </span>plan<span class="w"> </span>experiments/examples/reasoning-effort.yaml<span class="w">       </span><span class="c1"># every run it expands to</span>
+maef<span class="w"> </span>experiment<span class="w"> </span>estimate<span class="w"> </span>experiments/examples/reasoning-effort.yaml<span class="w">   </span><span class="c1"># what it should cost</span>
+maef<span class="w"> </span>experiment<span class="w"> </span>run<span class="w"> </span>experiments/examples/reasoning-effort.yaml<span class="w"> </span>--yes
+maef<span class="w"> </span>experiment<span class="w"> </span>status<span class="w"> </span>&lt;id&gt;
+maef<span class="w"> </span>experiment<span class="w"> </span>report<span class="w"> </span>&lt;id&gt;<span class="w">      </span><span class="c1"># paired comparisons, intervals, losses, cost</span>
+maef<span class="w"> </span>experiment<span class="w"> </span>attribute<span class="w"> </span>&lt;id&gt;<span class="w"> </span>--metric<span class="w"> </span>hidden_pass_rate
+maef<span class="w"> </span>experiment<span class="w"> </span>results<span class="w"> </span>&lt;id&gt;<span class="w"> </span>&gt;<span class="w"> </span>runs.csv<span class="w">   </span><span class="c1"># one row per run, for pandas (see ANALYSIS.md)</span>
+maef<span class="w"> </span>experiment<span class="w"> </span>list
+</code></pre></div>
+<p>Before a paid experiment, <code>maef experiment power --experiment &lt;pilot&gt; --metric hidden_pass_rate --effect 0.1</code>
+says how many seeds and repeats you need to detect an effect of that size (see STATISTICS.md).</p>
+<h3 id="watch-the-budget">Watch the budget<a class="headerlink" href="#watch-the-budget" title="Permanent link">¶</a></h3>
+<p>Every run reserves its worst case up front against the run budget and the account's cap. A call that
+does not fit is refused with 429 <code>budget_exhausted</code>; the run ends cleanly and the unused tokens are
+returned. See BUDGETS_OBSERVABILITY.md for the details and the Prometheus/OpenTelemetry side.</p>
+<h3 id="use-maef-from-another-assistant">Use MAEF from another assistant<a class="headerlink" href="#use-maef-from-another-assistant" title="Permanent link">¶</a></h3>
+<p>Claude Code, Codex or any MCP client can delegate to MAEF without loading the agent's tools or secrets:</p>
+<div class="highlight"><pre><span></span><code>maef<span class="w"> </span>mcp<span class="w">                       </span><span class="c1"># the stdio MCP gateway</span>
+</code></pre></div>
+<p>See RUNNING.md for the client configuration.</p>
+<h3 id="benchmark-an-agent">Benchmark an agent<a class="headerlink" href="#benchmark-an-agent" title="Permanent link">¶</a></h3>
+<div class="highlight"><pre><span></span><code>maef<span class="w"> </span>bench<span class="w"> </span>variant<span class="w"> </span>--family<span class="w"> </span>bowling<span class="w"> </span>--seed<span class="w"> </span><span class="m">7</span><span class="w"> </span>--noise<span class="w"> </span><span class="m">2</span>
+maef<span class="w"> </span>bench<span class="w"> </span>run<span class="w"> </span>--family<span class="w"> </span>bowling<span class="w"> </span>--seed<span class="w"> </span><span class="m">7</span><span class="w"> </span>--noise<span class="w"> </span><span class="m">2</span><span class="w"> </span>--agent<span class="w"> </span>tdd-engineer<span class="w"> </span>--out<span class="w"> </span>bench-results
+maef<span class="w"> </span>bench<span class="w"> </span>report<span class="w"> </span>&lt;run_id&gt;<span class="w"> </span>--family<span class="w"> </span>bowling<span class="w"> </span>--seed<span class="w"> </span><span class="m">7</span><span class="w"> </span>--noise<span class="w"> </span><span class="m">2</span><span class="w"> </span>--out<span class="w"> </span>bench-results
+maef<span class="w"> </span>bench<span class="w"> </span>replay<span class="w"> </span>&lt;run_id&gt;<span class="w">     </span><span class="c1"># turn by turn: replies, tool calls, running tokens and cost</span>
+</code></pre></div>
+<p><code>maef eval run &lt;suite&gt;</code> runs golden-task evals. See BENCHMARKS.md.</p>
+<h2 id="the-cli-at-a-glance">The CLI at a glance<a class="headerlink" href="#the-cli-at-a-glance" title="Permanent link">¶</a></h2>
+<table>
+<thead>
+<tr>
+<th>Group</th>
+<th>Commands</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Agents</td>
+<td><code>agents</code>, <code>agent</code> (<code>render</code>, <code>promote</code>, <code>gate</code>, <code>tag</code>, <code>info</code>, <code>bundle</code>, <code>install</code>), <code>lint</code>, <code>draft</code></td>
+</tr>
+<tr>
+<td>Runs</td>
+<td><code>preview</code>, <code>run</code>, <code>status</code>, <code>events</code>, <code>cancel</code>, <code>artifacts</code>, <code>result</code>, <code>get</code>, <code>runs</code></td>
+</tr>
+<tr>
+<td>Decisions</td>
+<td><code>decide</code></td>
+</tr>
+<tr>
+<td>Experiments</td>
+<td><code>experiment</code> (<code>validate</code>, <code>plan</code>, <code>estimate</code>, <code>power</code>, <code>run</code>, <code>stop</code>, <code>status</code>, <code>report</code>, <code>attribute</code>, <code>results</code>, <code>list</code>)</td>
+</tr>
+<tr>
+<td>Metrics</td>
+<td><code>metrics</code> (<code>list</code>, <code>rescore</code>)</td>
+</tr>
+<tr>
+<td>Benchmarks and evals</td>
+<td><code>bench</code> (<code>variant</code>, <code>run</code>, <code>report</code>, <code>replay</code>), <code>eval run</code></td>
+</tr>
+<tr>
+<td>Tasks</td>
+<td><code>task</code> (<code>new</code>, <code>lint</code>, <code>preview</code>, <code>import</code>)</td>
+</tr>
+<tr>
+<td>Components and registry</td>
+<td><code>component</code> (<code>digest</code>, <code>lint</code>), <code>lock</code>, <code>plan</code>, <code>apply</code>, <code>state</code>, <code>push</code>, <code>pull</code>, <code>alias</code> (<code>set</code>, <code>show</code>, <code>history</code>), <code>plugin import</code></td>
+</tr>
+<tr>
+<td>Serving</td>
+<td><code>api</code>, <code>worker</code>, <code>mcp</code></td>
+</tr>
+<tr>
+<td>Setup and admin</td>
+<td><code>init</code>, <code>admin</code> (<code>token</code>, <code>worker</code>, <code>account</code>), <code>doctor</code>, <code>demo</code>, <code>schema</code>, <code>otel</code></td>
+</tr>
+</tbody>
+</table>
+<p>Every command takes <code>-h</code>; <code>maef &lt;group&gt; &lt;command&gt; -h</code> prints its options.</p>
+<h2 id="configuration">Configuration<a class="headerlink" href="#configuration" title="Permanent link">¶</a></h2>
+<ul>
+<li><strong><code>maef.toml</code></strong> marks a folder as a project (written by <code>maef init</code>). Run <code>maef</code> from it or any
+  subfolder, or set <code>MAEF_HOME</code>.</li>
+<li><strong>Model profiles</strong> live in <code>model-profiles/</code> (never committed, never hold secrets).</li>
+<li><strong>Environment variables</strong> you will meet first: <code>MAEF_API_URL</code>, <code>MAEF_API_TOKEN</code>, <code>MAEF_DB</code>,
+  <code>MAEF_HOME</code>, <code>MAEF_EXECUTION_ENABLED</code>, <code>MAEF_RECORD_TRANSCRIPT</code> (opt-in transcript artifact),
+  <code>MAEF_AUTHORING_ENABLED</code>. RUNNING.md has the full list.</li>
+</ul>
+<h2 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">¶</a></h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Cause and fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>501</code> when submitting a run</td>
+<td>The API was started without <code>MAEF_EXECUTION_ENABLED=1</code>.</td>
+</tr>
+<tr>
+<td><code>401</code> from the API or the CLI</td>
+<td><code>MAEF_API_TOKEN</code> is missing or revoked: create one with <code>maef admin token create</code>.</td>
+</tr>
+<tr>
+<td>The worker starts but no run moves</td>
+<td>It has no credential (<code>MAEF_WORKER_CREDENTIAL</code>) or the API is not reachable.</td>
+</tr>
+<tr>
+<td><code>429 budget_exhausted</code></td>
+<td>The run or the account is out of tokens: raise the budget or reset the account period.</td>
+</tr>
+<tr>
+<td><code>sandbox_unavailable</code></td>
+<td>No usable container runtime, or a rootless requirement the runtime does not meet (see SECURITY.md).</td>
+</tr>
+<tr>
+<td><code>Address already in use</code> from <code>make api</code></td>
+<td>Port 8765 belongs to another program. Run <code>make api PORT=9000</code> and <code>export MAEF_API_URL=http://127.0.0.1:9000</code> in the worker's and CLI's shell. <code>maef doctor</code> shows who answers.</td>
+</tr>
+<tr>
+<td>The worker logs <code>connection_error</code>, <code>HTTP 404</code> or <code>HTTP 401</code> with a URL</td>
+<td>It backs off (2 s up to 60 s) and keeps trying. Connection error: the API is not running or <code>MAEF_API_URL</code> has the wrong port. 404: another program owns that port. 401: wrong <code>MAEF_WORKER_CREDENTIAL</code>.</td>
+</tr>
+<tr>
+<td><code>run failed: mcp_unavailable:fetch</code></td>
+<td>The agent needs an MCP server in a container and the container runtime failed. Run <code>maef doctor --containers</code>, or try the <code>hello</code> agent, which needs none.</td>
+</tr>
+<tr>
+<td>Podman: <code>netavark</code> / <code>nft</code> error</td>
+<td>Podman networking needs nftables. Install it (<code>sudo apt install nftables</code>), then run <code>maef doctor --containers</code>.</td>
+</tr>
+<tr>
+<td><code>maef lint</code> warns <code>Model profile not found</code> for an example experiment</td>
+<td><code>maef init</code> writes only <code>local-default</code>. Copy <code>examples/model-profiles/openrouter.yaml</code> to <code>model-profiles/</code> or run <code>maef init --backend openrouter</code>. <code>maef lint --strict</code> makes this an error.</td>
+</tr>
+<tr>
+<td>The model call fails with a connection error</td>
+<td>The model server is not running, or the profile's URL is wrong.</td>
+</tr>
+<tr>
+<td>The run has no transcript</td>
+<td>The worker was not started with <code>MAEF_RECORD_TRANSCRIPT=1</code>; transcripts are opt-in.</td>
+</tr>
+</tbody>
+</table>
+<p>The API and worker print to their terminals; a run's own events are in the ledger
+(<code>maef events &lt;run_id&gt;</code>).</p>
+<h2 id="where-to-learn-more">Where to learn more<a class="headerlink" href="#where-to-learn-more" title="Permanent link">¶</a></h2>
+<table>
+<thead>
+<tr>
+<th>Read this</th>
+<th>To learn</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="../RUNNING/">RUNNING.md</a></td>
+<td>Every setup option: models, containers, Postgres, S3, tokens, TUI, Claude Code</td>
+</tr>
+<tr>
+<td><a href="../WORKING/">WORKING.md</a></td>
+<td>Running agents and experiments from the CLI in detail: specs, variants, splits, reports</td>
+</tr>
+<tr>
+<td><a href="../TASKS/">TASKS.md</a></td>
+<td>Your own task suites, and importing a table or an Inspect AI task</td>
+</tr>
+<tr>
+<td><a href="../COOKBOOK/">COOKBOOK.md</a></td>
+<td>Worked examples, one per question</td>
+</tr>
+<tr>
+<td><a href="../ARCHITECTURE/">ARCHITECTURE.md</a></td>
+<td>How the pieces fit together, with diagrams</td>
+</tr>
+<tr>
+<td><a href="../SECURITY/">SECURITY.md</a></td>
+<td>What is protected, how, and the known gaps</td>
+</tr>
+<tr>
+<td><a href="../BUDGETS_OBSERVABILITY/">BUDGETS_OBSERVABILITY.md</a></td>
+<td>Token budgets, traces and metrics</td>
+</tr>
+<tr>
+<td><a href="../STATISTICS/">STATISTICS.md</a></td>
+<td>How arms are compared, and power</td>
+</tr>
+<tr>
+<td><a href="../ANALYSIS/">ANALYSIS.md</a></td>
+<td>Runs as a pandas table, and the report's effect recomputed</td>
+</tr>
+<tr>
+<td><a href="../FAQ/">FAQ.md</a></td>
+<td>Cost, privacy, offline use, Windows, repeats, <code>within_noise</code></td>
+</tr>
+<tr>
+<td><a href="../BENCHMARKS/">BENCHMARKS.md</a></td>
+<td>Task families, hidden grading and the TDD trace</td>
+</tr>
+<tr>
+<td><a href="../HARNESSES/">HARNESSES.md</a></td>
+<td>Running other agent frameworks inside MAEF</td>
+</tr>
+<tr>
+<td><a href="../contracts/">../packages/contracts/CONTRACTS.md</a></td>
+<td>Exact file and API formats</td>
+</tr>
+</tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden="">
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"></path></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.top", "search.highlight", "content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  
+<script id="init-glightbox">const lightbox = GLightbox({"touchNavigation": true, "loop": false, "zoomable": true, "draggable": true, "openEffect": "zoom", "closeEffect": "zoom", "slideEffect": "slide"});
+document$.subscribe(()=>{ lightbox.reload(); });
+</script></body></html>

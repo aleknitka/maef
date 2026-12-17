@@ -1,0 +1,1749 @@
+<!DOCTYPE html><html lang="en" class="no-js"><head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Modular Agent Execution Framework - documentation">
+      
+      
+      
+        <link rel="canonical" href="https://aleknitka.github.io/maef/HARNESSES/">
+      
+      
+        <link rel="prev" href="../WORKING/">
+      
+      
+        <link rel="next" href="../COMPONENTS/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Harnesses - MAEF</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  <link href="../assets/stylesheets/glightbox.min.css" rel="stylesheet"><script src="../assets/javascripts/glightbox.min.js"></script><style id="glightbox-style">
+            html.glightbox-open { overflow: initial; height: 100%; }
+            .gslide-title { margin-top: 0px; user-select: text; }
+            .gslide-desc { color: #666; user-select: text; }
+            .gslide-image img { background: white; }
+            .gscrollbar-fixer { padding-right: 15px; }
+            .gdesc-inner { font-size: 0.75rem; }
+            body[data-md-color-scheme="slate"] .gdesc-inner { background: var(--md-default-bg-color); }
+            body[data-md-color-scheme="slate"] .gslide-title { color: var(--md-default-fg-color); }
+            body[data-md-color-scheme="slate"] .gslide-desc { color: var(--md-default-fg-color); }
+        </style></head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="lime">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#harnesses-other-agent-frameworks" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="MAEF" class="md-header__button md-logo" aria-label="MAEF" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"></path></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"></path></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            MAEF
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Harnesses
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="lime" aria-hidden="true" type="radio" name="__palette" id="__palette_0">
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required="">
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"></path></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"></path></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix="">
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/aleknitka/maef" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="MAEF" class="md-nav__button md-logo" aria-label="MAEF" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"></path></svg>
+
+    </a>
+    MAEF
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/aleknitka/maef" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix="">
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../QUICKSTART/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quickstart
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../COOKBOOK/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cookbook
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../MANUAL/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CONCEPTS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Concepts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ANALYSIS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Analyse results in Python
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../FAQ/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    FAQ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../TASKS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bring your own task
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../RUNNING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running MAEF
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../WORKING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Giving agents work
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Harnesses
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Harnesses
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#status" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Status
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#why" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#design-the-harness-runs-inside-the-sandbox-the-model-is-reached-only-through-maef" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Design: the harness runs inside the sandbox; the model is reached only through MAEF
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Design: the harness runs inside the sandbox; the model is reached only through MAEF">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#runjson-and-exit-codes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        run.json and exit codes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-an-agent-definition-maps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How an agent definition maps
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mcp-servers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        MCP servers
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#packages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Packages
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#running-the-comparison" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running the comparison
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#spike-claude-code-and-codex-cli-as-harness-arms-h7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Spike: Claude Code and Codex CLI as harness arms (H.7)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Spike: Claude Code and Codex CLI as harness arms (H.7)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-works-per-cli" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What works per CLI
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-proxy-gap" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The proxy gap
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#licence-and-terms" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Licence and terms
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#go-no-go" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Go / no-go
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#open-points" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Open points
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../COMPONENTS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Components
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../DECISION_MODELS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Decision models
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../STATISTICS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Statistics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../BENCHMARKS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Benchmarks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../BUDGETS_OBSERVABILITY/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Budgets and observability
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ARCHITECTURE/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../SECURITY/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_19">
+        
+          
+          <label class="md-nav__link" for="__nav_19" id="__nav_19_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_19_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_19">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contracts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contracts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#status" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Status
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#why" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#design-the-harness-runs-inside-the-sandbox-the-model-is-reached-only-through-maef" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Design: the harness runs inside the sandbox; the model is reached only through MAEF
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Design: the harness runs inside the sandbox; the model is reached only through MAEF">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#runjson-and-exit-codes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        run.json and exit codes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-an-agent-definition-maps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How an agent definition maps
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mcp-servers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        MCP servers
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#packages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Packages
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#running-the-comparison" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running the comparison
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#spike-claude-code-and-codex-cli-as-harness-arms-h7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Spike: Claude Code and Codex CLI as harness arms (H.7)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Spike: Claude Code and Codex CLI as harness arms (H.7)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-works-per-cli" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What works per CLI
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-proxy-gap" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The proxy gap
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#licence-and-terms" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Licence and terms
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#go-no-go" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Go / no-go
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#open-points" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Open points
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="harnesses-other-agent-frameworks">Harnesses: other agent frameworks<a class="headerlink" href="#harnesses-other-agent-frameworks" title="Permanent link">¶</a></h1>
+<p>How MAEF runs agents built with other frameworks - <a href="https://docs.langchain.com/oss/python/deepagents/overview">LangChain Deep Agents</a> (<code>deepagents</code>, MIT),
+<a href="https://strandsagents.com/">AWS Strands Agents</a> (<code>strands-agents</code>, Apache-2.0), Claude Code and the Codex CLI -
+inside its own sandbox, budget and ledger. A <em>harness</em> is the loop that talks to the model; MAEF's own loop is the default (<code>maef</code>), and an
+external harness runs the same agent in a container instead. This page covers what each harness is, when to use
+one, and how they are configured.</p>
+<h2 id="status">Status<a class="headerlink" href="#status" title="Permanent link">¶</a></h2>
+<ul>
+<li><strong>H.1, the model proxy: implemented</strong> (<code>apps/api/maef_api/proxy.py</code>, with the accounting in <code>model_call.py</code>).
+  An OpenAI-compatible <code>/v1/chat/completions</code> and <code>/v1/responses</code> over the run's <code>ModelAdapter</code>.
+  The harness holds a run-scoped bearer key that works only while the run is attached and is revoked at run end.
+  Every call goes through <code>ModelAccountant.call</code>, the same code as the built-in loop, so events, usage, transcript
+  and budget match a direct run. A golden test shows a proxied run gives the same events, tokens, transcript and
+  upstream request bodies as a direct run. Details are in <code>packages/contracts/CONTRACTS.md</code>, "Model proxy".</li>
+<li><strong>H.2, the harness seam: implemented.</strong> <code>runtime.harness</code> and <code>runtime.harness_options</code>
+  (<code>apps/api/maef_api/harnesses.py</code>), the external launcher in <code>worker.py</code> and <code>harness_run.py</code>, the relay in
+  <code>model_relay.py</code>, and the stub harness in
+  <code>harnesses/stub/</code>. A harness container gets only the run's internal network and a read-only <code>/maef</code>. It reaches the
+  proxy through a relay container, over a Unix socket. Details are in "run.json and exit codes" below and in
+  <code>packages/contracts/CONTRACTS.md</code>, "Harness seam". Verified end to end on rootful docker. The rootless podman and
+  rootless docker user paths are implemented but not yet run.</li>
+<li><strong>H.3, the Deep Agents adapter: implemented</strong> (<code>harnesses/deepagents/</code>: the locked <code>requirements.txt</code>, the
+  <code>Containerfile</code> on the pinned python base, and <code>entry.py</code> behind <code>maef-harness-run</code>). It builds a deep agent with
+  <code>ChatOpenAI</code> pointed at the proxy, the system prompt, skills from the read-only <code>/maef</code> mount (a composite
+  backend: shell on <code>/workspace</code>, filesystem on <code>/maef</code>), <code>LocalShellBackend(root_dir="/workspace")</code> for
+  <code>execute</code>, and <code>harness_options</code> (<code>subagents</code>, default true; <code>planning</code>, default false, adds <code>write_todos</code>).
+  Writes <code>/workspace/out/output.md</code>. The OCI test runs it end to end on the fake model, checks that every call is
+  counted, that the TDD trace reads its transcript, and that the manifest records the framework and version.</li>
+<li>The image is built locally for the test (<code>localhost/maef-harness-deepagents:local</code>), so a worker needs
+    <code>MAEF_ALLOW_UNPINNED_IMAGES=1</code>; a shipped image is pinned by digest.</li>
+<li><strong>H.4, the Strands adapter: implemented</strong> (<code>harnesses/strands/</code>: the locked <code>requirements.txt</code> for
+  <code>strands-agents[openai]</code> 1.69.0, the <code>Containerfile</code> and <code>entry.py</code> behind <code>maef-harness-run</code>). It builds an
+  <code>Agent</code> with <code>OpenAIModel(client_args={"base_url": proxy}, model_id="maef")</code>, the system prompt, a <code>run_command</code>
+  shell tool rooted at <code>/workspace</code> and, unless <code>harness_options.skills_mode</code> is <code>inline</code> (which appends the skill
+  files to the prompt), a read-only <code>read_agent_file</code> tool over <code>/maef</code>. It writes <code>/workspace/out/output.md</code>.
+  The same OCI test covers it: run succeeds, every call counted, TDD trace reads the transcript, manifest records
+  the framework and version. Its image is built locally too (<code>MAEF_ALLOW_UNPINNED_IMAGES=1</code>).</li>
+<li><strong>H.5, MCP for external harnesses: implemented</strong>. <code>deepagents</code> and <code>strands</code> use the run's MCP servers
+  through the worker's <code>/mcp/&lt;id&gt;</code> endpoint on the model proxy; see "MCP servers" below. An OCI test covers both
+  harnesses with a stdlib test MCP server. The live <code>research-analyst</code> fetch run is not done (it needs internet and a
+  model).</li>
+<li><strong>H.7, the Claude Code arm: implemented</strong> (<code>harnesses/claude-code/</code>: the <code>Containerfile</code> installing
+  <code>@anthropic-ai/claude-code</code> 2.1.346 at build time - proprietary, never redistributed - and <code>entry.js</code> behind
+  <code>maef-harness-run</code>). It maps the run's proxy URL and key to <code>ANTHROPIC_BASE_URL</code> / <code>ANTHROPIC_AUTH_TOKEN</code>
+  (stripping the OpenAI-style <code>/v1</code>), installs the skills under <code>~/.claude/skills</code>, writes the system prompt to
+  <code>~/.claude/CLAUDE.md</code> and runs <code>claude -p &lt;instruction&gt; --dangerously-skip-permissions</code> (the container is the
+  sandbox). The OCI test runs it on the fake model through the proxy. The terms question is still the owner's call before this ships.</li>
+<li><strong>H.7, the Codex CLI arm: implemented</strong> (<code>harnesses/codex/</code>: the <code>Containerfile</code> installing
+  <code>@openai/codex</code> 0.177.4 on the pinned Debian node image, since the npm package ships glibc binaries, and <code>entry.js</code>
+  behind <code>maef-harness-run</code>). It writes <code>$CODEX_HOME/config.toml</code> with <code>model_provider = "maef"</code> and a
+  <code>[model_providers.maef]</code> block (<code>base_url</code> = the run's proxy URL, <code>env_key = "OPENAI_API_KEY"</code>, <code>wire_api =
+  "responses"</code>), <code>approval_policy = "never"</code>, analytics, feedback, history and update checks off (all validated with
+  <code>codex exec --strict-config</code>, which rejects unknown keys), writes the system prompt to <code>$CODEX_HOME/AGENTS.md</code> and the
+  skills under <code>$CODEX_HOME/skills</code>, and runs <code>codex exec --dangerously-bypass-approvals-and-sandbox -o
+  /workspace/out/output.md</code> (the container is the sandbox). The config (no key in it) is kept as the
+  <code>codex-config.toml</code> artifact. Codex sends <code>namespace</code> and <code>web_search</code> tools on every call; the proxy drops them and
+  names them in the ignored parameters. MCP servers are refused. The OCI test runs it on the fake model through the
+  proxy.</li>
+<li><strong>H.6 (fair comparison): spec and fake-model run done; the paid run is pending the owner's approval.</strong>
+  The spec is <code>experiments/examples/harness-comparison.yaml</code> (135 runs), with a 9-run pilot in
+  <code>harness-comparison-pilot.yaml</code>. The arms differ only in <code>runtime.harness</code>. The fake-model OCI test runs all three
+  harnesses, and their manifests are equal apart from <code>harness</code> and the agent digest, which covers the overlay. The
+  metric sets are identical. See "Running the comparison" below.</li>
+</ul>
+<h2 id="why">Why<a class="headerlink" href="#why" title="Permanent link">¶</a></h2>
+<p>The harness, meaning the loop that calls the model and runs tools, is a factor in an agent's results, just like the
+model or the prompt. Deep Agents adds planning (<code>write_todos</code>), a virtual filesystem, subagents (<code>task</code>) and skills on
+top of LangGraph. Strands is a model-driven loop with native Bedrock support, MCP tools and multi-agent patterns
+(swarm, graph). MAEF should be able to:</p>
+<ol>
+<li><strong>compare them fairly</strong> with MAEF's own loop: same model, tasks, sandbox, budget and hidden grading
+   (<a href="../USE_CASES/#11-comparing-agent-frameworks">use case 11</a>);</li>
+<li><strong>run agents already written</strong> in either framework, contained and budgeted, as off-the-shelf specialists
+   (<a href="../USE_CASES/#2-off-the-shelf-specialist-agents">use case 2</a>).</li>
+</ol>
+<h2 id="design-the-harness-runs-inside-the-sandbox-the-model-is-reached-only-through-maef">Design: the harness runs inside the sandbox; the model is reached only through MAEF<a class="headerlink" href="#design-the-harness-runs-inside-the-sandbox-the-model-is-reached-only-through-maef" title="Permanent link">¶</a></h2>
+<div class="highlight"><pre><span></span><code>worker ── provision ──► podman or docker, per run
+   │                      ├─ run network (internal: no route out, no default network)
+   │                      │    harness container  (pinned image: deepagents or strands + MAEF entry point)
+   │                      │      reads /maef/run.json (read-only mount), works in /workspace, writes /workspace/out/
+   │                      │      no socket mount
+   │                      │      OPENAI_BASE_URL=http://&lt;relay-ip&gt;:8080/v1   (no other route out)
+   │                      │    relay container  (TCP :8080 ──► one Unix socket; the only way out)
+   │                      │      mounts the worker's socket directory read-only; accepts the run network's subnet only
+   │                      └─ MCP server containers (as today, behind the egress allowlist)
+   │
+   └── model proxy (in the worker, Unix socket in a 0700 directory, socket 0600) ── MAEF ModelAdapter ──► OpenRouter ...
+         OpenAI-compatible endpoint; run-scoped key; counts tokens and cost; enforces the budget;
+         records every request and response as the transcript; refuses calls once the budget is spent
+</code></pre></div>
+<p>Why this shape:</p>
+<ul>
+<li><strong>Equal footing.</strong> Every harness reaches the model through the same proxy, so tokens, cost, latency, budget limits
+  and transcripts are measured the same way for all of them. Subagent calls (Deep Agents <code>task</code>, Strands swarm) go
+  through the proxy too, so they are counted and can't escape the budget.</li>
+<li><strong>Real containment.</strong> The framework's own code and tools run in the sandbox. Deep Agents' <code>LocalShellBackend</code> and
+  Strands' shell and file tools have no isolation of their own, and here they don't need it: the container provides
+  it (no network, read-only root, capped memory and processes, user nobody).</li>
+<li><strong>Any model profile.</strong> The proxy is a thin OpenAI-compatible front over MAEF's existing adapters, so a Bedrock,
+  Anthropic or Ollama profile works for every harness, not only what each framework supports.</li>
+<li><strong>Dependency isolation.</strong> LangChain/LangGraph and Strands dependencies live in their images, locked and pinned by
+  digest, not in MAEF's own environment.</li>
+<li><strong>The same process metrics.</strong> Tool calls appear in model responses and tool results in the next request, so the
+  transcript from the proxy feeds the TDD trace and the other metrics for any harness.</li>
+</ul>
+<p>The alternative, importing the frameworks into the worker and routing their tools to MAEF's sandbox, needs less code
+at first. But the framework then runs on the host, its dependencies collide with MAEF's, and its measurements depend
+on hooks each framework exposes differently. Not recommended.</p>
+<h3 id="runjson-and-exit-codes">run.json and exit codes<a class="headerlink" href="#runjson-and-exit-codes" title="Permanent link">¶</a></h3>
+<p>The worker builds <code>/maef/run.json</code> with <code>build_run_json</code> (<code>harness_run.py</code>), writes it with the skill files into a
+temporary directory (keys sorted), and mounts that directory read-only at <code>/maef</code>. The document holds no run key and
+no provider credential. The keys are:</p>
+<ul>
+<li><code>schema_version</code> (<code>"1"</code>), <code>run_id</code>, <code>instruction</code>, <code>system_prompt</code>;</li>
+<li><code>skills</code>: paths under <code>/maef/skills/</code>;</li>
+<li><code>tools</code>: name, description and input schema of each built-in tool granted, as the built-in loop would offer them;</li>
+<li><code>model_settings</code>: for information only. The proxy applies the agent's settings whatever the harness sends;</li>
+<li><code>harness_options</code>: the agent's <code>runtime.harness_options</code>;</li>
+<li><code>limits</code>: <code>max_tokens</code>, <code>max_duration_seconds</code>, <code>max_turns</code>, <code>max_output_tokens</code>, <code>exec_timeout_seconds</code>,
+  <code>max_tool_result_bytes</code>;</li>
+<li><code>mcp_servers</code>: the run's MCP servers, each <code>{id, transport, tools}</code> with the tool names as the built-in loop shows
+  them (H.5, see "MCP servers"). Always present, empty when the run has none;</li>
+<li><code>output_dir</code>: <code>/workspace/out</code>.</li>
+</ul>
+<p>Example (the values are illustrative; the keys are in the order the file has them):</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"harness_options"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"max_chars"</span><span class="p">:</span><span class="w"> </span><span class="mi">2000</span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"instruction"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Summarise docs/notes.md in three bullets."</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"limits"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"exec_timeout_seconds"</span><span class="p">:</span><span class="w"> </span><span class="mf">60.0</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"max_duration_seconds"</span><span class="p">:</span><span class="w"> </span><span class="mi">600</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"max_output_tokens"</span><span class="p">:</span><span class="w"> </span><span class="mi">4096</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"max_tokens"</span><span class="p">:</span><span class="w"> </span><span class="mi">200000</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"max_tool_result_bytes"</span><span class="p">:</span><span class="w"> </span><span class="mi">65536</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"max_turns"</span><span class="p">:</span><span class="w"> </span><span class="mi">20</span>
+<span class="w">  </span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"mcp_servers"</span><span class="p">:</span><span class="w"> </span><span class="p">[],</span>
+<span class="w">  </span><span class="nt">"model_settings"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"temperature"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"sent"</span><span class="p">,</span><span class="w"> </span><span class="nt">"value"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.2</span><span class="p">,</span><span class="w"> </span><span class="nt">"wire_name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"temperature"</span><span class="p">}</span>
+<span class="w">  </span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"output_dir"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/workspace/out"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"run_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2c1f0d4e5a6b4c7d8e9f0a1b2c3d4e5f"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"schema_version"</span><span class="p">:</span><span class="w"> </span><span class="s2">"1"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"skills"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"/maef/skills/research/SKILL.md"</span><span class="p">],</span>
+<span class="w">  </span><span class="nt">"system_prompt"</span><span class="p">:</span><span class="w"> </span><span class="s2">"You are a careful analyst."</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"tools"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Read a file of the agent's skills folder."</span><span class="p">,</span><span class="w"> </span><span class="nt">"input_schema"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span><span class="p">},</span><span class="w"> </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"read_agent_file"</span><span class="p">}</span>
+<span class="w">  </span><span class="p">]</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>The entry point gets its environment from the worker, not from the file: <code>OPENAI_BASE_URL</code> (the relay URL),
+<code>OPENAI_API_KEY</code> (the run key) and <code>MAEF_RUN_JSON</code> (<code>/maef/run.json</code>). A run with MCP servers also gets <code>MAEF_MCP_SERVERS</code> (see "MCP servers"). The stub's entry point is
+<code>python /opt/maef-harness/entry.py</code>; the shipped harness images (H.3, H.4, H.7) use <code>maef-harness-run</code>.</p>
+<p>An entry point reports its result through its exit code (<code>harness_ending</code> in <code>harness_run.py</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Exit code</th>
+<th>Meaning</th>
+<th>Run ends as</th>
+<th>Class</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>finished and wrote <code>/workspace/out/</code></td>
+<td><code>succeeded</code>, <code>completed</code></td>
+<td>agent</td>
+</tr>
+<tr>
+<td>1</td>
+<td>ran, but could not complete the task</td>
+<td><code>failed</code>, <code>harness_failed</code></td>
+<td>agent</td>
+</tr>
+<tr>
+<td>anything else (2 for bad input, 128+n for a signal, 137 for an out-of-memory kill, negative when killed by the worker)</td>
+<td>the harness broke</td>
+<td><code>failed</code>, <code>harness_error:&lt;code&gt;</code></td>
+<td>infrastructure</td>
+</tr>
+</tbody>
+</table>
+<p>The proxy and the platform decide first. The rules are checked in this order, and the first that applies decides:</p>
+<ol>
+<li>the user cancelled: <code>cancelled</code>, <code>cancelled_by_user</code>;</li>
+<li>the proxy refused or failed a call (budget spent, provider error, provider mismatch, setting rejected): the reason
+   the built-in loop would end with. The container is stopped at once, so the exit code is not used;</li>
+<li>the run's duration ran out: <code>failed</code>, <code>duration_exhausted</code>;</li>
+<li>stdout or stderr passed the 8 MiB cap: <code>harness_error:output_limit</code>; killed by the worker: <code>harness_error:killed</code>;</li>
+<li>the exit code, as in the table.</li>
+</ol>
+<p>The stub exits 1 when its model call fails and 2 when <code>run.json</code> or its environment is unusable.</p>
+<h2 id="how-an-agent-definition-maps">How an agent definition maps<a class="headerlink" href="#how-an-agent-definition-maps" title="Permanent link">¶</a></h2>
+<p><code>agent.yaml</code> gets <code>runtime.harness</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">runtime</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">harness</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">deepagents</span><span class="w">        </span><span class="c1"># maef (default) | deepagents | strands</span>
+<span class="w">  </span><span class="nt">harness_options</span><span class="p">:</span><span class="w">           </span><span class="c1"># passed to the adapter, recorded in the manifest</span>
+<span class="w">    </span><span class="nt">subagents</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span><span class="w">          </span><span class="c1"># deepagents: keep the general-purpose subagent</span>
+<span class="w">    </span><span class="nt">planning</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span><span class="w">           </span><span class="c1"># deepagents: write_todos</span>
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>MAEF definition</th>
+<th>MAEF loop</th>
+<th>Deep Agents</th>
+<th>Strands</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>instructions</code> (SYSTEM.md)</td>
+<td>system prompt</td>
+<td><code>system_prompt</code></td>
+<td><code>system_prompt</code></td>
+</tr>
+<tr>
+<td>skills</td>
+<td><code>read_agent_file</code></td>
+<td>native <code>skills</code> (SKILL.md folders, read through its filesystem)</td>
+<td>a read-only file tool over the skills folder (or inline, with <code>skills_mode</code>)</td>
+</tr>
+<tr>
+<td><code>run_command</code></td>
+<td>sandbox exec</td>
+<td><code>execute</code> via a shell backend rooted at <code>/workspace</code></td>
+<td>a <code>shell</code> tool restricted to <code>/workspace</code></td>
+</tr>
+<tr>
+<td><code>read_agent_file</code></td>
+<td>built-in</td>
+<td>filesystem tools with read-only permissions on <code>/maef/agent</code></td>
+<td>file-read tool on <code>/maef/agent</code></td>
+</tr>
+<tr>
+<td>MCP servers</td>
+<td>MAEF MCP containers</td>
+<td><code>langchain-mcp-adapters</code> to the worker's endpoint for each server</td>
+<td><code>MCPClient</code> to the worker's endpoint for each server</td>
+</tr>
+<tr>
+<td>model settings</td>
+<td>adapter</td>
+<td><code>ChatOpenAI(base_url=proxy, ...)</code></td>
+<td><code>OpenAIModel(client_args={"base_url": proxy}, params=...)</code></td>
+</tr>
+<tr>
+<td>budget</td>
+<td>budget guard</td>
+<td>proxy (tokens, turns as model calls, time)</td>
+<td>proxy</td>
+</tr>
+<tr>
+<td>outputs</td>
+<td><code>/workspace/out/*</code></td>
+<td>same</td>
+<td>same</td>
+</tr>
+</tbody>
+</table>
+<p>Each image has one entry point, <code>maef-harness-run</code>, that reads <code>/maef/run.json</code> (instruction, rendered system prompt,
+skill paths, tool grants, model settings, harness options), builds the framework's agent, runs it once, writes
+<code>/workspace/out/output.md</code>, and exits with a status the worker maps to a run ending. The worker records the harness
+name, image digest and framework version in the run manifest.</p>
+<h2 id="mcp-servers">MCP servers<a class="headerlink" href="#mcp-servers" title="Permanent link">¶</a></h2>
+<p>MCP servers in MAEF are stdio-only, and the harness container has no network, so an external harness cannot reach a
+server directly. The worker mediates instead. It starts each server as it does for the built-in loop, then offers the
+server's tool set at <code>POST /mcp/&lt;server id&gt;</code> on the model proxy. That is the one route the harness already reaches,
+through the same relay and run key. The harness reads its endpoints from <code>MAEF_MCP_SERVERS</code> and loads the tools with
+its framework's MCP client: <code>langchain-mcp-adapters</code> in Deep Agents, <code>MCPClient</code> in Strands.</p>
+<p>Why mediation:</p>
+<ul>
+<li><strong>Containment is unchanged.</strong> The MCP containers are the ones the built-in loop uses, with the same manifest and
+  secret checks and the same egress allowlist. The harness container gets no route to them and no secret. A denied
+  fetch is blocked by the egress proxy and counted in the server's <code>egress.summary</code>.</li>
+<li><strong>Events are identical.</strong> Every call goes through the worker's tool set, so the budget, the output cap and the
+  refusal of unknown tools apply, and the worker writes the native <code>tool.call</code> and <code>tool.result</code> events (with
+  <code>server</code>). An external run and a built-in run therefore record the same events for the same tool calls.</li>
+<li><strong>No new route out.</strong> The endpoints sit behind the relay and the run key that already carry the model calls.</li>
+</ul>
+<p>The wire contract (endpoints, status codes, <code>MAEF_MCP_SERVERS</code>, <code>run.json</code> <code>mcp_servers</code>, exit code 3) is in
+<code>packages/contracts/CONTRACTS.md</code>, "MCP servers for external harnesses". A harness that cannot reach a server exits 3,
+which is an infrastructure ending (<code>harness_error:3</code>).</p>
+<h2 id="packages">Packages<a class="headerlink" href="#packages" title="Permanent link">¶</a></h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Package</th>
+<th>Work</th>
+<th>Size</th>
+<th>Closed when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>H.1</td>
+<td>Model proxy</td>
+<td>OpenAI-compatible <code>/v1/chat/completions</code> and <code>/v1/responses</code>, and Anthropic <code>/v1/messages</code> (streaming and not), over <code>ModelAdapter</code>, run-scoped key, budget enforcement, transcript and token events like the MAEF loop; reachable only on the run's internal network</td>
+<td>M</td>
+<td>MAEF's own loop can run through the proxy with identical events and token counts (tested with the fake model)</td>
+</tr>
+<tr>
+<td>H.2</td>
+<td>Harness seam</td>
+<td><code>runtime.harness</code> and <code>harness_options</code> in the schema and lint; the worker provisions a harness container, writes <code>/maef/run.json</code>, mounts skills read-only, collects outputs, maps exit status; manifest fields</td>
+<td>M</td>
+<td>a stub harness image (a 20-line script calling the proxy) completes a run end to end</td>
+</tr>
+<tr>
+<td>H.3</td>
+<td>Deep Agents adapter</td>
+<td><code>harnesses/deepagents/</code>: locked dependencies, image pinned by digest, <code>maef-harness-run</code> mapping the table above</td>
+<td>M</td>
+<td><code>tdd-engineer</code> with <code>harness: deepagents</code> runs on the fake model; the TDD trace reads its transcript</td>
+</tr>
+<tr>
+<td>H.4</td>
+<td>Strands adapter</td>
+<td><code>harnesses/strands/</code>: same for <code>strands-agents[openai]</code></td>
+<td>M</td>
+<td>same check with <code>harness: strands</code></td>
+</tr>
+<tr>
+<td>H.5</td>
+<td>MCP for external harnesses (done)</td>
+<td>connect both adapters to MAEF's MCP containers, through the worker's endpoint for each server (see "MCP servers")</td>
+<td>S</td>
+<td><code>research-analyst</code> runs under each harness with the fetch MCP behind the allowlist. The OCI test covers both harnesses on a stdlib test server; the live run is not done</td>
+</tr>
+<tr>
+<td>H.6</td>
+<td>Fair comparison (spec and fake run done)</td>
+<td>an experiment spec with three arms (maef, deepagents, strands), same model and seeds; report per harness</td>
+<td>S</td>
+<td>the spec lints and runs on the fake model: done. The paid run is pending the owner's approval of the model (worst case $0.25 for the pilot and $3.78 for the full run; expected about $0.03 and $0.45)</td>
+</tr>
+</tbody>
+</table>
+<p>Order: H.1 → H.2 → H.3 and H.4 in parallel → H.5 → H.6. H.1–H.4 need the run manifest (2.1) and are safest after
+the budget fixes (1.1, 1.2), because the proxy becomes the budget's enforcement point for external harnesses.
+H.6 needs experiments (phase 3).</p>
+<h2 id="running-the-comparison">Running the comparison<a class="headerlink" href="#running-the-comparison" title="Permanent link">¶</a></h2>
+<p>The comparison is <code>experiments/examples/harness-comparison.yaml</code>: the <code>tdd-engineer</code> agent on bowling, validation
+seeds, with three arms (<code>maef</code>, <code>deepagents</code>, <code>strands</code>) that differ only in <code>runtime.harness</code>. All three use the
+<code>openrouter-harness</code> model profile (<code>openai/gpt-oss-20b</code>, pinned to one provider). The <code>fixed</code> list names every other
+factor, so the spec is refused if an arm changes a model setting, a skill, a tool, the budget or the sandbox.</p>
+<ul>
+<li>The pilot runs 9 runs (seed 1, three noise levels, one repeat) under a $0.30 ceiling. Use it to check that pass
+  rates are neither stuck at 0 nor at 1 before the full run.</li>
+<li>The full run is 135 runs (seeds 1 to 5, three noise levels, three repeats) under a $1.50 ceiling.</li>
+<li>Each arm's budget is 200,000 tokens and 30 turns.</li>
+</ul>
+<p><code>scripts/run-harness-comparison.sh [--pilot]</code> runs either spec end to end. It makes real, paid model calls, so run it
+only after the owner has approved the model. It checks the key file, builds the two framework images locally, runs
+<code>maef experiment plan</code> (which must print <code>factors under test: harness</code>) and <code>estimate</code>, runs the experiment, and writes
+the report to <code>docs/experiments/</code>. The commands and the cost are in <a href="../WORKING/#the-harness-comparison">WORKING.md</a>.</p>
+<h2 id="spike-claude-code-and-codex-cli-as-harness-arms-h7">Spike: Claude Code and Codex CLI as harness arms (H.7)<a class="headerlink" href="#spike-claude-code-and-codex-cli-as-harness-arms-h7" title="Permanent link">¶</a></h2>
+<p>Checked 2026-12-13 against the vendors' docs. Both CLIs can be driven headless and pointed at a custom endpoint,
+but they speak different wire protocols, and MAEF's proxy speaks only one of them today.</p>
+<h3 id="what-works-per-cli">What works per CLI<a class="headerlink" href="#what-works-per-cli" title="Permanent link">¶</a></h3>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Claude Code</th>
+<th>Codex CLI</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Package</td>
+<td><code>@anthropic-ai/claude-code</code>, or the <code>@anthropic-ai/claude-agent-sdk</code> wrapper</td>
+<td><code>@openai/codex</code> (also a Rust binary)</td>
+</tr>
+<tr>
+<td>Headless mode</td>
+<td><code>claude -p "&lt;prompt&gt;"</code> (print mode), <code>--output-format stream-json</code>, <code>--max-turns</code>, <code>--model</code></td>
+<td><code>codex exec "&lt;prompt&gt;"</code>, <code>--json</code>, <code>-C &lt;dir&gt;</code>, <code>--model</code>, <code>-c key=value</code></td>
+</tr>
+<tr>
+<td>Base URL</td>
+<td><code>ANTHROPIC_BASE_URL</code> (+ <code>ANTHROPIC_AUTH_TOKEN</code> as a bearer, <code>ANTHROPIC_API_KEY</code>, or an <code>apiKeyHelper</code>)</td>
+<td><code>model_providers.&lt;id&gt;.base_url</code> in <code>$CODEX_HOME/config.toml</code>, with <code>env_key</code> naming the key's variable</td>
+</tr>
+<tr>
+<td>Wire protocol</td>
+<td>Anthropic Messages: <code>/v1/messages</code>, optionally <code>/v1/messages/count_tokens</code>, with <code>anthropic-version</code>/<code>anthropic-beta</code> headers</td>
+<td>OpenAI: <code>wire_api = "chat"</code> (<code>/chat/completions</code>) or <code>"responses"</code></td>
+</tr>
+<tr>
+<td>Non-interactive permissions</td>
+<td><code>--dangerously-skip-permissions</code>, or <code>--allowedTools</code>; the container is the real sandbox</td>
+<td><code>--full-auto</code>, <code>--sandbox</code>, or <code>--dangerously-bypass-approvals-and-sandbox</code></td>
+</tr>
+<tr>
+<td>Config injection</td>
+<td><code>~/.claude/settings.json</code> (an <code>env</code> block), project <code>.claude/settings.json</code>, <code>CLAUDE.md</code>, plugins from marketplaces, skills folders</td>
+<td><code>$CODEX_HOME/config.toml</code>, <code>AGENTS.md</code>, <code>-c</code> overrides</td>
+</tr>
+<tr>
+<td>Telemetry off</td>
+<td>env switches (to confirm against current docs)</td>
+<td>check <code>config.toml</code> options</td>
+</tr>
+</tbody>
+</table>
+<h3 id="the-proxy-gap">The proxy gap<a class="headerlink" href="#the-proxy-gap" title="Permanent link">¶</a></h3>
+<p>MAEF's proxy speaks <code>/v1/chat/completions</code>, <code>/v1/responses</code> and <code>/v1/messages</code>, all over the
+same accounting path, so both CLIs can be pointed at it. Codex needs <code>wire_api = "responses"</code>, since current Codex
+no longer supports <code>"chat"</code>. The chat route stays for other clients.</p>
+<h3 id="licence-and-terms">Licence and terms<a class="headerlink" href="#licence-and-terms" title="Permanent link">¶</a></h3>
+<ul>
+<li><strong>Codex CLI</strong> is open source (Apache-2.0), so it can be baked into a pinned image and shipped.</li>
+<li><strong>Claude Code</strong> is proprietary, distributed on npm under Anthropic's terms. Do not redistribute it inside an
+  image: install it at build time and have the user supply their own credential. Anthropic documents custom
+  gateways (<code>ANTHROPIC_BASE_URL</code>), but using the CLI to drive a non-Anthropic model still has to be checked
+  against the current Commercial Terms before MAEF ships it as an arm.</li>
+</ul>
+<h3 id="go-no-go">Go / no-go<a class="headerlink" href="#go-no-go" title="Permanent link">¶</a></h3>
+<ul>
+<li><strong>Codex CLI: go, and implemented</strong> (see Status). Apache-2.0, OpenAI-compatible config, a clean headless
+  mode. The manifest records the CLI version; the injected config is an artifact. MCP support is not wired.</li>
+<li><strong>Claude Code: the Messages endpoint landed</strong> and the harness is implemented (see Status).
+  What remains is the owner's terms check before it ships as an arm, and MCP support if it should have it.</li>
+</ul>
+<h2 id="open-points">Open points<a class="headerlink" href="#open-points" title="Permanent link">¶</a></h2>
+<ul>
+<li>Strands' native Bedrock path skips the proxy. Supported only through the proxy at first, so measurement stays
+  equal; a native mode could come later for "run my existing Strands agent as it is" (use case 2), clearly marked as
+  measured differently.</li>
+<li>Deep Agents can stream LangGraph events with more detail (planning state, subagent tree). Worth recording as extra
+  artifacts in H.3, not needed for the comparison.</li>
+<li>Framework versions move fast (Strands releases about weekly). Images are rebuilt by explicit pull requests, and the
+  framework version is part of every run's manifest.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden="">
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"></path></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.top", "search.highlight", "content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  
+<script id="init-glightbox">const lightbox = GLightbox({"touchNavigation": true, "loop": false, "zoomable": true, "draggable": true, "openEffect": "zoom", "closeEffect": "zoom", "slideEffect": "slide"});
+document$.subscribe(()=>{ lightbox.reload(); });
+</script></body></html>

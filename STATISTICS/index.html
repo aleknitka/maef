@@ -1,0 +1,1897 @@
+<!DOCTYPE html><html lang="en" class="no-js"><head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Modular Agent Execution Framework - documentation">
+      
+      
+      
+        <link rel="canonical" href="https://aleknitka.github.io/maef/STATISTICS/">
+      
+      
+        <link rel="prev" href="../DECISION_MODELS/">
+      
+      
+        <link rel="next" href="../BENCHMARKS/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Statistics - MAEF</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  <link href="../assets/stylesheets/glightbox.min.css" rel="stylesheet"><script src="../assets/javascripts/glightbox.min.js"></script><style id="glightbox-style">
+            html.glightbox-open { overflow: initial; height: 100%; }
+            .gslide-title { margin-top: 0px; user-select: text; }
+            .gslide-desc { color: #666; user-select: text; }
+            .gslide-image img { background: white; }
+            .gscrollbar-fixer { padding-right: 15px; }
+            .gdesc-inner { font-size: 0.75rem; }
+            body[data-md-color-scheme="slate"] .gdesc-inner { background: var(--md-default-bg-color); }
+            body[data-md-color-scheme="slate"] .gslide-title { color: var(--md-default-fg-color); }
+            body[data-md-color-scheme="slate"] .gslide-desc { color: var(--md-default-fg-color); }
+        </style></head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="lime">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#statistics" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="MAEF" class="md-header__button md-logo" aria-label="MAEF" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"></path></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"></path></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            MAEF
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Statistics
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="lime" aria-hidden="true" type="radio" name="__palette" id="__palette_0">
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required="">
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"></path></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"></path></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix="">
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/aleknitka/maef" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="MAEF" class="md-nav__button md-logo" aria-label="MAEF" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"></path></svg>
+
+    </a>
+    MAEF
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/aleknitka/maef" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix="">
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../QUICKSTART/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quickstart
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../COOKBOOK/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cookbook
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../MANUAL/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CONCEPTS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Concepts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ANALYSIS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Analyse results in Python
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../FAQ/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    FAQ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../TASKS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bring your own task
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../RUNNING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running MAEF
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../WORKING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Giving agents work
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../HARNESSES/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Harnesses
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../COMPONENTS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Components
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../DECISION_MODELS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Decision models
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Statistics
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Statistics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#why-paired" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why paired
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-many-instances-do-i-need" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How many instances do I need?
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#power-and-sample-size-how-many-seeds-and-repeats" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Power and sample size: how many seeds and repeats
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#data" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Data
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mean-difference-and-its-interval" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Mean difference and its interval
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#per-arm-means-and-intervals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Per-arm means and intervals
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#effect-size-d_z" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Effect size d_z
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#risk-difference" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Risk difference
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#spread-across-repeats" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Spread across repeats
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#permutation-p-value" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Permutation p-value
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#multiple-comparisons" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Multiple comparisons
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#verdicts-and-wording" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Verdicts and wording
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#validation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Validation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#reproducibility" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reproducibility
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#a-worked-example" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A worked example
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#in-the-experiment-report" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        In the experiment report
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#held-out-splits-why-the-headline-never-uses-dev" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Held-out splits: why the headline never uses dev
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limits
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#which-part-drives-the-result-factorial-designs-and-attribution" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which part drives the result: factorial designs and attribution
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-it-is-checked" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How it is checked
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../BENCHMARKS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Benchmarks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../BUDGETS_OBSERVABILITY/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Budgets and observability
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ARCHITECTURE/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../SECURITY/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_19">
+        
+          
+          <label class="md-nav__link" for="__nav_19" id="__nav_19_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_19_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_19">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contracts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contracts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#why-paired" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why paired
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-many-instances-do-i-need" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How many instances do I need?
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#power-and-sample-size-how-many-seeds-and-repeats" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Power and sample size: how many seeds and repeats
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#data" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Data
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mean-difference-and-its-interval" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Mean difference and its interval
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#per-arm-means-and-intervals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Per-arm means and intervals
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#effect-size-d_z" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Effect size d_z
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#risk-difference" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Risk difference
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#spread-across-repeats" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Spread across repeats
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#permutation-p-value" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Permutation p-value
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#multiple-comparisons" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Multiple comparisons
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#verdicts-and-wording" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Verdicts and wording
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#validation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Validation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#reproducibility" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reproducibility
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#a-worked-example" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A worked example
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#in-the-experiment-report" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        In the experiment report
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#held-out-splits-why-the-headline-never-uses-dev" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Held-out splits: why the headline never uses dev
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limits
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#which-part-drives-the-result-factorial-designs-and-attribution" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which part drives the result: factorial designs and attribution
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-it-is-checked" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How it is checked
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="statistics">Statistics<a class="headerlink" href="#statistics" title="Permanent link">¶</a></h1>
+<p>How MAEF compares two agent arms on one metric, what each number means, and how to recompute it. The code is
+<code>apps/api/maef_api/experiments/stats.py</code>: pure functions, standard library only.</p>
+<p>Every number below comes from that module. Where this page says "the code does X", the module docstring and the
+tests in <code>tests/test_experiment_stats.py</code> say the same thing.</p>
+<h2 id="why-paired">Why paired<a class="headerlink" href="#why-paired" title="Permanent link">¶</a></h2>
+<p>Agent runs are not deterministic. Running the same task twice can give two different results, so one run per arm
+says little. MAEF runs each arm on the same task instances. An instance is the pair <code>(seed, noise)</code>: the task seed
+and the noise level. Both arms get the same instances, so differences between arms are not caused by one arm
+drawing easier tasks.</p>
+<p>Within one instance and one arm there can be several repeats. MAEF averages the repeats first and then compares the
+averages. The instance mean is the unit that gets paired and resampled. Repeats of one instance are not independent
+of each other, so counting each repeat as an independent sample would make the intervals too narrow.</p>
+<h2 id="how-many-instances-do-i-need">How many instances do I need?<a class="headerlink" href="#how-many-instances-do-i-need" title="Permanent link">¶</a></h2>
+<p><strong>A directional verdict needs at least 6 instances, and in practice many more.</strong> The smallest exact permutation
+p-value with <code>n</code> instances is <code>2 / 2^n</code>, reached when every per-instance difference has the same sign. With
+<code>n = 5</code> that is 0.0625, which is above 0.05, so no comparison can ever be <code>better</code> or <code>worse</code> at 95% confidence.</p>
+<p>The Holm adjustment makes it harder. Every Holm-adjusted p-value is at least <code>m * p_min</code>, where <code>m</code> is the number
+of comparisons in the report and <code>p_min = 2 / 2^n</code>. So a directional verdict is possible only when
+<code>m * 2 / 2^n &lt;= 0.05</code>:</p>
+<table>
+<thead>
+<tr>
+<th>instances <code>n</code></th>
+<th>smallest p</th>
+<th>max comparisons <code>m</code> that can be directional at 95%</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>5</td>
+<td>0.0625</td>
+<td>none</td>
+</tr>
+<tr>
+<td>6</td>
+<td>0.031</td>
+<td>1</td>
+</tr>
+<tr>
+<td>7</td>
+<td>0.016</td>
+<td>3</td>
+</tr>
+<tr>
+<td>8</td>
+<td>0.0078</td>
+<td>6</td>
+</tr>
+<tr>
+<td>10</td>
+<td>0.0020</td>
+<td>25</td>
+</tr>
+</tbody>
+</table>
+<p>This is a necessary condition, not a guarantee. The interval also has to exclude zero, and the real data have to be
+consistent in sign.</p>
+<p>Instances are <code>(seed, noise)</code> pairs, so the count is seeds times noise levels. Three seeds at two noise levels is
+six instances.</p>
+<p>If a comparison is <code>within_noise</code> because there are too few instances, that is the honest answer, not a failure of
+the arms.</p>
+<h2 id="power-and-sample-size-how-many-seeds-and-repeats">Power and sample size: how many seeds and repeats<a class="headerlink" href="#power-and-sample-size-how-many-seeds-and-repeats" title="Permanent link">¶</a></h2>
+<p>The instance count above says when a verdict is <em>possible</em>. Power says how likely it is to <em>find</em> an effect of a
+given size. <code>maef experiment power</code> estimates that from a pilot experiment in the project's ledger:</p>
+<div class="highlight"><pre><span></span><code>maef<span class="w"> </span>experiment<span class="w"> </span>power<span class="w"> </span>--experiment<span class="w"> </span>&lt;id&gt;<span class="w"> </span>--metric<span class="w"> </span>hidden_pass_rate<span class="w"> </span>--effect<span class="w"> </span><span class="m">0</span>.10
+maef<span class="w"> </span>experiment<span class="w"> </span>power<span class="w"> </span>--experiment<span class="w"> </span>&lt;id&gt;<span class="w"> </span>--metric<span class="w"> </span>hidden_pass_rate<span class="w"> </span>--effect<span class="w"> </span><span class="m">0</span>.10<span class="w"> </span>--power<span class="w"> </span><span class="m">0</span>.8<span class="w"> </span>--alpha<span class="w"> </span><span class="m">0</span>.05<span class="w"> </span>--json
+</code></pre></div>
+<p>It reads every slot of the experiment (the latest attempt of each <code>(arm, seed, noise, repeat)</code>), takes the metric's
+stored score per run, and splits the spread into two variance components:</p>
+<ul>
+<li><strong>within-instance</strong> (repeat) SD: how much one instance varies when it runs again. Estimated by pooling the
+  variance inside each <code>(arm, seed, noise)</code> group.</li>
+<li><strong>between-instance</strong> SD: how much instance means differ beyond that repeat noise. Estimated as the variance of
+  the instance means around their arm mean, minus <code>within^2 / repeats</code> (a method of moments estimate; never
+  negative).</li>
+</ul>
+<p>The paired comparison subtracts the same instance under both arms, so the between-instance part cancels and the
+standard error of the difference is <code>sqrt(2) * within / sqrt(repeats)</code> over <code>n</code> instances. Power is the normal
+approximation of the two-sided paired test (<code>stats.NormalDist</code>, no extra dependency):</p>
+<div class="highlight"><pre><span></span><code>power = P(|Z + effect * sqrt(n * repeats) / (sqrt(2) * within)| &gt; z_{1-alpha/2})
+</code></pre></div>
+<p>The command prints a table of <code>(seeds, repeats)</code> pairs that reach the target, with the number of runs
+(<code>arms x seeds x noise levels x repeats</code>) and the cost at the pilot's mean reported cost per run. It keeps the
+trade-off: the cheapest pair first, then only pairs that use fewer repeats. Below 5 distinct seeds the variance
+estimate is unreliable and the command says so; run a larger pilot.</p>
+<p><code>maef experiment plan SPEC.yaml --power-from &lt;id&gt;</code> prints the minimum detectable effect for the spec's own size
+(<code>instances x repeats</code>) per spec metric, from the same pilot, or says that no variance data exists:</p>
+<div class="highlight"><pre><span></span><code>MDE = (z_{1-alpha/2} + z_{power}) * sqrt(2) * within / sqrt(instances * repeats)
+</code></pre></div>
+<p>Limits: the normal approximation is optimistic for very few instances (the permutation test is more conservative),
+the estimate assumes the pilot and the planned experiment have the same variance, and metric values outside the
+pilot's range (for example a ceiling at 1.0) can shrink the observed variance.</p>
+<h2 id="data">Data<a class="headerlink" href="#data" title="Permanent link">¶</a></h2>
+<p>The input is a list of <code>Observation(arm, seed, noise, repeat, value)</code>. One observation is one graded run of one arm
+on one instance.</p>
+<ul>
+<li><code>value</code> may be <code>None</code>. A <code>None</code> means the run has no score for that metric (for example, it was lost to an
+  infrastructure failure). <code>None</code> values are skipped and counted in <code>dropped.none_values</code>.</li>
+<li>Only complete pairs are used. An instance is used when both arms have at least one non-<code>None</code> value on it.
+  <code>n_pairs</code> is the number of such instances.</li>
+<li><code>dropped.baseline_only</code> is the number of instances where the baseline has a value but the other arm does not.
+  <code>dropped.other_only</code> is the same count for the other arm. Both are per instance, not per observation.</li>
+<li><code>dropped.none_values</code> counts every <code>None</code> observation for the two arms, including <code>None</code>s on instances that were
+  still used for other repeats. It is an observation count, so it can overlap with the two instance counts: an
+  instance where one arm is all <code>None</code> is counted in <code>*_only</code> and its <code>None</code>s are counted in <code>none_values</code>.</li>
+</ul>
+<p>Input order does not matter. Instances are sorted before anything is computed (see Reproducibility).</p>
+<h2 id="mean-difference-and-its-interval">Mean difference and its interval<a class="headerlink" href="#mean-difference-and-its-interval" title="Permanent link">¶</a></h2>
+<p>For each complete-pair instance <code>i</code>, with the instance means <code>b_i</code> (baseline) and <code>o_i</code> (other):</p>
+<div class="highlight"><pre><span></span><code>d_i = o_i - b_i
+diff.mean = mean(d) = (d_1 + ... + d_n) / n
+</code></pre></div>
+<p>A positive <code>diff.mean</code> means the other arm scored higher on average on this metric.</p>
+<p>The interval is a percentile bootstrap that resamples instances, not repeats:</p>
+<ol>
+<li>Create a generator <code>random.Random(seed)</code>, where <code>seed</code> is the comparison's <code>boot_seed</code>.</li>
+<li>Repeat <code>n_boot</code> times (default 10,000): draw <code>n</code> instance indices from <code>0..n-1</code> with replacement, and record the
+   mean of <code>d</code> over those indices.</li>
+<li>Sort the <code>n_boot</code> recorded means. For <code>ci = 0.95</code> (the default), <code>alpha = (1 - ci) / 2 = 0.025</code>.</li>
+<li>The interval is <code>[q(alpha), q(1 - alpha)]</code> of the sorted means.</li>
+</ol>
+<p>Quantiles use numpy's default <code>linear</code> method. For sorted values <code>x</code> of length <code>B</code> and quantile <code>q</code>, set
+<code>h = q * (B - 1)</code>. The result is:</p>
+<div class="highlight"><pre><span></span><code>x[floor(h)] + (h - floor(h)) * (x[ceil(h)] - x[floor(h)])
+</code></pre></div>
+<p>Why instances and not repeats: the instance is the unit that was actually sampled from the task distribution.
+Resampling repeats would pretend that the repeats of one instance are independent tasks.</p>
+<p>Why an interval: a single mean hides how sure we are. Two comparisons with the same mean difference can differ
+completely in how much the data can support it. The interval shows the range of mean differences consistent with
+the data under resampling. It is an approximation: with few instances it can be too narrow or too wide.</p>
+<h2 id="per-arm-means-and-intervals">Per-arm means and intervals<a class="headerlink" href="#per-arm-means-and-intervals" title="Permanent link">¶</a></h2>
+<p>Each arm reports <code>mean</code> (the mean of its instance means over the complete-pair instances), and a bootstrap interval
+for that mean, in the same way as above.</p>
+<p>Both arms use the same resampled instance indices in each bootstrap iteration. Those draws come from a separate
+generator, <code>random.Random(f"{seed}:arm")</code>. So the two arm intervals describe the same instance set, and the
+uncertainty in the two arms is correlated, as it should be for paired data.</p>
+<p>The arm intervals are not the basis of the difference interval. The difference interval comes from its own
+generator, and its width is not the difference of the arm widths.</p>
+<p><code>n_instances</code> is the number of complete-pair instances. <code>n_obs</code> is the number of non-<code>None</code> observations on those
+instances.</p>
+<h2 id="effect-size-d_z">Effect size d_z<a class="headerlink" href="#effect-size-d_z" title="Permanent link">¶</a></h2>
+<div class="highlight"><pre><span></span><code>sd(d)  = sample standard deviation of d_1..d_n, with ddof = 1
+d_z    = mean(d) / sd(d)
+</code></pre></div>
+<p>This is the paired version of Cohen's d. It measures how large the mean difference is compared with how much the
+differences vary from instance to instance. The paired t statistic is <code>d_z * sqrt(n)</code>. The tests check this
+identity against <code>scipy.stats.ttest_rel</code>.</p>
+<p>How to read it: <code>d_z = 1</code> means the mean difference equals one standard deviation of the per-instance differences.
+A large <code>d_z</code> with few instances can still be noise. <code>d_z</code> has no interval in this code, so use <code>diff</code> for the
+uncertainty and <code>d_z</code> only as a description of consistency.</p>
+<p>Rule-of-thumb labels (0.2 small, 0.5 medium, 0.8 large) come from Cohen and are only rough guides. They were made
+for other kinds of data. Do not use them as cut-offs for a verdict. Verdicts come from the interval and the p-value
+(see Verdicts).</p>
+<p>Zero variance. <code>zero_variance</code> is <code>True</code> whenever <code>sd(d) == 0</code> with <code>n &gt;= 2</code>. Then:</p>
+<ul>
+<li><code>mean(d) = 0</code> (every difference is zero): <code>d_z = 0.0</code>.</li>
+<li><code>mean(d) != 0</code> (the arms differ by the same non-zero amount on every instance): <code>d_z = None</code>. The code does not
+  return <code>+inf</code> or <code>-inf</code>, because the ratio is undefined and JSON cannot carry infinity reliably. The verdict and
+  interval are still computed from <code>diff</code>.</li>
+</ul>
+<p>Otherwise <code>zero_variance</code> is <code>False</code> and <code>d_z = mean(d) / sd(d)</code>. When <code>n &lt; 2</code>, <code>d_z</code> is <code>None</code> and
+<code>zero_variance</code> is <code>False</code>.</p>
+<h2 id="risk-difference">Risk difference<a class="headerlink" href="#risk-difference" title="Permanent link">¶</a></h2>
+<p>For binary metrics (pass or fail, <code>binary=True</code>), each run scores 0 or 1. With repeats averaged within an
+instance, each instance mean is that instance's pass rate. The mean of those pass rates is the pass rate of an arm.</p>
+<p><code>risk_difference</code> is therefore the difference of pass rates: the same numbers as <code>diff</code>, reported under a name that
+fits pass/fail metrics. Its interval is identical to <code>diff</code>'s. It is <code>None</code> for non-binary metrics. A binary metric
+with any value outside {0, 1} raises <code>ValueError</code> (see Validation).</p>
+<h2 id="spread-across-repeats">Spread across repeats<a class="headerlink" href="#spread-across-repeats" title="Permanent link">¶</a></h2>
+<p><code>repeat_sd</code> is computed per arm:</p>
+<div class="highlight"><pre><span></span><code>v_i      = sample variance of the repeats of instance i, for instances with at least 2 repeats
+repeat_sd = sqrt( mean over those instances of v_i )
+</code></pre></div>
+<p>It is the root of the average within-instance variance, which is a pooled standard deviation across instances.
+It is <code>None</code> when no instance has two or more repeats in that arm.</p>
+<p>A large <code>repeat_sd</code> means the model is noisy on the same task: rerunning one instance gives quite different results.
+It says nothing about whether the arms differ. It is shown so that run-to-run noise is visible next to the
+comparison, not hidden inside it. Compare it with the spread of <code>d</code> to see how much of the variation is run-to-run
+noise and how much is across instances.</p>
+<h2 id="permutation-p-value">Permutation p-value<a class="headerlink" href="#permutation-p-value" title="Permanent link">¶</a></h2>
+<p>The p-value tests whether the mean difference could be zero. The null hypothesis says that for each instance the
+two arms are exchangeable, so each <code>d_i</code> is equally likely to have either sign. The test statistic is <code>|mean(d)|</code>:</p>
+<div class="highlight"><pre><span></span><code>p = (number of sign patterns s with |sum_i s_i * d_i| &gt;= |sum(d)|) / (number of patterns)
+</code></pre></div>
+<p>The test is two-sided. The comparison uses a relative tolerance of <code>1e-12</code> (times the sum of <code>|d_i|</code>, at least 1)
+so that floating-point rounding does not change a tie.</p>
+<ul>
+<li>Exact, when <code>n_pairs &lt;= 16</code>: all <code>2^n</code> sign patterns are enumerated. For <code>n = 16</code> that is 65,536 patterns.</li>
+<li>Monte Carlo, when <code>n_pairs &gt; 16</code>: <code>n_boot</code> random sign patterns are drawn from <code>random.Random(f"{seed}:perm")</code>.
+  The p-value is <code>(count + 1) / (n_boot + 1)</code>, where <code>count</code> is the number of draws at least as extreme as the
+  observed value. The <code>+1</code> in numerator and denominator keeps the estimate above zero, since a finite random
+  sample cannot prove that a p-value is exactly zero. The smallest value it can report is <code>1 / (n_boot + 1)</code>.</li>
+</ul>
+<p>Two limits follow from the design. With <code>n</code> instances, the smallest exact p-value possible is <code>2 / 2^n</code> (see How
+many instances do I need?). And the p-value answers a different question from the interval: the interval is about
+the size of the mean difference, and the p-value is about whether the data are compatible with no difference.</p>
+<p><code>p_value</code> is <code>None</code> when <code>n_pairs &lt; 2</code>.</p>
+<h2 id="multiple-comparisons">Multiple comparisons<a class="headerlink" href="#multiple-comparisons" title="Permanent link">¶</a></h2>
+<p>A report compares every non-baseline arm to the baseline on every metric. With many comparisons, some will look
+significant by chance. <code>compare_all</code> adjusts the p-values with Holm-Bonferroni:</p>
+<ol>
+<li>Take the non-<code>None</code> p-values and sort them ascending: <code>p_(0) &lt;= ... &lt;= p_(m-1)</code>, with <code>m</code> of them.</li>
+<li>Adjusted value for rank <code>k</code> (0-based): <code>min(1, (m - k) * p_(k))</code>.</li>
+<li>Make the adjusted values monotone: each is at least the one before it in the sorted order (a running maximum).</li>
+</ol>
+<p>The result is <code>p_adjusted</code> on each comparison. Holm controls the family-wise error rate (the chance of at least one
+false positive) over the tests it is applied to. It is never less powerful than plain Bonferroni.</p>
+<p>How <code>n_comparisons</code> is counted: it is <code>(number of metrics) x (number of arms - 1)</code>, and it counts every comparison
+in the report. The Holm step uses <code>m</code>, the number of comparisons that have a p-value. A comparison with fewer than
+two complete pairs has no p-value, so <code>m</code> can be smaller than <code>n_comparisons</code>. The two numbers are not the same
+thing; the report carries both.</p>
+<p>The correction covers one report only. Separate experiments are not corrected together (see Limits).</p>
+<h2 id="verdicts-and-wording">Verdicts and wording<a class="headerlink" href="#verdicts-and-wording" title="Permanent link">¶</a></h2>
+<p>A directional verdict (<code>better</code>, <code>worse</code>, <code>higher</code> or <code>lower</code>) needs both conditions:</p>
+<ol>
+<li>The bootstrap interval of <code>diff</code> excludes zero.</li>
+<li>The p-value is at most <code>alpha = 1 - ci</code> (0.05 at the default <code>ci = 0.95</code>).</li>
+</ol>
+<p>In <code>compare</code> on its own, the p-value is <code>p_value</code>. In <code>compare_all</code>, it is the Holm-adjusted <code>p_adjusted</code>, so a
+report with many arms and metrics cannot manufacture a <code>better</code>. If either condition fails, the verdict is
+<code>within_noise</code>. If there are fewer than 2 complete pairs, it is <code>insufficient_data</code>.</p>
+<p>The direction, when there is a directional verdict, is the sign of <code>diff.mean</code>:</p>
+<ul>
+<li>with <code>higher_is_better</code> set: <code>better</code> if the direction matches it, else <code>worse</code>;</li>
+<li>with <code>higher_is_better = None</code>: <code>higher</code> or <code>lower</code>, with no judgement of good or bad.</li>
+</ul>
+<p><code>verdict_reason</code> explains a non-directional verdict. It is <code>None</code> when the verdict is directional:</p>
+<table>
+<thead>
+<tr>
+<th><code>verdict_reason</code></th>
+<th>verdict</th>
+<th>meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>None</code></td>
+<td><code>better</code>, <code>worse</code>, <code>higher</code>, <code>lower</code></td>
+<td>the interval excludes zero and p is at most alpha</td>
+</tr>
+<tr>
+<td><code>interval_covers_zero</code></td>
+<td><code>within_noise</code></td>
+<td>the bootstrap interval contains 0</td>
+</tr>
+<tr>
+<td><code>interval_and_test_disagree</code></td>
+<td><code>within_noise</code></td>
+<td><code>compare</code> alone: the interval excludes 0 but <code>p_value &gt; alpha</code></td>
+</tr>
+<tr>
+<td><code>not_significant_after_correction</code></td>
+<td><code>within_noise</code></td>
+<td><code>compare_all</code>: the interval excludes 0 but <code>p_adjusted &gt; alpha</code></td>
+</tr>
+<tr>
+<td><code>insufficient_pairs</code></td>
+<td><code>insufficient_data</code></td>
+<td>fewer than 2 complete pairs</td>
+</tr>
+</tbody>
+</table>
+<p>If the interval covers zero, the report never says one arm is better. <code>within_noise</code> means the data do not separate
+the arms at this confidence level, after any correction. It does not show the arms are equal. A comparison can be
+<code>within_noise</code> with a large mean difference, if the instances are few or the differences vary widely.</p>
+<p>Wording is a single line built from the verdict. Examples:</p>
+<div class="highlight"><pre><span></span><code>B vs A on m: +2.00 (95% CI +1.00 to +3.00), better (n=6 instances)
+B vs A on m: +1.00 (95% CI +0.20 to +1.80), within noise after correction for 4 comparisons (n=12 instances)
+B vs A on m: +2.00 (95% CI +1.00 to +3.00), within noise (interval excludes 0 but the permutation test is not significant) (n=3 instances)
+B vs A on m: insufficient data (n=1 instance, need at least 2)
+</code></pre></div>
+<p>"After correction" appears only when correction was the reason for the verdict. That is the case when
+<code>verdict_reason</code> is <code>not_significant_after_correction</code>: in <code>compare_all</code>, the interval excludes 0 but <code>p_adjusted</code> is
+above alpha. Then the wording says "after correction for N comparisons", where N is the number of comparisons in the
+report, not <code>m</code>. That form needs more than one comparison; a single comparison uses the plain <code>within noise</code>. Every
+other <code>within_noise</code> verdict, including <code>interval_covers_zero</code>, uses the plain <code>within noise</code> wording. The
+parenthesised explanation appears only for <code>interval_and_test_disagree</code>.</p>
+<p>The minus sign is U+2212. Values are rounded to two decimals, and a value that rounds to zero is shown as <code>0.00</code>.</p>
+<h2 id="validation">Validation<a class="headerlink" href="#validation" title="Permanent link">¶</a></h2>
+<p>These raise <code>ValueError</code>:</p>
+<ul>
+<li><code>n_boot &lt; 1</code>.</li>
+<li><code>ci</code> outside the open interval (0, 1).</li>
+<li><code>binary=True</code> and a value outside {0, 1} for the baseline or other arm.</li>
+</ul>
+<h2 id="reproducibility">Reproducibility<a class="headerlink" href="#reproducibility" title="Permanent link">¶</a></h2>
+<ul>
+<li><code>boot_seed</code> is the seed for the difference bootstrap. Each comparison in <code>compare_all</code> gets its own seed from
+  <code>derive_seed(seed, metric, other)</code>: the first 8 bytes of <code>sha256("seed|metric|other")</code>, read as a big-endian
+  integer. It uses sha256, not Python's <code>hash()</code>, which is randomised per process. Different comparisons therefore
+  do not share draws.</li>
+<li>The per-arm and permutation draws use string seeds (<code>"{seed}:arm"</code>, <code>"{seed}:perm"</code>), which Python's <code>random</code>
+  hashes in a fixed way.</li>
+<li>Instances are sorted by <code>(seed, noise)</code> before resampling. Instance means use <code>math.fsum</code>, and the sample variance
+  comes from <code>statistics.variance</code>. So the order of observations in the input does not change any result.</li>
+<li>Every result echoes <code>boot_seed</code>, <code>n_boot</code> and <code>ci</code>. With the same input and parameters, <code>to_dict()</code> serialised with
+  <code>json.dumps(..., sort_keys=True)</code> is byte-identical. A different <code>seed</code> gives different intervals.</li>
+</ul>
+<p>Caveat: the draws come from Python's <code>random</code> module. Its documentation does not guarantee that the stream stays the
+same across Python releases. Upgrading Python can change the intervals and p-values in the last digits, or more if
+the Monte Carlo draws change. Pin the Python version when you need to reproduce a published report exactly.</p>
+<h2 id="a-worked-example">A worked example<a class="headerlink" href="#a-worked-example" title="Permanent link">¶</a></h2>
+<p>This is the hand-computed example from <code>tests/test_experiment_stats.py</code> (<code>HAND</code>). Three instances, one or two repeats
+per arm:</p>
+<div class="highlight"><pre><span></span><code>instance   A repeats   A mean   B repeats   B mean   d = B - A
+(0,0)      [2, 4]        3     [5, 7]         6        3
+(1,0)      [4]           4     [4, 8]         6        2
+(2,0)      [5, 7]        6     [7]            7        1
+</code></pre></div>
+<ul>
+<li><code>arms.A.mean = (3 + 4 + 6) / 3 = 13/3</code>, and <code>arms.B.mean = (6 + 6 + 7) / 3 = 19/3</code>.</li>
+<li><code>diff.mean = mean(3, 2, 1) = 2.0</code>.</li>
+<li><code>sd(d) = sqrt(((3-2)^2 + (2-2)^2 + (1-2)^2) / (3-1)) = sqrt(1) = 1</code>, so <code>d_z = 2 / 1 = 2.0</code> and
+  <code>zero_variance = False</code>.</li>
+<li><code>p_value</code>: <code>|sum(d)| = 6</code>. Of the 8 sign patterns, only all-plus (sum 6) and all-minus (sum -6) reach 6. So
+  <code>p = 2/8 = 0.25</code>.</li>
+<li><code>repeat_sd</code> for A: the within-instance variances are <code>var(2, 4) = 2</code> and <code>var(5, 7) = 2</code>, so
+  <code>repeat_sd = sqrt((2 + 2) / 2) = sqrt(2)</code>. For B: <code>var(5, 7) = 2</code> and <code>var(4, 8) = 8</code>, so
+  <code>repeat_sd = sqrt(5)</code>. Instances with a single repeat in an arm, <code>(1,0)</code> for A and <code>(2,0)</code> for B, have no
+  variance and are not in that arm's average.</li>
+<li>Bootstrap interval for <code>diff</code> (default <code>n_boot = 10,000</code>, <code>seed = 0</code>): <code>[1.0, 3.0]</code>. There are only 3^3 = 27
+  equally likely ordered draws of three instances. The two most extreme mean differences, 1 (all three draws are
+  instance <code>(2,0)</code>) and 3 (all three are instance <code>(0,0)</code>), each have probability 1/27, about 3.7%. That is more
+  than the 2.5% in each tail, so both percentiles land on the extremes.</li>
+<li>Per-arm intervals from the same run: A <code>[3.0, 6.0]</code> and B <code>[6.0, 7.0]</code>.</li>
+<li>Verdict: the interval <code>[1.0, 3.0]</code> excludes zero, but <code>p = 0.25</code> is above alpha = 0.05. So the verdict is
+  <code>within_noise</code> with <code>verdict_reason = interval_and_test_disagree</code>. The wording is:</li>
+</ul>
+<div class="highlight"><pre><span></span><code>B vs A on m: +2.00 (95% CI +1.00 to +3.00), within noise (interval excludes 0 but the permutation test is not significant) (n=3 instances)
+</code></pre></div>
+<p>This is the point of the p-value check. With three instances the interval looks clean, but no sign pattern can
+produce a p-value below 0.25, so the data cannot support a directional claim. Three instances is only a smoke test.</p>
+<h2 id="in-the-experiment-report">In the experiment report<a class="headerlink" href="#in-the-experiment-report" title="Permanent link">¶</a></h2>
+<p>The experiment report (see "Experiment report" in <code>packages/contracts/CONTRACTS.md</code>) calls <code>compare_all</code> once per
+family:</p>
+<ul>
+<li>The baseline is the first arm of the spec (<code>arms_order[0]</code>). Every other arm is compared with it on every metric.</li>
+<li>The per-arm figures (mean, interval, repeat SD) use the common instances: those where every arm in the family has
+  a value. They use one bootstrap shared by all arms, so they do not depend on arm order. The comparisons still
+  pair each other arm with the baseline. A comparison's <code>diff</code> and verdict are not changed by this.</li>
+<li>Holm correction runs over the comparisons of one family. The main report is one family. With <code>splits</code>, each split
+  is its own family: its statistics use only that split's seeds, and its p-values are corrected only among that
+  split's comparisons.</li>
+<li>Only registry metrics can be binary or have a known direction. An external metric has no <code>higher_is_better</code>, so its
+  verdict is <code>higher</code> or <code>lower</code>.</li>
+<li><code>by_noise</code> is descriptive. It gives the mean and <code>n</code> per arm at each noise level, for outcome-group metrics only. It
+  has no intervals, no tests and no verdicts.</li>
+</ul>
+<h2 id="held-out-splits-why-the-headline-never-uses-dev">Held-out splits: why the headline never uses dev<a class="headerlink" href="#held-out-splits-why-the-headline-never-uses-dev" title="Permanent link">¶</a></h2>
+<p>Seeds are the task instances an agent is measured on. If you tune an agent (its prompt, its skills, its settings)
+against a set of seeds and then report the score on the same seeds, the result is optimistic. The tuning has fitted
+those seeds, so the interval is too narrow for the claim. More tuning makes this worse. This is seed overfitting,
+and the intervals in this document do not correct for it.</p>
+<p>Every seed of a task family therefore has one of three roles (see "Held-out seed splits" in
+<code>packages/contracts/CONTRACTS.md</code>):</p>
+<ul>
+<li><strong>dev</strong> (about 60% of seeds): tune on it. Its scores are the only ones the agent optimiser may see.</li>
+<li><strong>validation</strong> (about 20%): choose between candidates on it. Each choice is made on seeds the candidate was not
+  tuned on, but it is still used more than once, so it is not final.</li>
+<li><strong>test</strong> (about 20%): report the final claim on it, once. Each use is recorded, because every use spends some of
+  the test seeds' value as evidence.</li>
+</ul>
+<p>The headline comparison (the arms and comparisons at the top of the report) uses validation and test seeds only.
+Dev is kept out of it on purpose. A dev result is the agent that was tuned, so it is biased upwards and says little
+about new seeds. The dev statistics are still shown, in <code>by_split</code>. When a spec selects dev only, the report sets
+<code>headline_scope: dev_only</code> and gives no verdict, because there is nothing held out to judge.</p>
+<p>An <strong>unacknowledged</strong> test-split use is a use of the test seeds for a spec that did not declare its splits (a legacy
+spec with hash-rule test seeds). It ran, and it is recorded, but nobody stated why. Do not present its numbers as a final
+claim. Set <code>split:</code> in the spec to avoid the use, or acknowledge it with
+<code>--use-test-split --reason "..."</code> when the test split is the point of the run.</p>
+<h2 id="limits">Limits<a class="headerlink" href="#limits" title="Permanent link">¶</a></h2>
+<ul>
+<li>The statistics cannot fix a benchmark that does not measure the right thing. If the tasks do not represent the
+  behaviour you care about, a precise interval describes the wrong quantity.</li>
+<li>With few instances the intervals are wide and the smallest achievable p-value is large. The percentile bootstrap
+  also tends to be too narrow for small <code>n</code>. Treat small-<code>n</code> results as direction only, and see How many instances do
+  I need?</li>
+<li>Seeds are assumed exchangeable: each seed is treated as an equally representative draw from the task distribution.
+  If seeds differ systematically (for example, the first seeds are easier), the intervals do not capture that.</li>
+<li>There is no correction across separate experiments. Holm applies to one report. Running many experiments and
+  reporting the one that looks best is not corrected for.</li>
+<li>The comparisons here are each arm against the baseline, and they do not attribute a difference to a single factor.
+  To split a difference between factors, use a factorial design and <code>maef experiment attribute</code>, described in the
+  next section.</li>
+</ul>
+<h2 id="which-part-drives-the-result-factorial-designs-and-attribution">Which part drives the result: factorial designs and attribution<a class="headerlink" href="#which-part-drives-the-result-factorial-designs-and-attribution" title="Permanent link">¶</a></h2>
+<p>The comparisons above answer "is arm B better than arm A?". If arm B changes several things at once (a skill, a
+tool, a model), that answer does not say which change did the work. A factorial design answers that question.</p>
+<p><strong>Why not one factor at a time.</strong> The usual approach changes one factor from a base, then another, and so on. This
+needs a separate comparison for each factor, and it cannot show whether one factor's effect depends on another. A
+full factorial runs every combination of the levels. With two factors at two levels there are four arms: the base,
+the first change alone, the second change alone, and both. Every run contributes to the estimate of every factor, so
+the same number of runs gives a more precise answer for each factor than one at a time would.</p>
+<p><strong>Interactions.</strong> An interaction means that one factor's effect depends on the level of another. For example, a
+python skill might help a weaker model a lot and a stronger model not at all. Then "the skill helps" is true for one
+model only. An average over both models would describe neither. MAEF estimates every two-way interaction, so a
+pattern like this shows up as its own term.</p>
+<p><strong>Fractions and aliasing.</strong> A full factorial grows as 2^k arms: seven two-level factors give 128. A fraction runs a
+regular part of the full design, such as one half (<code>fraction: 1/2</code>) or one quarter. The price is aliasing: some
+effects are mixed together in the data, so the data cannot tell them apart. Take three two-level factors A, B and C
+and run a half fraction, 2^(3-1), so 4 of the 8 combinations. The generator is C = AB. The defining relation is
+I = ABC, so the column for C is the same as the column for A times B. The effect of C cannot be separated from the
+A:B interaction. The design has resolution III: main effects are mixed only with two-way interactions, never with
+other main effects. Here is what <code>maef experiment plan</code> prints for that design (the spec is in <code>docs/RUNNING.md</code>):</p>
+<div class="highlight"><pre><span></span><code>fraction 1/2: 2^(3-1) design, 4 arms, resolution III
+factors: A=skill, B=tool, C=profile
+generators: C=AB
+defining relation: I=ABC
+confounded effects (up to 2-way; each line cannot be told apart):
+  profile = skill:tool
+  skill = tool:profile
+  tool = skill:profile
+aliases of order 3 and higher are not listed; the generators are the standard minimum-aberration ones
+</code></pre></div>
+<p>Fractions use the standard minimum-aberration generators (Box, Hunter and Hunter; Montgomery's tables). They exist for
+up to seven factors, and every factor must have exactly two levels. Factors are lettered A, B, C ... in file order.
+<code>plan</code> and <code>estimate</code> print the generators, the defining relation, the resolution and the aliases up to two-way.</p>
+<p><strong>The models.</strong> Effects are coded so that they sum to zero. For a two-level factor the coefficient is half the usual
+difference, so the output also reports the full difference (second level minus first) with its interval. A term the
+data cannot separate, because of a fraction or a missing cell, is not estimated. It is listed as <code>aliased_with</code>.</p>
+<ul>
+<li>Continuous metric: a linear mixed model (REML) with a random intercept per instance, fitted to each arm's mean on
+  each instance. An instance is a <code>(seed, noise)</code> pair, and the arms share instances, so the instance is the unit of
+  noise to model. Intervals are Wald intervals.</li>
+<li>Binary metric (a pass or fail per run): a logistic GEE with an exchangeable correlation, clustered by instance,
+  fitted to the run rows. Its coefficients are population-averaged log-odds: the effect on the average instance, not
+  on one particular instance. The intervals use the bias-reduced (Mancl-DeRouen) sandwich covariance, which stays
+  sensible when the working correlation is wrong and when there are few instances. A GEE has no variance components,
+  so for a binary metric the variance shares come from a linear mixed model on the 0/1 cell means. The output labels
+  them that way. A Bayesian mixed logistic model was not used because its variational posterior is known to
+  understate uncertainty.</li>
+</ul>
+<p><strong>Reading the output.</strong></p>
+<ul>
+<li>Each term has an estimate, a 95% interval, a p-value and a verdict. "within noise" means the interval covers zero,
+  so the data do not separate the term from zero. It does not show that the factor has no effect.</li>
+<li>Variance shares split the variation into the factors and interactions together, the instances, and the residual.
+  A large residual share means the runs are noisy whatever the design. A large instance share means the tasks differ
+  more than the factors do.</li>
+<li>Each cell shows its runs, instances and mean. <code>missing cells</code> lists the arms with no finished scored run.
+  <code>balanced</code> is true only when no cell is missing and every cell has the same number of runs.</li>
+<li>Warnings say when there are fewer than 6 instances (the intervals are then unreliable), when the model did not
+  converge, which terms are aliased, and when the experiment is not finished.</li>
+</ul>
+<p><strong>Coverage check.</strong> The coverage test simulates 200 datasets for each model, with known true effects, and counts how
+often the 95% intervals contain the truth. It is marked <code>slow</code> and runs with <code>pytest -m slow</code>. It asserts that every
+term is covered at least 90% of the time. The author's recorded coverage is below. The test does not print these
+numbers. Terms are, in order, main effect A, main effect B and the A:B interaction.</p>
+<ul>
+<li>Linear model: 0.975, 0.935, 0.95.</li>
+<li>Binary model: 0.935, 0.935, 0.93.</li>
+</ul>
+<p><strong>Running a factorial experiment.</strong> Factorial experiments run end to end. <code>maef experiment run</code> accepts a factorial spec,
+each generated arm's runs carry their inline overlay, and <code>maef experiment attribute</code> reads the finished runs.</p>
+<h2 id="how-it-is-checked">How it is checked<a class="headerlink" href="#how-it-is-checked" title="Permanent link">¶</a></h2>
+<p>The tests in <code>tests/test_experiment_stats.py</code> check the module against independent references:</p>
+<ul>
+<li>Bootstrap percentile interval against <code>numpy.percentile</code> (default <code>linear</code>) on the same resampled means, with an
+  absolute tolerance of <code>1e-12</code>. This checks the resampling and the percentile definition exactly.</li>
+<li>Bootstrap interval against <code>scipy.stats.bootstrap</code> (method <code>percentile</code>, 20,000 resamples, 30 normal draws). Both
+  are Monte Carlo, so the test allows <code>0.12 * se</code>, where <code>se</code> is the standard error of the mean. That is about four
+  times the expected Monte Carlo difference between two independent estimates.</li>
+<li><code>d_z * sqrt(n)</code> against <code>scipy.stats.ttest_rel</code>, with an absolute tolerance of <code>1e-9</code>.</li>
+<li>Exact permutation p-value against brute-force enumeration and <code>scipy.stats.permutation_test</code> (exact,
+  <code>n_resamples = inf</code>), with an absolute tolerance of <code>1e-9</code>, on 7 pairs.</li>
+<li>Monte Carlo p-value: all 20 differences are positive, so only the all-plus and all-minus patterns reach the
+  observed value, and no random draw hits them. The result must be exactly <code>(0 + 1) / (500 + 1) = 1 / 501</code>,
+  with tolerance <code>1e-12</code>.</li>
+<li>Holm adjustment against a worked case (<code>[0.01, 0.04, 0.03, 0.005]</code> gives <code>[0.03, 0.06, 0.06, 0.02]</code>).</li>
+<li>Hand example above: means, <code>diff</code>, <code>d_z</code>, p-value and <code>repeat_sd</code>, with tolerance <code>1e-9</code>.</li>
+<li>Repeat runs, shuffled input, and a different seed, for byte-identical output and seed sensitivity.</li>
+<li>Dropped counts and complete-pair selection, the binary risk difference, verdict and wording rules, and the
+  zero-variance cases.</li>
+</ul>
+<p><code>tests/test_docs_claims.py</code> checks only the event types named in <code>docs/BUDGETS_OBSERVABILITY.md</code>. It does not check
+this document.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden="">
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"></path></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.top", "search.highlight", "content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  
+<script id="init-glightbox">const lightbox = GLightbox({"touchNavigation": true, "loop": false, "zoomable": true, "draggable": true, "openEffect": "zoom", "closeEffect": "zoom", "slideEffect": "slide"});
+document$.subscribe(()=>{ lightbox.reload(); });
+</script></body></html>

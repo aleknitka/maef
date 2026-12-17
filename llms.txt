@@ -1,0 +1,25 @@
+# MAEF documentation
+
+> An index of MAEF's documentation. Every document is also in llms-full.txt.
+
+- [MAEF — Modular Agent Execution Framework](README.md)
+- [MAEF user manual](docs/MANUAL.md)
+- [Analyse results in Python](docs/ANALYSIS.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Benchmarks](docs/BENCHMARKS.md)
+- [Budgets, monitoring and observability](docs/BUDGETS_OBSERVABILITY.md)
+- [Components](docs/COMPONENTS.md)
+- [MAEF concepts](docs/CONCEPTS.md)
+- [Cookbook: did my change help?](docs/COOKBOOK.md)
+- [Decision models (Jev, Clef)](docs/DECISION_MODELS.md)
+- [FAQ](docs/FAQ.md)
+- [Harnesses: other agent frameworks](docs/HARNESSES.md)
+- [Quickstart: your first experiment](docs/QUICKSTART.md)
+- [Running MAEF](docs/RUNNING.md)
+- [Threat model and security requirements](docs/SECURITY.md)
+- [Statistics](docs/STATISTICS.md)
+- [Bring your own task](docs/TASKS.md)
+- [Giving agents work](docs/WORKING.md)
+- [contracts.md](docs/contracts.md)
+- [MAEF documentation](docs/index.md)
+- [Proposed versioned contracts](packages/contracts/CONTRACTS.md)

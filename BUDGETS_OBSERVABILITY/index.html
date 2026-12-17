@@ -1,0 +1,1189 @@
+<!DOCTYPE html><html lang="en" class="no-js"><head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Modular Agent Execution Framework - documentation">
+      
+      
+      
+        <link rel="canonical" href="https://aleknitka.github.io/maef/BUDGETS_OBSERVABILITY/">
+      
+      
+        <link rel="prev" href="../BENCHMARKS/">
+      
+      
+        <link rel="next" href="../ARCHITECTURE/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Budgets and observability - MAEF</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  <link href="../assets/stylesheets/glightbox.min.css" rel="stylesheet"><script src="../assets/javascripts/glightbox.min.js"></script><style id="glightbox-style">
+            html.glightbox-open { overflow: initial; height: 100%; }
+            .gslide-title { margin-top: 0px; user-select: text; }
+            .gslide-desc { color: #666; user-select: text; }
+            .gslide-image img { background: white; }
+            .gscrollbar-fixer { padding-right: 15px; }
+            .gdesc-inner { font-size: 0.75rem; }
+            body[data-md-color-scheme="slate"] .gdesc-inner { background: var(--md-default-bg-color); }
+            body[data-md-color-scheme="slate"] .gslide-title { color: var(--md-default-fg-color); }
+            body[data-md-color-scheme="slate"] .gslide-desc { color: var(--md-default-fg-color); }
+        </style></head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="lime">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#budgets-monitoring-and-observability" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="MAEF" class="md-header__button md-logo" aria-label="MAEF" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"></path></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"></path></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            MAEF
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Budgets and observability
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="lime" aria-hidden="true" type="radio" name="__palette" id="__palette_0">
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required="">
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"></path></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"></path></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix="">
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/aleknitka/maef" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="MAEF" class="md-nav__button md-logo" aria-label="MAEF" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"></path></svg>
+
+    </a>
+    MAEF
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/aleknitka/maef" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix="">
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../QUICKSTART/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quickstart
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../COOKBOOK/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cookbook
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../MANUAL/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CONCEPTS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Concepts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ANALYSIS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Analyse results in Python
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../FAQ/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    FAQ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../TASKS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bring your own task
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../RUNNING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running MAEF
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../WORKING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Giving agents work
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../HARNESSES/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Harnesses
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../COMPONENTS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Components
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../DECISION_MODELS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Decision models
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../STATISTICS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Statistics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../BENCHMARKS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Benchmarks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Budgets and observability
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Budgets and observability
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#budget-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Budget model
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#admission-and-accounting" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Admission and accounting
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#run-endings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Run endings
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#events-per-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Events per run
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#metrics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Metrics
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#visibility" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Visibility
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#implemented-backend_plan-step-14" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Implemented (BACKEND_PLAN step 14)
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ARCHITECTURE/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../SECURITY/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_19">
+        
+          
+          <label class="md-nav__link" for="__nav_19" id="__nav_19_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_19_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_19">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contracts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contracts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#budget-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Budget model
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#admission-and-accounting" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Admission and accounting
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#run-endings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Run endings
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#events-per-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Events per run
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#metrics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Metrics
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#visibility" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Visibility
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#implemented-backend_plan-step-14" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Implemented (BACKEND_PLAN step 14)
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="budgets-monitoring-and-observability">Budgets, monitoring and observability<a class="headerlink" href="#budgets-monitoring-and-observability" title="Permanent link">¶</a></h1>
+<p>How a run's tokens are counted, capped and traced: the budget model, what the ledger records, and what is exported.</p>
+<h2 id="budget-model">Budget model<a class="headerlink" href="#budget-model" title="Permanent link">¶</a></h2>
+<p>The unit is the integer token (<code>input_tokens + output_tokens</code> as the provider reports them). A run has three ceilings: <code>max_tokens</code>, <code>max_duration_seconds</code> and <code>max_turns</code> (<code>models.py</code> <code>Budget</code>). A request can only tighten the agent's ceiling, never raise it (<code>BudgetOverride</code>, <code>runs.py</code>). There is no per-tool, USD, CPU-second, storage or network ceiling; <code>cost_usd</code> is provider-reported information and the ledger never reads it for admission.</p>
+<p>Not implemented (design intent only): separate <code>model_spend_usd</code> and <code>tool_spend_usd</code> ceilings, decimal money accounting, an organisation policy layer, pricing profiles, blocking unpriced endpoints, and a shared account quota across organisations. There is one budget account per ledger.</p>
+<h2 id="admission-and-accounting">Admission and accounting<a class="headerlink" href="#admission-and-accounting" title="Permanent link">¶</a></h2>
+<ol>
+<li>Admission reserves <code>min(max_tokens, worst-case bound)</code> atomically in one transaction and refuses with <code>insufficient_budget</code> when the account's free tokens are fewer (<code>ledger.py</code> admission; <code>BEGIN IMMEDIATE</code> on SQLite, row lock on Postgres).</li>
+<li>Before each model call the harness checks that <code>tokens_used + prompt_bytes + max_output_tokens</code> fits the reservation, and stops on cancellation, turns, duration or tokens (<code>guard.py</code>). Prompt bytes bound prompt tokens because a token is at least one byte.</li>
+<li>The worker records <code>usage.recorded</code> events per call. On finish the ledger charges <code>min(max(reported, recorded), reservation)</code> and releases the rest (<code>ledger.py</code> <code>_settle</code>). A figure above the reservation is clamped and a <code>budget.overreport</code> event records reported, recorded, reserved and charged tokens.</li>
+<li>When a lease expires the run fails as <code>worker_lost</code> and is charged the usage the worker recorded, or the whole reservation if it recorded none (<code>ledger.py</code> <code>expire_leases</code>).</li>
+<li>Cancellation stops the next model call; a call already sent to the provider may still bill.</li>
+<li><code>maef admin account reset</code> starts a new period (<code>ledger.py</code> <code>reset_account</code>; refused while tokens are reserved unless forced; audited).</li>
+</ol>
+<p>Not implemented: distinguishing observed, calculated and estimated charges, and delayed-usage reconciliation. An absolute ceiling is not guaranteed even for tokens: the guard bounds a call before it is sent, but the provider's own count can exceed the bound (the clamp then caps what the ledger charges, not what the provider bills).</p>
+<h2 id="run-endings">Run endings<a class="headerlink" href="#run-endings" title="Permanent link">¶</a></h2>
+<p>Every terminal run carries a reason and a class, <code>agent</code> (the agent's own outcome, such as <code>tokens_exhausted</code>) or <code>infrastructure</code> (a loss, such as <code>worker_lost</code>, <code>provider_error</code>, <code>provider_mismatch</code>, <code>setting_rejected</code>, <code>sandbox_error</code>, <code>artifact_error</code>, <code>mcp_manifest_mismatch</code>, <code>credential_not_allowed</code>, <code>harness_error</code>, <code>model_proxy_unavailable</code>). For an external harness (<code>runtime.harness</code>), exit 1 is the agent ending <code>harness_failed</code>, and any other exit code, or a kill, is the infrastructure ending <code>harness_error:&lt;code&gt;</code>. Benchmarks list infrastructure losses apart from the score (<code>endings.py</code>). The worker retries sends to the API until the lease deadline, so a short API outage does not end a run.</p>
+<h2 id="events-per-run">Events per run<a class="headerlink" href="#events-per-run" title="Permanent link">¶</a></h2>
+<p>The ledger emits these types (<code>run_events</code>, per-run gapless <code>seq</code>): <code>task.created</code>, <code>task.admitted</code>, <code>run.created</code>, <code>run.manifest</code>, <code>run.settings</code>, <code>run.started</code>, <code>manifest.recorded</code>, <code>manifest.failed</code>, <code>lease.granted</code>, <code>lease.expired</code>, <code>sandbox.provisioned</code>, <code>sandbox.torn_down</code>, <code>harness.started</code>, <code>harness.exited</code>, <code>model.request</code>, <code>model.response</code>, <code>model.error</code>, <code>model.setting_dropped</code>, <code>model.refused</code>, <code>tool.call</code>, <code>tool.result</code>, <code>usage.recorded</code>, <code>budget.overreport</code>, <code>artifact.stored</code>, <code>run.output</code>, <code>run.rejected</code>, <code>run.internal_error</code>, <code>task.succeeded</code>, <code>task.failed</code>, <code>task.cancelled</code>, plus <code>decision.request</code> on decision runs and <code>transcript.recorded</code> or <code>transcript.failed</code> when the transcript is on. Each name is checked against the source by <code>tests/test_docs_claims.py</code>.</p>
+<p><code>model.setting_dropped</code> carries <code>{turn, setting, wire_name}</code>: a provider rejected an optional <code>runtime.model</code>
+setting, and the turn was resent without it. <code>run.settings</code> is written once per run that sets <code>runtime.model</code>, after the last model
+call, and gives the final status of each setting the agent set (<code>sent</code>, <code>ignored</code> or <code>rejected</code>). A setting that is not
+optional and that the provider rejects ends the run with a <code>model.error</code> whose <code>code</code> is <code>setting_rejected</code>. The rules
+are in <code>packages/contracts/CONTRACTS.md</code>, "runtime.model".</p>
+<p><code>model.refused</code> carries <code>{turn, code, stop}</code>. The model proxy writes it when it refuses a call before anything is sent:
+<code>code</code> is <code>run_not_active</code> (the run was cancelled, HTTP 403) or <code>budget_exhausted</code> (HTTP 429), and <code>stop</code> is the
+budget guard's reason. The <code>budget.*</code> event types are reserved for the ledger. <code>model.request</code> carries
+<code>client_params_ignored</code>, the sorted names of request parameters a proxied call sent that the proxy does not forward
+(sampling settings, <code>tool_choice</code> when it is not <code>auto</code>). The key is absent when nothing was ignored.</p>
+<p>Each event has <code>seq</code>, <code>type</code>, UTC <code>ts</code> and a <code>payload</code>; the event stream frame is exactly those four fields (<code>main.py</code> <code>_frame</code>). The run id is the URL, not a field. Agent id, agent revision, worker id and trace or span id are in <code>run.created</code>, <code>run.manifest</code> and <code>lease.granted</code> payloads or derived by <code>otel.run_to_spans</code>, not repeated on every event. Events carry sizes and token counts, not prompts; the full conversation is stored only when <code>MAEF_RECORD_TRANSCRIPT=1</code>, and it is not redacted.</p>
+<h2 id="metrics">Metrics<a class="headerlink" href="#metrics" title="Permanent link">¶</a></h2>
+<p>What to measure. Only the Implemented section below is built; the rest is a wish list.</p>
+<ul>
+<li>Success/failure/cancellation: implemented per run and in <code>/api/v1/metrics</code>, not labelled by agent revision.</li>
+<li>Queue wait, sandbox start time, execution wall time, model latency.</li>
+<li>Input/output/cache/reasoning token counts where providers expose them.</li>
+<li>Token normalisation: <code>input_tokens</code> is every prompt token processed, including cache reads and cache writes. <code>cache_read_tokens</code> and <code>cache_write_tokens</code> are the parts of it served from or written to the prompt cache. Anthropic and Bedrock report input excluding cache tokens, so the adapters add them back; OpenAI-style providers already include them. Budgets still charge <code>input_tokens + output_tokens</code>.</li>
+<li>Reasoning and cost: <code>reasoning_tokens</code> is the part of <code>output_tokens</code> spent on hidden reasoning (a subset, like the cache fields; OpenAI-style <code>completion_tokens_details.reasoning_tokens</code>). <code>cost_usd</code> is the cost the provider reported (OpenRouter sends <code>usage.cost</code>); it is information only and provider-reported, so it can be missing. Budgets stay token-only. <code>model.response</code> also carries <code>latency_ms</code> (the model call's wall time) and, when the provider sends them, <code>provider</code>, <code>response_id</code> and <code>model</code>, and <code>served</code> (what the provider reported about who served the turn: <code>model_id</code>, <code>provider</code>, <code>system_fingerprint</code> and <code>route</code>, with null for an unreported field; the key is omitted when nothing was reported; see <code>packages/contracts/CONTRACTS.md</code>, "Served model"); <code>provider_pin_warning</code> <code>{expected, served}</code> when the profile pins providers with <code>allow_fallbacks: true</code> and the served provider is outside the pin's <code>order</code> (a mismatch without fallbacks ends the run instead, as <code>model.error</code> <code>provider_mismatch</code>); <code>tool.result</code> carries <code>duration_ms</code>. A profile can set <code>endpoint.reasoning_effort</code> (<code>minimal|low|medium|high</code>) to send <code>reasoning_effort</code> on OpenAI-style calls.</li>
+<li>MAEF does not yet request caching. Anthropic and Bedrock need explicit cache markers; OpenAI-style providers cache long prompts automatically. Until markers are added, those two will mostly report 0.</li>
+<li>Spent/reserved USD, cost per successful artefact, budget exhaustions.</li>
+<li>Tool invocations, errors, retries and timeouts.</li>
+<li>Worker utilisation, memory/CPU peaks and crash/restart rates.</li>
+<li>Validation outcomes and human approval rates.</li>
+</ul>
+<p>Use OpenTelemetry GenAI semantic conventions where stable and pin semantic convention package/version. Their metrics evolve; do not hardcode a provisional name without versioning.</p>
+<h2 id="visibility">Visibility<a class="headerlink" href="#visibility" title="Permanent link">¶</a></h2>
+<p>Implemented: live event stream over SSE (<code>GET /api/v1/runs/{id}/events</code>), run listing, artefact download, an append-only <code>audit_log</code> that lives in the ledger and so survives worker deletion. Not implemented: run comparison and cost views in Studio, and log redaction. The list above under Metrics is design intent except where the Implemented section below says otherwise.</p>
+<h2 id="implemented-backend_plan-step-14">Implemented (BACKEND_PLAN step 14)<a class="headerlink" href="#implemented-backend_plan-step-14" title="Permanent link">¶</a></h2>
+<ul>
+<li><strong>Traces:</strong> <code>otel.run_to_spans(run)</code> maps a run's ledger events to OpenTelemetry-shaped spans (mapping in <code>packages/contracts/CONTRACTS.md</code>). Ids are sha256 truncations of run id and event seq, so re-export is idempotent. Model spans also carry <code>gen_ai.usage.cache_read.input_tokens</code> and <code>gen_ai.usage.cache_creation.input_tokens</code>; the <code>maef.run</code> span carries their sums. Model spans also carry <code>maef.usage.reasoning_tokens</code>, <code>maef.usage.cost_usd</code>, <code>gen_ai.response.id</code>, <code>gen_ai.response.model</code>, <code>maef.provider</code> and <code>maef.latency_ms</code> when known (the <code>maef.run</code> span carries the token and cost sums), and tool spans carry <code>maef.tool.duration_ms</code>. Spans carry identifiers, sizes and token counts only, never prompt, argument or result content (the events do not contain any).</li>
+<li><strong>Export:</strong> <code>maef otel export --endpoint URL [--since ISO] [--run ID]</code> (reads through <code>MaefClient</code>, so it needs a <code>read</code> token) and an optional background exporter in the API: with <code>MAEF_OTLP_ENDPOINT</code> set, a daemon thread exports each terminal run once (<code>otel_exports</code> ledger table); failures are logged and retried on the next 15 s tick and never affect runs. OTLP/HTTP JSON only, through the egress policy: loopback only for a loopback endpoint, private networks only with <code>MAEF_OTLP_ALLOW_PRIVATE=1</code> / <code>--allow-private</code>. Auth headers come from a credential ref (<code>MAEF_OTLP_HEADERS_REF=env:NAME</code>, value <code>Name=value,Name2=value2</code>).</li>
+<li><strong>Transcript (opt-in):</strong> set <code>MAEF_RECORD_TRANSCRIPT=1</code> on the worker to store the whole conversation (system prompt, instruction, model text and reasoning, tool arguments and results) as the <code>transcript.jsonl</code> artifact. It is off by default because it holds full prompts and tool output. Events still never carry text. Format: <code>packages/contracts/CONTRACTS.md</code>.</li>
+<li><strong>Metrics:</strong> <code>GET /api/v1/metrics</code> (scope <code>read</code>), Prometheus text, computed by one <code>Ledger.metrics()</code> SQL pass. <code>maef_cached_input_tokens_total{kind=read|write}</code> counts cached input tokens. It is a subset of <code>maef_tokens_used_total{kind="input"}</code>, so do not add the two. <code>maef_reasoning_tokens_total</code> is a subset of the output tokens. <code>maef_cost_usd_total</code> sums the provider-reported cost (information only).</li>
+<li><strong>Evals:</strong> <code>evals/&lt;suite&gt;.yaml</code>, <code>maef eval run</code>, comparison of agent revisions on pass rate and tokens.</li>
+<li><strong>Not implemented:</strong> latency histograms (queue wait, model latency), per-agent-revision metric labels, OTel metrics export, a cost (USD) view. The model span's <code>gen_ai.request.model</code> is the model <em>profile id</em> (events do not record the provider model id).</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden="">
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"></path></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.top", "search.highlight", "content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  
+<script id="init-glightbox">const lightbox = GLightbox({"touchNavigation": true, "loop": false, "zoomable": true, "draggable": true, "openEffect": "zoom", "closeEffect": "zoom", "slideEffect": "slide"});
+document$.subscribe(()=>{ lightbox.reload(); });
+</script></body></html>

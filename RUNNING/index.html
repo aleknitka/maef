@@ -1,0 +1,1857 @@
+<!DOCTYPE html><html lang="en" class="no-js"><head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Modular Agent Execution Framework - documentation">
+      
+      
+      
+        <link rel="canonical" href="https://aleknitka.github.io/maef/RUNNING/">
+      
+      
+        <link rel="prev" href="../TASKS/">
+      
+      
+        <link rel="next" href="../WORKING/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Running MAEF - MAEF</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  <link href="../assets/stylesheets/glightbox.min.css" rel="stylesheet"><script src="../assets/javascripts/glightbox.min.js"></script><style id="glightbox-style">
+            html.glightbox-open { overflow: initial; height: 100%; }
+            .gslide-title { margin-top: 0px; user-select: text; }
+            .gslide-desc { color: #666; user-select: text; }
+            .gslide-image img { background: white; }
+            .gscrollbar-fixer { padding-right: 15px; }
+            .gdesc-inner { font-size: 0.75rem; }
+            body[data-md-color-scheme="slate"] .gdesc-inner { background: var(--md-default-bg-color); }
+            body[data-md-color-scheme="slate"] .gslide-title { color: var(--md-default-fg-color); }
+            body[data-md-color-scheme="slate"] .gslide-desc { color: var(--md-default-fg-color); }
+        </style></head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="lime">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#running-maef" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="MAEF" class="md-header__button md-logo" aria-label="MAEF" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"></path></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"></path></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            MAEF
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Running MAEF
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="lime" aria-hidden="true" type="radio" name="__palette" id="__palette_0">
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required="">
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"></path></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"></path></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix="">
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/aleknitka/maef" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="MAEF" class="md-nav__button md-logo" aria-label="MAEF" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"></path></svg>
+
+    </a>
+    MAEF
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/aleknitka/maef" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix="">
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../QUICKSTART/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quickstart
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../COOKBOOK/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cookbook
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../MANUAL/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CONCEPTS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Concepts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ANALYSIS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Analyse results in Python
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../FAQ/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    FAQ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../TASKS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bring your own task
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running MAEF
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running MAEF
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#1-install" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Install
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-choose-a-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Choose a model
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2. Choose a model">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#pinning-the-serving-provider-openrouter" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pinning the serving provider (OpenRouter)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-access-keys-tokens" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Access keys (tokens)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-start-the-api-and-a-worker" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Start the API and a worker
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-give-agents-work" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Give agents work
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-containers-sandbox-and-mcp-tools" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Containers: sandbox and MCP tools
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="6. Containers: sandbox and MCP tools">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#running-an-agent-on-the-stub-harness-testing-the-seam" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running an agent on the stub harness (testing the seam)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7-where-data-is-stored" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. Where data is stored
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#8-use-maef-from-claude-code-or-codex" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8. Use MAEF from Claude Code or Codex
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#9-decision-models-jev-clef" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        9. Decision models (Jev, Clef)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#10-editing-agents-safely" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10. Editing agents safely
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#11-monitoring-and-evaluations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        11. Monitoring and evaluations
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#12-settings-reference" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        12. Settings reference
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../WORKING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Giving agents work
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../HARNESSES/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Harnesses
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../COMPONENTS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Components
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../DECISION_MODELS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Decision models
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../STATISTICS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Statistics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../BENCHMARKS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Benchmarks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../BUDGETS_OBSERVABILITY/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Budgets and observability
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ARCHITECTURE/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../SECURITY/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_19">
+        
+          
+          <label class="md-nav__link" for="__nav_19" id="__nav_19_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_19_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_19">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contracts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contracts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#1-install" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Install
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-choose-a-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Choose a model
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2. Choose a model">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#pinning-the-serving-provider-openrouter" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pinning the serving provider (OpenRouter)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-access-keys-tokens" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Access keys (tokens)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-start-the-api-and-a-worker" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Start the API and a worker
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-give-agents-work" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Give agents work
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-containers-sandbox-and-mcp-tools" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Containers: sandbox and MCP tools
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="6. Containers: sandbox and MCP tools">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#running-an-agent-on-the-stub-harness-testing-the-seam" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running an agent on the stub harness (testing the seam)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7-where-data-is-stored" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. Where data is stored
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#8-use-maef-from-claude-code-or-codex" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8. Use MAEF from Claude Code or Codex
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#9-decision-models-jev-clef" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        9. Decision models (Jev, Clef)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#10-editing-agents-safely" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10. Editing agents safely
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#11-monitoring-and-evaluations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        11. Monitoring and evaluations
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#12-settings-reference" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        12. Settings reference
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="running-maef">Running MAEF<a class="headerlink" href="#running-maef" title="Permanent link">¶</a></h1>
+<p>This is the full setup reference. For the five-minute version, see the <a href="../QUICKSTART/">README</a>.
+For running agents and experiments in detail, see <a href="../WORKING/">WORKING.md</a>.
+For how the parts fit together, see <a href="../ARCHITECTURE/">ARCHITECTURE.md</a>.</p>
+<ul>
+<li><a href="#1-install">1. Install</a></li>
+<li><a href="#2-choose-a-model">2. Choose a model</a></li>
+<li><a href="#3-access-keys-tokens">3. Access keys (tokens)</a></li>
+<li><a href="#4-start-the-api-and-a-worker">4. Start the API and a worker</a></li>
+<li><a href="../WORKING/">5. Give agents work</a></li>
+<li><a href="#6-containers-sandbox-and-mcp-tools">6. Containers: sandbox and MCP tools</a></li>
+<li><a href="#7-where-data-is-stored">7. Where data is stored</a></li>
+<li><a href="#8-use-maef-from-claude-code-or-codex">8. Use MAEF from Claude Code or Codex</a></li>
+<li><a href="#9-decision-models-jev-clef">9. Decision models (Jev, Clef)</a></li>
+<li><a href="#10-editing-agents-safely">10. Editing agents safely</a></li>
+<li><a href="#11-monitoring-and-evaluations">11. Monitoring and evaluations</a></li>
+<li><a href="#12-settings-reference">12. Settings reference</a></li>
+</ul>
+<h2 id="1-install">1. Install<a class="headerlink" href="#1-install" title="Permanent link">¶</a></h2>
+<div class="highlight"><pre><span></span><code>uv<span class="w"> </span>sync<span class="w">                       </span><span class="c1"># base install plus the dev group: everything local, no cloud libraries</span>
+uv<span class="w"> </span>sync<span class="w"> </span>--extra<span class="w"> </span>bedrock<span class="w">       </span><span class="c1"># + AWS Bedrock models</span>
+uv<span class="w"> </span>sync<span class="w"> </span>--extra<span class="w"> </span>s3<span class="w">            </span><span class="c1"># + S3 artifact storage</span>
+uv<span class="w"> </span>sync<span class="w"> </span>--extra<span class="w"> </span>postgres<span class="w">      </span><span class="c1"># + Postgres database</span>
+uv<span class="w"> </span>sync<span class="w"> </span>--extra<span class="w"> </span>stats<span class="w">         </span><span class="c1"># + statsmodels, for `maef experiment attribute`</span>
+uv<span class="w"> </span>sync<span class="w"> </span>--extra<span class="w"> </span>inspect<span class="w">       </span><span class="c1"># + Inspect AI, for `maef task import --inspect`</span>
+uv<span class="w"> </span>sync<span class="w"> </span>--all-extras<span class="w">          </span><span class="c1"># all of the above</span>
+uv<span class="w"> </span>run<span class="w"> </span>maef<span class="w"> </span>init<span class="w">              </span><span class="c1"># local model profile, results folder, SQLite database</span>
+uv<span class="w"> </span>tool<span class="w"> </span>install<span class="w"> </span>.<span class="w">             </span><span class="c1"># optional: a global `maef` command (then drop `uv run`)</span>
+</code></pre></div>
+<p>Works on Linux, WSL2 and macOS. Needs <a href="https://docs.astral.sh/uv/">uv</a>; Python 3.11 or newer (uv fetches 3.12). The
+examples below write <code>maef ...</code>; inside the checkout use <code>uv run maef ...</code>, or install it globally with <code>uv tool install .</code>.</p>
+<h2 id="2-choose-a-model">2. Choose a model<a class="headerlink" href="#2-choose-a-model" title="Permanent link">¶</a></h2>
+<p>Agents name a <strong>model profile</strong> (<code>runtime.model_profile</code> in <code>agent.yaml</code>; the shipped agent uses <code>local-default</code>).
+Profiles live in <code>model-profiles/&lt;id&gt;.yaml</code>. That folder is per machine and never committed, and profiles never contain
+secrets, only a pointer to where the secret is (<code>credential_ref</code>):</p>
+<table>
+<thead>
+<tr>
+<th><code>credential_ref</code></th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>none:local</code></td>
+<td>no key (Ollama, LM Studio)</td>
+</tr>
+<tr>
+<td><code>env:NAME</code></td>
+<td>read the key from environment variable <code>NAME</code> on the <strong>worker</strong></td>
+</tr>
+<tr>
+<td><code>aws:default-chain</code></td>
+<td>the normal AWS credential chain (Bedrock only)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Local models.</strong> <code>maef init</code> writes <code>local-default</code> for you. To add more, copy
+<code>examples/model-profiles/ollama.yaml</code> or <code>lmstudio.yaml</code> into <code>model-profiles/</code>, change <code>id</code> and <code>model_id</code>, and point
+an agent at the new <code>id</code>. Agents with tools need a model that supports tool calling (for example <code>qwen3</code>).</p>
+<ul>
+<li><strong>WSL2:</strong> if Ollama or LM Studio runs on Windows, <code>localhost</code> does not reach it. Use the Windows IP
+  (<code>ip route | awk '/default/ {print $3}'</code>) in <code>base_url</code> and set <code>allow_private_network: true</code>.</li>
+<li>Plain <code>http://</code> is only accepted for localhost or with <code>allow_private_network: true</code>; anything else must be <code>https://</code>.</li>
+</ul>
+<p><strong>OpenRouter</strong> (one key, hundreds of models, including free ones): create a key at https://openrouter.ai/keys,
+then</p>
+<div class="highlight"><pre><span></span><code><span class="nb">export</span><span class="w"> </span><span class="nv">OPENROUTER_API_KEY</span><span class="o">=</span>...<span class="w">            </span><span class="c1"># in the worker's terminal; never put it in a file in the repo</span>
+maef<span class="w"> </span>init<span class="w"> </span>--backend<span class="w"> </span>openrouter<span class="w"> </span>--force<span class="w">   </span><span class="c1"># free default: nvidia/nemotron-3.5-lightning:free</span>
+maef<span class="w"> </span>init<span class="w"> </span>--backend<span class="w"> </span>openrouter<span class="w"> </span>--model-id<span class="w"> </span>qwen/qwen3.7-flash<span class="w"> </span>--force<span class="w">   </span><span class="c1"># cheap paid alternative</span>
+</code></pre></div>
+<p>Free models (ids ending in <code>:free</code>) are rate-limited and their providers may log prompts, so use them only for tests
+and non-sensitive work. Agents with tools need a model whose OpenRouter page lists tool support. Prompts and tool
+results leave your machine.</p>
+<p>A key pasted with its terminal paste markers (<code>ESC[200~</code> and <code>ESC[201~</code>) is not a valid key. The experiment script
+<code>scripts/run-first-experiment.sh</code> refuses a key file that contains control characters, and every call with such a key
+gets HTTP 400. Write the bare key into the file, without quotes or markers. Without the script, the run fails with
+<code>provider_auth_failed</code> (see the next section).</p>
+<p><strong>OpenAI</strong> (or any other OpenAI-compatible service):</p>
+<div class="highlight"><pre><span></span><code><span class="nt">schema_version</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">maef.dev/v1alpha1</span>
+<span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">openai-main</span>
+<span class="nt">version</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.1.0</span>
+<span class="nt">display_name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">OpenAI</span>
+<span class="nt">vendor</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">OpenAI</span>
+<span class="nt">api_dialect</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">openai-compatible</span>
+<span class="nt">endpoint</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">kind</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">openai-compatible</span>
+<span class="w">  </span><span class="nt">base_url</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">https://api.openai.com/v1</span>
+<span class="w">  </span><span class="nt">model_id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">&lt;model-id&gt;</span>
+<span class="w">  </span><span class="nt">token_param</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">max_completion_tokens</span><span class="w">   </span><span class="c1"># newer OpenAI models need this</span>
+<span class="nt">credential_ref</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">env:OPENAI_API_KEY</span>
+</code></pre></div>
+<p><strong>Anthropic:</strong> the same shape with <code>api_dialect: anthropic</code>, <code>endpoint: {kind: anthropic, model_id: &lt;model-id&gt;}</code>
+and <code>credential_ref: env:ANTHROPIC_API_KEY</code>.</p>
+<p><strong>AWS Bedrock:</strong> <code>api_dialect: bedrock-converse</code>, <code>endpoint: {kind: amazon-bedrock, region: &lt;your Region&gt;, model_id: ...}</code>,
+<code>credential_ref: aws:default-chain</code>. Needs <code>uv sync --extra bedrock</code>.</p>
+<p>Optional profile fields: <code>timeout_seconds</code> (default 300), <code>max_retries</code> (2), <code>max_output_tokens</code> (4096, caps each
+model reply and therefore the worst-case budget).</p>
+<h3 id="pinning-the-serving-provider-openrouter">Pinning the serving provider (OpenRouter)<a class="headerlink" href="#pinning-the-serving-provider-openrouter" title="Permanent link">¶</a></h3>
+<p>OpenRouter can serve one model from several upstream providers, and they may run different hardware or
+quantisations. If two arms of an experiment are served by different providers, the difference may come from the
+provider rather than the agent. A profile can name the providers the router may use:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">provider_pin</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">order</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">DeepInfra</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">Together</span><span class="p p-Indicator">]</span><span class="w">   </span><span class="c1"># sent as the request's provider.order; at least one name</span>
+<span class="w">  </span><span class="nt">allow_fallbacks</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">false</span><span class="w">         </span><span class="c1"># default: the router may not use a provider outside the list</span>
+</code></pre></div>
+<p>MAEF checks each reply. The provider it reports must be in <code>order</code> (exact name, case-insensitive), or the turn counts
+as a mismatch:</p>
+<ul>
+<li><strong><code>allow_fallbacks: false</code> (default):</strong> the run ends <code>failed</code> with reason <code>provider_mismatch</code>. The event
+  <code>model.error</code> records <code>expected</code> and <code>served</code>. This is an infrastructure loss, so it is not scored and an experiment
+  retries the slot. The turn's tokens are still charged, and its tool calls are not run.</li>
+<li><strong><code>allow_fallbacks: true</code>:</strong> the run continues. The turn's <code>model.response</code> event carries
+  <code>provider_pin_warning: {expected, served}</code>.</li>
+</ul>
+<p>A reply that reports no provider is not checked. <code>maef lint</code> warns when a profile sets <code>provider_pin</code> but its
+<code>base_url</code> host is not <code>openrouter.ai</code>: the request still carries the pin, but only OpenRouter honours it.</p>
+<h2 id="3-access-keys-tokens">3. Access keys (tokens)<a class="headerlink" href="#3-access-keys-tokens" title="Permanent link">¶</a></h2>
+<p>Every <code>/api/v1/*</code> request needs a bearer token. Tokens are created locally, straight in the database, and printed
+<strong>once</strong> (only a hash is stored):</p>
+<div class="highlight"><pre><span></span><code><span class="nb">export</span><span class="w"> </span><span class="nv">MAEF_API_TOKEN</span><span class="o">=</span><span class="k">$(</span>maef<span class="w"> </span>admin<span class="w"> </span>token<span class="w"> </span>create<span class="w"> </span>--name<span class="w"> </span>me<span class="w"> </span>--scopes<span class="w"> </span>admin<span class="k">)</span><span class="w">   </span><span class="c1"># admin = every scope</span>
+maef<span class="w"> </span>admin<span class="w"> </span>token<span class="w"> </span>create<span class="w"> </span>--name<span class="w"> </span>ci<span class="w"> </span>--scopes<span class="w"> </span>read,runs:write
+maef<span class="w"> </span>admin<span class="w"> </span>token<span class="w"> </span>create<span class="w"> </span>--name<span class="w"> </span>nightly<span class="w"> </span>--scopes<span class="w"> </span><span class="nb">read</span><span class="w"> </span>--ttl<span class="w"> </span>30d<span class="w">   </span><span class="c1"># expires after 30 days (--ttl 12h or 90m also work)</span>
+maef<span class="w"> </span>admin<span class="w"> </span>token<span class="w"> </span>list<span class="w">                                            </span><span class="c1"># shows each token's expiry, or "no expiry"</span>
+maef<span class="w"> </span>admin<span class="w"> </span>token<span class="w"> </span>revoke<span class="w"> </span>&lt;id&gt;
+<span class="nb">export</span><span class="w"> </span><span class="nv">MAEF_WORKER_CREDENTIAL</span><span class="o">=</span><span class="k">$(</span>maef<span class="w"> </span>admin<span class="w"> </span>worker<span class="w"> </span>create<span class="w"> </span>--id<span class="w"> </span>worker-1<span class="k">)</span><span class="w">      </span><span class="c1"># one per worker</span>
+</code></pre></div>
+<p>Without <code>--ttl</code> a token never expires. An expired token gets the same 401 as a revoked one. Worker credentials do not
+expire, so revoke them with <code>maef admin worker revoke</code> when a worker is retired. Send the token as exactly
+<code>Authorization: Bearer &lt;token&gt;</code>; other forms of the header are refused with 401.</p>
+<table>
+<thead>
+<tr>
+<th>Scope</th>
+<th>Allows</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>read</code></td>
+<td>list agents and runs, read events and results, metrics, experiments and their reports</td>
+</tr>
+<tr>
+<td><code>runs:write</code></td>
+<td>start and cancel runs</td>
+</tr>
+<tr>
+<td><code>decisions:write</code></td>
+<td>ask decision models</td>
+</tr>
+<tr>
+<td><code>experiments:write</code></td>
+<td>create experiments, record their status, ceiling, slots and scores</td>
+</tr>
+<tr>
+<td><code>authoring</code></td>
+<td>agent drafts</td>
+</tr>
+<tr>
+<td><code>admin</code></td>
+<td>everything, including the audit log (<code>GET /api/v1/audit</code>)</td>
+</tr>
+</tbody>
+</table>
+<p>For quick local experiments <code>MAEF_AUTH_DISABLED=1</code> skips token checks, but only for requests from this machine that
+send no token, and never grants <code>admin</code>.</p>
+<h2 id="4-start-the-api-and-a-worker">4. Start the API and a worker<a class="headerlink" href="#4-start-the-api-and-a-worker" title="Permanent link">¶</a></h2>
+<div class="highlight"><pre><span></span><code><span class="nv">MAEF_EXECUTION_ENABLED</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>make<span class="w"> </span>api<span class="w">    </span><span class="c1"># terminal 1, http://127.0.0.1:8765 (docs at /docs)</span>
+make<span class="w"> </span>worker<span class="w">                          </span><span class="c1"># terminal 2, with MAEF_WORKER_CREDENTIAL exported</span>
+</code></pre></div>
+<p>The default port is 8765 everywhere (<code>maef api --port</code>, <code>make api PORT=9000</code>, <code>MAEF_API_URL</code>, the TUI and Studio).
+<code>maef doctor [--containers] [--remote] [--json]</code> checks the setup: Python and uv, project files, the local model
+server (loopback only unless <code>--remote</code>), the container runtime (<code>--containers</code> runs a tiny container), the API port
+and the tokens. It prints OK, WARN or FAIL with a one-line fix and exits 1 on any FAIL.</p>
+<ul>
+<li><code>maef api --host</code> refuses a non-loopback <code>--host</code> such as <code>0.0.0.0</code> unless TLS is configured with
+  <code>--ssl-certfile</code> and <code>--ssl-keyfile</code>. For a reverse proxy that terminates TLS, set <code>MAEF_ALLOW_INSECURE_BIND=1</code>
+  instead. Starting <code>uvicorn maef_api.main:app</code> directly skips this check.</li>
+<li>Rate limits are per API process: <code>MAEF_RATE_LIMIT_PER_MINUTE</code> (default 600) per token and
+  <code>MAEF_AUTH_FAIL_LIMIT_PER_MINUTE</code> (default 30) failed authentications per client address. Over a limit the API answers 429 with
+  a <code>Retry-After</code> header. Worker credentials that verify have no request limit.</li>
+<li>Without <code>MAEF_EXECUTION_ENABLED=1</code> the API only previews runs (useful for browsing).</li>
+<li>Runs pin the agent's Git revision. With uncommitted changes in <code>agents/</code> the API refuses the run unless
+  <code>MAEF_ALLOW_DIRTY=1</code> (fine for development; the run is marked <code>dirty</code>).</li>
+<li>The worker finds the API at <code>MAEF_API_URL</code> (default <code>http://127.0.0.1:8765</code>; set <code>MAEF_API_ALLOW_PRIVATE=1</code> for a
+  LAN address). Model keys (<code>env:NAME</code>) are read from the <strong>worker's</strong> environment; the API never sends secrets.</li>
+<li>Ctrl+C on the worker finishes the current run first. If a worker disappears, its run fails as <code>worker_lost</code> after
+  the lease runs out (<code>MAEF_LEASE_SECONDS</code>, default 60) and the full reservation is charged.</li>
+<li>Run one worker per machine: at startup it removes leftover MAEF containers.</li>
+<li><code>MAEF_ACCOUNT_LIMIT_TOKENS</code> (default 5,000,000) caps total token use across all runs.</li>
+<li><code>MAEF_RECORD_TRANSCRIPT=1</code> (worker only, off by default) stores the full conversation of each run as a <code>transcript.jsonl</code> artifact. It holds full prompts and tool output, so turn it on only where that is fine.</li>
+</ul>
+<h2 id="5-give-agents-work">5. Give agents work<a class="headerlink" href="#5-give-agents-work" title="Permanent link">¶</a></h2>
+<p>Runs and experiments in detail - variants, per-agent model settings, skills, experiment specs, held-out
+splits, factorial designs, reports, metrics, exports and the harness comparison - are in <a href="../WORKING/">WORKING.md</a>.</p>
+<h2 id="6-containers-sandbox-and-mcp-tools">6. Containers: sandbox and MCP tools<a class="headerlink" href="#6-containers-sandbox-and-mcp-tools" title="Permanent link">¶</a></h2>
+<p>MAEF drives containers through the <code>podman</code>, <code>docker</code> or <code>nerdctl</code> command line only (no Docker socket). It prefers
+Podman, then Docker, then nerdctl; set <code>MAEF_CONTAINER_RUNTIME=podman|docker|nerdctl</code> to choose (the older
+<code>MAEF_OCI_RUNTIME</code> still works).</p>
+<ul>
+<li><strong>Linux:</strong> <code>sudo apt install podman</code> (or <code>dnf</code>).</li>
+<li><strong>WSL2:</strong> install Podman inside the distro like Linux. Docker Desktop also works (<code>MAEF_CONTAINER_RUNTIME=docker</code>),
+  but it is not rootless, so use a sandbox profile with <code>require_rootless: false</code>.</li>
+<li><strong>macOS:</strong> <code>brew install podman &amp;&amp; podman machine init &amp;&amp; podman machine start</code>.</li>
+<li><strong>nerdctl:</strong> it drives containerd, so containerd must be running (rootless containerd for profiles with
+  <code>require_rootless: true</code>). Its conformance run is skipped here when it is not installed; the sandbox treats it
+  like Docker on the command line.</li>
+</ul>
+<p><strong>Rootless and rootful.</strong> The sandbox enforces the same restrictions either way, but a profile with
+<code>require_rootless: true</code> refuses a rootful runtime (fail closed: <code>sandbox_unavailable</code>). Rootless Podman maps the
+container's <code>nobody</code> user with keep-id; rootful Docker and nerdctl run it as the real uid. Rootful setups also
+lose the extra protection of the user namespace, which is why CI relaxes the profile instead of the code.</p>
+<p><strong>Sandbox.</strong> Agents that have the <code>run_command</code> tool get one container per run, from a profile in <code>sandbox-profiles/</code>:
+read-only, all Linux capabilities dropped, no network, no host folders, memory/CPU/process limits, a small temporary
+<code>/workspace</code>, and an unprivileged user. Images must be pinned by digest (<code>image@sha256:...</code>); for experiments
+<code>MAEF_ALLOW_UNPINNED_IMAGES=1</code> allows tags. A profile with <code>require_rootless: true</code> refuses to run on a rootful runtime.</p>
+<p><strong>MCP tool servers</strong> are defined in <code>mcp-servers/&lt;id&gt;.yaml</code> and attached to an agent with
+<code>mcp_servers: ["&lt;id&gt;@&lt;version&gt;"]</code>. Each runs in its own container; its tools appear to the model as
+<code>mcp__&lt;id&gt;__&lt;tool&gt;</code>. Secrets are passed as environment variable <em>names</em> (<code>secrets: {API_KEY: env:VAR}</code>), never stored
+in the file. Network modes:</p>
+<table>
+<thead>
+<tr>
+<th><code>network</code></th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>none</code></td>
+<td>no network at all</td>
+</tr>
+<tr>
+<td><code>allowlist</code></td>
+<td>a private per-run network whose only exit is a filtering proxy: listed hosts and ports only, public addresses only, never cloud metadata or your LAN</td>
+</tr>
+<tr>
+<td><code>open</code></td>
+<td>unfiltered (discouraged)</td>
+</tr>
+</tbody>
+</table>
+<p><code>allowlist</code> and <code>open</code> also need <code>permissions: {network_open: true}</code> on the agent. The shipped <code>research-analyst</code> uses
+the <code>fetch</code> server in <code>allowlist</code> mode with a short example host list (documentation sites, arXiv, GitHub, PyPI;
+see the comment in <code>mcp-servers/fetch.yaml</code>). Edit that list to the sites your task needs. <code>allowed_hosts: ["*"]</code>
+(any public site) still works but <code>maef lint</code> warns about it: whatever a run can fetch, a prompt-injected run can
+also send data to.</p>
+<p><strong>MCP manifests and secrets.</strong> A server that has <code>secrets</code> only starts when the worker's own <code>mcp-servers/&lt;id&gt;.yaml</code> is identical to the manifest in the lease; otherwise the run ends <code>mcp_manifest_mismatch:&lt;id&gt;</code> (check that the worker runs in, or has <code>MAEF_HOME</code> pointing at, the same project and that its copy is current). Servers without secrets need no local file.</p>
+<p><strong>Worker credentials.</strong> The worker only resolves <code>env:NAME</code> references that your own <code>model-profiles/</code> and
+<code>mcp-servers/</code> files mention, plus names listed in <code>MAEF_WORKER_ALLOWED_CREDENTIALS</code> (comma-separated, <code>*</code> globs
+allowed, for example <code>OPENROUTER_API_KEY,MYCO_*</code>). A lease naming any other variable is refused (<code>setup_error</code> or
+<code>credential_not_allowed:NAME</code>) and the worker log names the variable, never its value. A credential that comes from a
+local model profile is also bound to that profile's endpoint (kind, base URL, region or account): a lease that
+points the same credential at a different URL is refused with <code>credential_endpoint_mismatch:NAME</code>. Names listed in
+<code>MAEF_WORKER_ALLOWED_CREDENTIALS</code> are not bound; that list is your explicit choice. A worker on another machine
+with no project folder needs the variable set explicitly.</p>
+<h3 id="running-an-agent-on-the-stub-harness-testing-the-seam">Running an agent on the stub harness (testing the seam)<a class="headerlink" href="#running-an-agent-on-the-stub-harness-testing-the-seam" title="Permanent link">¶</a></h3>
+<p><code>runtime.harness: stub</code> runs the agent through <code>harnesses/stub/</code>, a short script that makes one model call through the
+worker's model proxy and writes the reply to <code>output.md</code>. It uses no tools. It exists to test the harness seam (see
+<code>docs/HARNESSES.md</code>), not for real work.</p>
+<ol>
+<li>Build the stub image once. The Containerfile has a non-default name, so Docker needs <code>-f</code>; podman finds it on its own:</li>
+</ol>
+<div class="highlight"><pre><span></span><code>docker<span class="w"> </span>build<span class="w"> </span>-f<span class="w"> </span>harnesses/stub/Containerfile<span class="w"> </span>-t<span class="w"> </span>localhost/maef-harness-stub:local<span class="w"> </span>harnesses/stub
+<span class="c1"># or, with podman</span>
+podman<span class="w"> </span>build<span class="w"> </span>-t<span class="w"> </span>localhost/maef-harness-stub:local<span class="w"> </span>harnesses/stub
+</code></pre></div>
+<ol>
+<li>In the agent's <code>agent.yaml</code>, set <code>runtime: {harness: stub}</code>. <code>runtime.harness_options: {max_chars: 2000}</code> is optional.</li>
+<li>Start the worker with <code>MAEF_ALLOW_UNPINNED_IMAGES=1</code>. The local image has no digest, and the worker refuses an
+   unpinned image without this variable.</li>
+<li>The run still needs a sandbox profile, because the harness runs in a container. On rootful Docker, use a profile
+   whose <code>require_rootless</code> is <code>false</code>; <code>restricted-local</code> requires rootless, and the run is then refused with
+   <code>sandbox_unavailable</code>. The end-to-end check was run on rootful Docker.</li>
+</ol>
+<h2 id="7-where-data-is-stored">7. Where data is stored<a class="headerlink" href="#7-where-data-is-stored" title="Permanent link">¶</a></h2>
+<p>By default everything stays on this machine.</p>
+<table>
+<thead>
+<tr>
+<th>Data</th>
+<th>Default</th>
+<th>Change with</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Run log, tokens, keys (hashed), audit</td>
+<td>SQLite file <code>runs/maef.db</code></td>
+<td><code>MAEF_DB=/path/file.db</code> or <code>MAEF_DB=postgresql://...</code></td>
+</tr>
+<tr>
+<td>Result files (artifacts)</td>
+<td>folder <code>artifacts/</code></td>
+<td><code>MAEF_ARTIFACTS_DIR=/path</code> or <code>MAEF_ARTIFACTS_URL=s3://bucket/prefix</code></td>
+</tr>
+<tr>
+<td>Agent definitions</td>
+<td>Git, <code>agents/</code></td>
+<td>—</td>
+</tr>
+<tr>
+<td>Model profiles</td>
+<td><code>model-profiles/</code> (not committed)</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<p>Artifacts are stored under their sha256 fingerprint, written once, and checked on every read. Downloads are always
+served as attachments, never rendered in the browser.</p>
+<p><strong>Postgres (optional).</strong> <code>uv sync --extra postgres</code> and point the API, workers and <code>maef admin</code> at the same
+database with <code>MAEF_DB=postgresql://user:pass@host/db</code>; tables are created on first start. A throwaway local server:</p>
+<div class="highlight"><pre><span></span><code>podman<span class="w"> </span>run<span class="w"> </span>-d<span class="w"> </span>--rm<span class="w"> </span>-p<span class="w"> </span><span class="m">127</span>.0.0.1:5432:5432<span class="w"> </span>-e<span class="w"> </span><span class="nv">POSTGRES_PASSWORD</span><span class="o">=</span>maef<span class="w"> </span>docker.io/library/postgres:17-alpine
+<span class="nb">export</span><span class="w"> </span><span class="nv">MAEF_DB</span><span class="o">=</span>postgresql://postgres:maef@127.0.0.1/postgres
+</code></pre></div>
+<p><strong>S3-compatible storage (optional).</strong> <code>uv sync --extra s3</code> and set <code>MAEF_ARTIFACTS_URL=s3://bucket/prefix</code> on the
+API and every worker. Optional: <code>MAEF_S3_ENDPOINT_URL</code> (non-AWS servers), <code>MAEF_S3_REGION</code>,
+<code>MAEF_S3_ADDRESSING_STYLE=path</code> (most non-AWS servers), <code>MAEF_S3_SSE=0</code> (servers without encryption support),
+<code>MAEF_S3_ALLOW_PRIVATE=1</code> (server on your LAN), <code>MAEF_S3_ACCESS_KEY_REF=env:NAME</code> and <code>MAEF_S3_SECRET_KEY_REF=env:NAME</code>
+(otherwise the AWS credential chain).</p>
+<p>A local S3 server for testing (SeaweedFS, pinned image):</p>
+<div class="highlight"><pre><span></span><code>podman<span class="w"> </span>run<span class="w"> </span>-d<span class="w"> </span>--rm<span class="w"> </span>-p<span class="w"> </span><span class="m">127</span>.0.0.1:8333:8333<span class="w"> </span>-e<span class="w"> </span><span class="nv">AWS_ACCESS_KEY_ID</span><span class="o">=</span>maef<span class="w"> </span>-e<span class="w"> </span><span class="nv">AWS_SECRET_ACCESS_KEY</span><span class="o">=</span>maefsecret<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>docker.io/chrislusf/seaweedfs@sha256:4b42c212543a0acd4c0e675215ecdcaf62a186ef98def76c7e12701871222d15<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>server<span class="w"> </span>-s3<span class="w"> </span>-s3.port<span class="o">=</span><span class="m">8333</span><span class="w"> </span>-volume.max<span class="o">=</span><span class="m">20</span><span class="w"> </span>-master.volumeSizeLimitMB<span class="o">=</span><span class="m">64</span>
+<span class="nb">export</span><span class="w"> </span><span class="nv">AWS_ACCESS_KEY_ID</span><span class="o">=</span>maef<span class="w"> </span><span class="nv">AWS_SECRET_ACCESS_KEY</span><span class="o">=</span>maefsecret<span class="w">     </span><span class="c1"># create the bucket once with any S3 client</span>
+<span class="nv">MAEF_ARTIFACTS_URL</span><span class="o">=</span>s3://maef-artifacts/artifacts<span class="w"> </span><span class="nv">MAEF_S3_ENDPOINT_URL</span><span class="o">=</span>http://127.0.0.1:8333<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span><span class="nv">MAEF_S3_ADDRESSING_STYLE</span><span class="o">=</span>path<span class="w"> </span><span class="nv">MAEF_S3_SSE</span><span class="o">=</span><span class="m">0</span><span class="w"> </span><span class="nv">MAEF_S3_REGION</span><span class="o">=</span>us-east-1<span class="w"> </span>make<span class="w"> </span>api
+</code></pre></div>
+<p>On AWS: create the bucket in your project's selected Region (AWS Settings &gt; View all projects &gt; Overview &gt; Additional
+Info &gt; Region), keep Block Public Access and default encryption on, and give the API and workers only this access:</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span><span class="nt">"Version"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2012-10-17"</span><span class="p">,</span><span class="w"> </span><span class="nt">"Statement"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">  </span><span class="p">{</span><span class="nt">"Effect"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Allow"</span><span class="p">,</span><span class="w"> </span><span class="nt">"Action"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"s3:GetObject"</span><span class="p">,</span><span class="w"> </span><span class="s2">"s3:PutObject"</span><span class="p">],</span><span class="w"> </span><span class="nt">"Resource"</span><span class="p">:</span><span class="w"> </span><span class="s2">"arn:aws:s3:::&lt;bucket&gt;/&lt;prefix&gt;*"</span><span class="p">},</span>
+<span class="w">  </span><span class="p">{</span><span class="nt">"Effect"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Allow"</span><span class="p">,</span><span class="w"> </span><span class="nt">"Action"</span><span class="p">:</span><span class="w"> </span><span class="s2">"s3:ListBucket"</span><span class="p">,</span><span class="w"> </span><span class="nt">"Resource"</span><span class="p">:</span><span class="w"> </span><span class="s2">"arn:aws:s3:::&lt;bucket&gt;"</span><span class="p">,</span>
+<span class="w">   </span><span class="nt">"Condition"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"StringLike"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"s3:prefix"</span><span class="p">:</span><span class="w"> </span><span class="s2">"&lt;prefix&gt;*"</span><span class="p">}}}]}</span>
+</code></pre></div>
+<p><code>s3:ListBucket</code> is required: without it S3 answers "forbidden" instead of "not found" for a missing file, and the
+first upload of every new file fails.</p>
+<h2 id="8-use-maef-from-claude-code-or-codex">8. Use MAEF from Claude Code or Codex<a class="headerlink" href="#8-use-maef-from-claude-code-or-codex" title="Permanent link">¶</a></h2>
+<p>A coding assistant can hand tasks to MAEF agents through a small MCP gateway. The assistant only sees
+<code>list_agents</code>, <code>delegate</code>, <code>run_status</code>, <code>run_result</code>, <code>cancel_run</code> and <code>decide</code>; it never loads the agents' tools,
+MCP servers, secrets or instructions.</p>
+<div class="highlight"><pre><span></span><code>claude<span class="w"> </span>mcp<span class="w"> </span>add<span class="w"> </span>maef<span class="w"> </span>--env<span class="w"> </span><span class="nv">MAEF_API_URL</span><span class="o">=</span>http://127.0.0.1:8765<span class="w"> </span>--env<span class="w"> </span><span class="nv">MAEF_API_TOKEN</span><span class="o">=</span><span class="nv">$MAEF_API_TOKEN</span><span class="w"> </span>--<span class="w"> </span>maef<span class="w"> </span>mcp
+</code></pre></div>
+<p>Codex (<code>~/.codex/config.toml</code>):</p>
+<div class="highlight"><pre><span></span><code><span class="k">[mcp_servers.maef]</span>
+<span class="n">command</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"maef"</span>
+<span class="n">args</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"mcp"</span><span class="p">]</span>
+<span class="n">env</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">MAEF_API_URL</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"http://127.0.0.1:8765"</span><span class="p">,</span><span class="w"> </span><span class="n">MAEF_API_TOKEN</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"&lt;token&gt;"</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+<p>Agent output is treated as untrusted: the gateway wraps it in <code>&lt;maef-result-NONCE run_id=... status=...&gt;</code> ... <code>&lt;/maef-result-NONCE&gt;</code> (a fresh random
+hex nonce per call, with a one-line preamble saying only that tag closes the block), neutralises any <code>maef-result</code>
+tag inside the text (<code>&lt;/maef-result</code> becomes <code>&lt;\/maef-result</code>) and caps it at 100 KiB.</p>
+<h2 id="9-decision-models-jev-clef">9. Decision models (Jev, Clef)<a class="headerlink" href="#9-decision-models-jev-clef" title="Permanent link">¶</a></h2>
+<p>Decision models answer typed questions (<code>choice</code>, <code>score</code>, <code>noul</code>) about a state instead of writing text. Copy
+<code>examples/model-profiles/jev-decisions-api.yaml</code> (key in <code>DECISIONS_API_KEY</code>) or <code>clef-omni-workers-ai.yaml</code> (key in
+<code>CLOUDFLARE_API_TOKEN</code>, plus your account id) into <code>model-profiles/</code>, then:</p>
+<div class="highlight"><pre><span></span><code>maef<span class="w"> </span>decide<span class="w"> </span>jev-decisions-api<span class="w"> </span>--state<span class="w"> </span>@ticket.json<span class="w"> </span>--wait<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--question<span class="w"> </span><span class="s2">"team:choice:Which team should handle this?:billing=payments and refunds,technical=bugs and outages"</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--question<span class="w"> </span><span class="s2">"urgent:noul:Is this urgent?"</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--question<span class="w"> </span><span class="s2">"anger:score:How upset is the customer?:calm,annoyed,angry"</span>
+</code></pre></div>
+<p>These calls leave your machine (the providers are web services). Answers are checked against the questions and stored
+as <code>answers.json</code>. Details: <a href="../DECISION_MODELS/">DECISION_MODELS.md</a>.</p>
+<h2 id="10-editing-agents-safely">10. Editing agents safely<a class="headerlink" href="#10-editing-agents-safely" title="Permanent link">¶</a></h2>
+<p>Agent definitions live in Git and are never edited on <code>main</code> by MAEF. Drafts are off by default
+(<code>MAEF_AUTHORING_ENABLED=1</code>) and need the <code>authoring</code> scope.</p>
+<div class="highlight"><pre><span></span><code>maef<span class="w"> </span>lint<span class="w">                                          </span><span class="c1"># check all definition files</span>
+maef<span class="w"> </span>draft<span class="w"> </span>new<span class="w"> </span>research-analyst<span class="w">                    </span><span class="c1"># own branch + working folder</span>
+maef<span class="w"> </span>draft<span class="w"> </span>write<span class="w"> </span>&lt;id&gt;<span class="w"> </span>agents/research-analyst/SYSTEM.md<span class="w"> </span>./SYSTEM.md
+maef<span class="w"> </span>draft<span class="w"> </span>review<span class="w"> </span>&lt;id&gt;<span class="w">                             </span><span class="c1"># prompt diff, permission diff, lint</span>
+maef<span class="w"> </span>draft<span class="w"> </span>publish<span class="w"> </span>&lt;id&gt;<span class="w"> </span>-m<span class="w"> </span><span class="s2">"Tighten citation rules"</span><span class="w">   </span><span class="c1"># commits on the draft branch, prints the sha</span>
+maef<span class="w"> </span>run<span class="w"> </span>research-analyst<span class="w"> </span><span class="s2">"..."</span><span class="w"> </span>--revision<span class="w"> </span>&lt;sha&gt;<span class="w"> </span>--wait<span class="w">   </span><span class="c1"># try exactly that version</span>
+git<span class="w"> </span>merge<span class="w"> </span>maef/draft/research-analyst/&lt;id&gt;<span class="w">         </span><span class="c1"># a human merges after review</span>
+maef<span class="w"> </span>draft<span class="w"> </span>discard<span class="w"> </span>&lt;id&gt;
+</code></pre></div>
+<p>Only text files under <code>agents/&lt;agent&gt;/</code> can be written (max 256 KiB), and publishing is refused while lint reports
+errors. <code>maef schema export --check</code> fails if <code>schemas/*.schema.json</code> are out of date.</p>
+<h2 id="11-monitoring-and-evaluations">11. Monitoring and evaluations<a class="headerlink" href="#11-monitoring-and-evaluations" title="Permanent link">¶</a></h2>
+<ul>
+<li><strong>Traces:</strong> <code>maef otel export --endpoint http://127.0.0.1:4318</code> sends finished runs to any OpenTelemetry (OTLP/HTTP)
+  collector: one span per model turn, tool call, sandbox and MCP server, with no prompt or tool content. Set
+  <code>MAEF_OTLP_ENDPOINT</code> on the API to export every run automatically.</li>
+<li><strong>Metrics:</strong> <code>GET /api/v1/metrics</code> (scope <code>read</code>) in Prometheus format: runs, tokens, reservations, durations,
+  budget exhaustions, lost workers, tool calls, artifact bytes.</li>
+<li><strong>Evaluations:</strong> golden tasks in <code>evals/&lt;suite&gt;.yaml</code>.
+  <code>maef eval run smoke --revision &lt;sha-a&gt; --revision &lt;sha-b&gt;</code> runs the suite on each agent version and prints pass
+  rate and tokens.</li>
+</ul>
+<p>More: <a href="../BUDGETS_OBSERVABILITY/">BUDGETS_OBSERVABILITY.md</a>.</p>
+<h2 id="12-settings-reference">12. Settings reference<a class="headerlink" href="#12-settings-reference" title="Permanent link">¶</a></h2>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Used by</th>
+<th>Default</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>MAEF_DB</code></td>
+<td>API, <code>maef admin</code>, <code>maef init</code></td>
+<td><code>runs/maef.db</code></td>
+<td>SQLite path or <code>postgresql://</code> URL</td>
+</tr>
+<tr>
+<td><code>MAEF_ARTIFACTS_DIR</code></td>
+<td>API, worker</td>
+<td><code>artifacts/</code></td>
+<td>local result folder</td>
+</tr>
+<tr>
+<td><code>MAEF_ARTIFACTS_URL</code></td>
+<td>API, worker</td>
+<td>unset</td>
+<td><code>s3://bucket/prefix</code> to use S3 instead</td>
+</tr>
+<tr>
+<td><code>MAEF_S3_*</code></td>
+<td>API, worker</td>
+<td>—</td>
+<td>S3 options (section 7)</td>
+</tr>
+<tr>
+<td><code>MAEF_EXECUTION_ENABLED</code></td>
+<td>API</td>
+<td>off</td>
+<td>allow real runs (otherwise preview only)</td>
+</tr>
+<tr>
+<td><code>MAEF_ALLOW_DIRTY</code></td>
+<td>API</td>
+<td>off</td>
+<td>allow runs with uncommitted agent changes</td>
+</tr>
+<tr>
+<td><code>MAEF_NO_LOCK</code></td>
+<td>API</td>
+<td>off</td>
+<td>dev only: admit agents that declare <code>components</code> without a matching <code>maef.lock</code></td>
+</tr>
+<tr>
+<td><code>MAEF_ACCOUNT_LIMIT_TOKENS</code></td>
+<td>API</td>
+<td>5,000,000</td>
+<td>total token cap</td>
+</tr>
+<tr>
+<td><code>MAEF_LEASE_SECONDS</code></td>
+<td>API</td>
+<td>60</td>
+<td>how long a silent worker keeps its run</td>
+</tr>
+<tr>
+<td><code>MAEF_AUTH_DISABLED</code></td>
+<td>API</td>
+<td>off</td>
+<td>skip token checks for local requests</td>
+</tr>
+<tr>
+<td><code>MAEF_ALLOW_INSECURE_BIND</code></td>
+<td>API</td>
+<td>off</td>
+<td>allow <code>maef api --host</code> on a non-loopback address without TLS (use behind a TLS proxy)</td>
+</tr>
+<tr>
+<td><code>MAEF_RATE_LIMIT_PER_MINUTE</code></td>
+<td>API</td>
+<td>600</td>
+<td>requests per API token per minute, then 429</td>
+</tr>
+<tr>
+<td><code>MAEF_AUTH_FAIL_LIMIT_PER_MINUTE</code></td>
+<td>API</td>
+<td>30</td>
+<td>failed authentications per client address per minute, then 429</td>
+</tr>
+<tr>
+<td><code>MAEF_SSE_RECHECK_SECONDS</code></td>
+<td>API</td>
+<td>30</td>
+<td>how often an open event stream re-checks its token</td>
+</tr>
+<tr>
+<td><code>MAEF_AUTHORING_ENABLED</code></td>
+<td>API</td>
+<td>off</td>
+<td>allow agent drafts</td>
+</tr>
+<tr>
+<td><code>MAEF_AUTHORING_NAME</code>, <code>MAEF_AUTHORING_EMAIL</code></td>
+<td>API</td>
+<td>MAEF Authoring</td>
+<td>author of draft commits</td>
+</tr>
+<tr>
+<td><code>MAEF_OTLP_ENDPOINT</code>, <code>MAEF_OTLP_HEADERS_REF</code>, <code>MAEF_OTLP_ALLOW_PRIVATE</code></td>
+<td>API</td>
+<td>unset</td>
+<td>automatic trace export</td>
+</tr>
+<tr>
+<td><code>MAEF_API_URL</code></td>
+<td>worker, CLI, TUI</td>
+<td><code>http://127.0.0.1:8765</code></td>
+<td>where the API is</td>
+</tr>
+<tr>
+<td><code>MAEF_API_ALLOW_PRIVATE</code></td>
+<td>worker</td>
+<td>off</td>
+<td>allow an API on a LAN address</td>
+</tr>
+<tr>
+<td><code>MAEF_API_TOKEN</code></td>
+<td>CLI, TUI, gateway</td>
+<td>—</td>
+<td>your access token</td>
+</tr>
+<tr>
+<td><code>MAEF_WORKER_CREDENTIAL</code></td>
+<td>worker</td>
+<td>—</td>
+<td>the worker's credential</td>
+</tr>
+<tr>
+<td><code>MAEF_WORKER_ID</code></td>
+<td>worker</td>
+<td>hostname-pid</td>
+<td>label in logs</td>
+</tr>
+<tr>
+<td><code>MAEF_CONTAINER_RUNTIME</code></td>
+<td>worker</td>
+<td>auto (Podman, Docker, nerdctl)</td>
+<td><code>podman</code>, <code>docker</code> or <code>nerdctl</code> (<code>MAEF_OCI_RUNTIME</code> is the old name)</td>
+</tr>
+<tr>
+<td><code>MAEF_ALLOW_UNPINNED_IMAGES</code></td>
+<td>worker</td>
+<td>off</td>
+<td>allow image tags instead of digests</td>
+</tr>
+</tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden="">
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"></path></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.top", "search.highlight", "content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  
+<script id="init-glightbox">const lightbox = GLightbox({"touchNavigation": true, "loop": false, "zoomable": true, "draggable": true, "openEffect": "zoom", "closeEffect": "zoom", "slideEffect": "slide"});
+document$.subscribe(()=>{ lightbox.reload(); });
+</script></body></html>

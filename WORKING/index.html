@@ -1,0 +1,1877 @@
+<!DOCTYPE html><html lang="en" class="no-js"><head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Modular Agent Execution Framework - documentation">
+      
+      
+      
+        <link rel="canonical" href="https://aleknitka.github.io/maef/WORKING/">
+      
+      
+        <link rel="prev" href="../RUNNING/">
+      
+      
+        <link rel="next" href="../HARNESSES/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Giving agents work - MAEF</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  <link href="../assets/stylesheets/glightbox.min.css" rel="stylesheet"><script src="../assets/javascripts/glightbox.min.js"></script><style id="glightbox-style">
+            html.glightbox-open { overflow: initial; height: 100%; }
+            .gslide-title { margin-top: 0px; user-select: text; }
+            .gslide-desc { color: #666; user-select: text; }
+            .gslide-image img { background: white; }
+            .gscrollbar-fixer { padding-right: 15px; }
+            .gdesc-inner { font-size: 0.75rem; }
+            body[data-md-color-scheme="slate"] .gdesc-inner { background: var(--md-default-bg-color); }
+            body[data-md-color-scheme="slate"] .gslide-title { color: var(--md-default-fg-color); }
+            body[data-md-color-scheme="slate"] .gslide-desc { color: var(--md-default-fg-color); }
+        </style></head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="lime">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#giving-agents-work" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="MAEF" class="md-header__button md-logo" aria-label="MAEF" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"></path></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"></path></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            MAEF
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Giving agents work
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="lime" aria-hidden="true" type="radio" name="__palette" id="__palette_0">
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required="">
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"></path></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"></path></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix="">
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/aleknitka/maef" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="MAEF" class="md-nav__button md-logo" aria-label="MAEF" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"></path></svg>
+
+    </a>
+    MAEF
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/aleknitka/maef" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix="">
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../QUICKSTART/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quickstart
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../COOKBOOK/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cookbook
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../MANUAL/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CONCEPTS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Concepts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ANALYSIS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Analyse results in Python
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../FAQ/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    FAQ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../TASKS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bring your own task
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../RUNNING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running MAEF
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Giving agents work
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Giving agents work
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#variants" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Variants
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#model-settings-per-agent-runtimemodel" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Model settings per agent (runtime.model)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#skills-inline-or-on-demand-runtimeskills_mode-experimental" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Skills inline or on demand (runtime.skills_mode, experimental)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#see-what-an-arm-sends-maef-agent-render" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        See what an arm sends: maef agent render
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ask-a-question-maef-experiment-new" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ask a question: maef experiment new
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#experiment-specs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Experiment specs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#held-out-splits-dev-validation-and-test" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Held-out splits: dev, validation and test
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#factorial-designs-and-attribution" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Factorial designs and attribution
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#run-an-experiment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Run an experiment
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#when-an-experiment-stops-on-a-configuration-failure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When an experiment stops on a configuration failure
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-harness-comparison" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The harness comparison
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#metrics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Metrics
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#exporting-an-experiment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Exporting an experiment
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#finding-experiments-and-runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Finding experiments and runs
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../HARNESSES/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Harnesses
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../COMPONENTS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Components
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../DECISION_MODELS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Decision models
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../STATISTICS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Statistics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../BENCHMARKS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Benchmarks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../BUDGETS_OBSERVABILITY/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Budgets and observability
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ARCHITECTURE/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../SECURITY/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_19">
+        
+          
+          <label class="md-nav__link" for="__nav_19" id="__nav_19_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_19_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_19">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contracts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contracts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#variants" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Variants
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#model-settings-per-agent-runtimemodel" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Model settings per agent (runtime.model)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#skills-inline-or-on-demand-runtimeskills_mode-experimental" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Skills inline or on demand (runtime.skills_mode, experimental)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#see-what-an-arm-sends-maef-agent-render" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        See what an arm sends: maef agent render
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ask-a-question-maef-experiment-new" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ask a question: maef experiment new
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#experiment-specs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Experiment specs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#held-out-splits-dev-validation-and-test" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Held-out splits: dev, validation and test
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#factorial-designs-and-attribution" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Factorial designs and attribution
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#run-an-experiment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Run an experiment
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#when-an-experiment-stops-on-a-configuration-failure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When an experiment stops on a configuration failure
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-harness-comparison" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The harness comparison
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#metrics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Metrics
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#exporting-an-experiment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Exporting an experiment
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#finding-experiments-and-runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Finding experiments and runs
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="giving-agents-work">Giving agents work<a class="headerlink" href="#giving-agents-work" title="Permanent link">¶</a></h1>
+<p>How to run agents and experiments from the CLI: submitting runs, writing experiment specs, variants and
+per-agent settings, held-out splits, factorial designs, reading reports, metrics and exports. Setup is in
+<a href="../RUNNING/">RUNNING.md</a>; the concepts are in <a href="../CONCEPTS/">CONCEPTS.md</a>.</p>
+<p><strong>Command line</strong> (<code>maef</code>; exit codes: 0 ok, 1 failure (run failed or cancelled, API error such as an unknown agent or variant), 2 usage error, 3 timeout):</p>
+<div class="highlight"><pre><span></span><code>maef<span class="w"> </span>agents
+maef<span class="w"> </span>preview<span class="w"> </span>research-analyst<span class="w"> </span><span class="s2">"Summarise RFC 9110 caching"</span><span class="w">          </span><span class="c1"># shows the budget, runs nothing</span>
+maef<span class="w"> </span>run<span class="w"> </span>research-analyst<span class="w"> </span><span class="s2">"Summarise RFC 9110 caching"</span><span class="w"> </span>--max-tokens<span class="w"> </span><span class="m">50000</span><span class="w"> </span>--wait<span class="w"> </span>--timeout<span class="w"> </span><span class="m">300</span>
+<span class="nb">echo</span><span class="w"> </span><span class="s2">"long instruction"</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>maef<span class="w"> </span>run<span class="w"> </span>research-analyst<span class="w"> </span>-<span class="w"> </span>--json
+maef<span class="w"> </span>status<span class="w"> </span>&lt;run-id&gt;
+maef<span class="w"> </span>events<span class="w"> </span>&lt;run-id&gt;<span class="w"> </span>--follow
+maef<span class="w"> </span>cancel<span class="w"> </span>&lt;run-id&gt;
+maef<span class="w"> </span>result<span class="w"> </span>&lt;run-id&gt;<span class="w">                         </span><span class="c1"># the output.md text</span>
+maef<span class="w"> </span>artifacts<span class="w"> </span>&lt;run-id&gt;
+maef<span class="w"> </span>get<span class="w"> </span>sha256:&lt;digest&gt;<span class="w"> </span>-o<span class="w"> </span>out.bin<span class="w">          </span><span class="c1"># downloads and checks the fingerprint</span>
+</code></pre></div>
+<p><strong>Terminal UI:</strong> <code>cd apps/tui &amp;&amp; bun install</code> once, then <code>make tui</code>. Keys: <code>1</code>/<code>2</code>/<code>3</code>/<code>4</code> agents, new run, runs,
+experiments; <code>Enter</code> select; in a new run <code>Tab</code> next field, <code>ctrl+p</code> preview, <code>ctrl+s</code> submit; in a run <code>c</code> cancel,
+<code>r</code> result, <code>a</code> artifacts; in an experiment <code>s</code> stop (it asks first); <code>Esc</code> back; <code>q</code> quit. Works over SSH and in
+WSL2, macOS and Linux terminals.</p>
+<p><strong>HTTP:</strong> the API is documented at http://127.0.0.1:8765/docs. Live events are server-sent events:</p>
+<div class="highlight"><pre><span></span><code>curl<span class="w"> </span>-N<span class="w"> </span>-H<span class="w"> </span><span class="s2">"Authorization: Bearer </span><span class="nv">$MAEF_API_TOKEN</span><span class="s2">"</span><span class="w"> </span>http://127.0.0.1:8765/api/v1/runs/<span class="nv">$RUN_ID</span>/events
+curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>-H<span class="w"> </span><span class="s2">"Authorization: Bearer </span><span class="nv">$MAEF_API_TOKEN</span><span class="s2">"</span><span class="w"> </span>http://127.0.0.1:8765/api/v1/runs/<span class="nv">$RUN_ID</span>/cancel
+</code></pre></div>
+<p>Reconnect with the header <code>Last-Event-ID: &lt;last seq&gt;</code> to continue where you left off. A queued run cancels at once;
+a running one stops within one heartbeat (about 15 s) and is charged only for what it used.</p>
+<p><strong>Web Studio</strong> (<code>cd apps/studio &amp;&amp; npm install &amp;&amp; npm run dev</code>, http://127.0.0.1:5173) shows agents and profiles, but
+it cannot send tokens yet, so with login on it only works with <code>MAEF_AUTH_DISABLED=1</code>.</p>
+<h2 id="variants">Variants<a class="headerlink" href="#variants" title="Permanent link">¶</a></h2>
+<p>A variant is a named change to an agent, for comparing two setups. Declare it under <code>variants:</code> in the agent's
+<code>agent.yaml</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">variants</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">no-python-skill</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Ablation - without the python-sandbox skill.</span>
+<span class="w">    </span><span class="nt">skills</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">remove</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">skills/python-sandbox.md</span><span class="p p-Indicator">]}</span>
+<span class="w">  </span><span class="nt">short-run</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">A shorter prompt and fewer turns.</span>
+<span class="w">    </span><span class="nt">instructions</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">SYSTEM-SHORT.md</span>
+<span class="w">    </span><span class="nt">budget</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">max_turns</span><span class="p">:</span><span class="w"> </span><span class="nv">20</span><span class="p p-Indicator">}</span>
+</code></pre></div>
+<p>Run it with <code>agent@variant</code>:</p>
+<div class="highlight"><pre><span></span><code>maef<span class="w"> </span>preview<span class="w"> </span>tdd-engineer@no-python-skill<span class="w"> </span><span class="s2">"Build the slugify module"</span>
+maef<span class="w"> </span>run<span class="w"> </span>tdd-engineer@no-python-skill<span class="w"> </span><span class="s2">"Build the slugify module"</span><span class="w"> </span>--wait
+</code></pre></div>
+<p>A variant can change <code>instructions</code>, <code>skills</code>, <code>runtime</code> (the model and sandbox profiles) and <code>budget</code>. It can
+narrow <code>tools</code>, <code>mcp_servers</code> and <code>budget</code>, but it cannot add tools, MCP servers, network access or budget above
+the base agent. The base agent sets the limit. Lists take a plain list to replace them, or <code>{add: [...], remove: [...]}</code>
+to edit them. The full rules are in <a href="../contracts/">packages/contracts/CONTRACTS.md</a>.</p>
+<p><code>maef lint</code> applies each variant and checks it. Its problems are printed with a <code>variants.&lt;name&gt;:</code> prefix, for
+example <code>variants.short-run: unknown tool: &lt;name&gt;</code>. Run <code>maef lint</code> before you run a variant.</p>
+<p>An unknown variant is refused and nothing runs. The API returns HTTP 404 with <code>code: unknown_variant</code> and the list of
+variants the agent has:</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span><span class="nt">"detail"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"code"</span><span class="p">:</span><span class="w"> </span><span class="s2">"unknown_variant"</span><span class="p">,</span><span class="w"> </span><span class="nt">"message"</span><span class="p">:</span><span class="w"> </span><span class="s2">"agent tdd-engineer has no variant 'nope'; known: no-python-skill, short-run"</span><span class="p">,</span><span class="w"> </span><span class="nt">"known"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"no-python-skill"</span><span class="p">,</span><span class="w"> </span><span class="s2">"short-run"</span><span class="p">]}}</span>
+</code></pre></div>
+<p>A malformed reference, or a variant that widens the base agent, returns HTTP 409 with <code>code</code> and <code>message</code>. Each run
+records its variant in <code>variant</code>, and the agent id stays the base id.</p>
+<p>A run can also carry an inline overlay: the fields of a variant, applied after the named variant, if any. Over HTTP it
+is the <code>overrides</code> field of the run body. The Python client takes it as <code>overrides=</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="n">client</span><span class="o">.</span><span class="n">submit</span><span class="p">(</span><span class="s2">"tdd-engineer"</span><span class="p">,</span> <span class="s2">"Build the slugify module"</span><span class="p">,</span> <span class="n">overrides</span><span class="o">=</span><span class="p">{</span><span class="s2">"budget"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"max_turns"</span><span class="p">:</span> <span class="mi">10</span><span class="p">}})</span>
+</code></pre></div>
+<p>An overlay follows the same envelope rule as a variant. One that widens the agent returns 409 <code>variant_widens</code>, and an
+unknown field returns 422. Its canonical bytes are part of the run's pinned definition and digest, and the worker checks
+them before the run starts. The overlay travels inside the run's pinned definition, so it needs no schema change.</p>
+<h2 id="model-settings-per-agent-runtimemodel">Model settings per agent (<code>runtime.model</code>)<a class="headerlink" href="#model-settings-per-agent-runtimemodel" title="Permanent link">¶</a></h2>
+<p>An agent can set the request settings of its model calls under <code>runtime.model</code>. The model profile still chooses the
+endpoint:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">runtime</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">model_profile</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">local-default</span>
+<span class="w">  </span><span class="nt">model</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">temperature</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.2</span>
+<span class="w">    </span><span class="nt">top_p</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.9</span>
+<span class="w">    </span><span class="nt">max_output_tokens</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1024</span><span class="w">    </span><span class="c1"># may lower the profile's cap, never raise it</span>
+<span class="w">    </span><span class="nt">seed</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">7</span>
+<span class="w">    </span><span class="nt">optional</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">seed</span><span class="p p-Indicator">]</span><span class="w">           </span><span class="c1"># Anthropic and Bedrock cannot send seed: it is ignored there, not refused</span>
+</code></pre></div>
+<p>A variant changes only the fields it sets. This one keeps <code>top_p</code> and <code>max_output_tokens</code> and sets <code>temperature</code> to 0:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">variants</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">cold</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Same agent, temperature 0.</span>
+<span class="w">    </span><span class="nt">runtime</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">model</span><span class="p">:</span>
+<span class="w">        </span><span class="nt">temperature</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0</span>
+</code></pre></div>
+<p>Run it with <code>maef run tdd-engineer@cold "Build the slugify module" --wait</code>.</p>
+<ul>
+<li><code>maef lint</code> refuses a setting the profile's adapter cannot send, unless it is listed in <code>optional</code>, and checks each
+  variant. The wire name of each setting on each adapter is in the table in
+  <a href="../contracts/">packages/contracts/CONTRACTS.md</a> ("runtime.model").</li>
+<li><code>optional</code> lets a run ignore a setting the adapter cannot send, or drop one the provider rejects. A dropped setting
+  is not sent again in that run, and its turn is resent without it.</li>
+<li>A provider rejection of a setting that is not optional ends the run as <code>setting_rejected</code>. It is a configuration
+  ending, so it is not scored, and the experiment scheduler does not retry it (see
+  <a href="#when-an-experiment-stops-on-a-configuration-failure">When an experiment stops on a configuration failure</a>).</li>
+<li>The run's <code>run.settings</code> event gives each setting's final status (<code>sent</code>, <code>ignored</code> or <code>rejected</code>).</li>
+</ul>
+<h2 id="skills-inline-or-on-demand-runtimeskills_mode-experimental">Skills inline or on demand (<code>runtime.skills_mode</code>, experimental)<a class="headerlink" href="#skills-inline-or-on-demand-runtimeskills_mode-experimental" title="Permanent link">¶</a></h2>
+<p><code>skills_mode</code> decides how the agent's skills reach the model. <code>on_demand</code> (the default) lists them and the agent reads
+them with <code>read_agent_file</code>. <code>inline</code> also renders each skill file into the system prompt, sorted by path. Two variants
+of one agent compare the two as a factor:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">variants</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">inline</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Same agent, skills rendered into the system prompt.</span>
+<span class="w">    </span><span class="nt">runtime</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">skills_mode</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">inline</span>
+<span class="w">  </span><span class="nt">on-demand</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Same agent, skills read with read_agent_file.</span>
+<span class="w">    </span><span class="nt">runtime</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">skills_mode</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">on_demand</span>
+</code></pre></div>
+<p>Keep <code>tool_limits</code> the same in both arms, so the comparison changes only the skills. Run one arm with
+<code>maef run tdd-engineer@inline "Build the slugify module" --wait</code>. Each run's manifest records <code>harness.skills_mode</code>, and
+the two arms differ in <code>agent.variant</code>, <code>prompt</code> and <code>harness.skills_mode</code>.</p>
+<ul>
+<li>Every inline skill file and the instructions must be UTF-8 text. <code>maef lint</code> reports a file that is not.</li>
+<li>Skill text is inserted unescaped, so a skill that contains <code>&lt;/skill&gt;</code> ends its block early.</li>
+<li>To test the two as arms of an experiment, put <code>agent@inline</code> and <code>agent@on-demand</code> in the spec's <code>arms</code>.</li>
+</ul>
+<h2 id="see-what-an-arm-sends-maef-agent-render">See what an arm sends: <code>maef agent render</code><a class="headerlink" href="#see-what-an-arm-sends-maef-agent-render" title="Permanent link">¶</a></h2>
+<div class="highlight"><pre><span></span><code>maef agent render AGENT[@VARIANT] [--task TEXT] [--profile ID] [--overrides FILE.yaml] [--format text|json] [--diff OTHER_REF]
+</code></pre></div>
+<p><code>--task</code> sets the task instruction (default: the placeholder <code>&lt;task instruction&gt;</code>). <code>--profile</code> renders with another
+model profile in place of the agent's. <code>--overrides</code> applies an inline overlay, the fields of a variant in a YAML file,
+after the variant. <code>--format json</code> prints exactly the request body. <code>--diff</code> prints a unified diff
+of this render against <code>OTHER_REF</code>'s, or <code>(no differences)</code>.</p>
+<p>To see what an overlay changes, save this as <code>inline.yaml</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">runtime</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">skills_mode</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">inline</span>
+</code></pre></div>
+<p>Then render the agent with it:</p>
+<div class="highlight"><pre><span></span><code>$ maef agent render tdd-engineer --overrides inline.yaml --format json
+</code></pre></div>
+<p>A file that is not a valid overlay exits 1 with an error that names <code>--overrides</code>.</p>
+<p>Use it to check that two arms differ only in the factor under test before paying for a run:</p>
+<div class="highlight"><pre><span></span><code>$ maef agent render tdd-engineer@low --diff tdd-engineer@medium --format json
+--- tdd-engineer@low
++++ tdd-engineer@medium
+@@ -11,7 +11,7 @@
+     }
+   ],
+   "model": "openai/gpt-oss-20b",
+-  "reasoning_effort": "low",
++  "reasoning_effort": "medium",
+   "tools": [
+</code></pre></div>
+<p>The text output has these sections: <code>== system prompt ==</code>, <code>== first user message ==</code>, <code>== tool definitions ==</code>,
+<code>== model settings ==</code> (each setting with <code>sent</code>, <code>unset</code> or <code>ignored</code>, and its wire name, for example
+<code>reasoning_effort: sent value="low" wire=reasoning_effort</code>), <code>== tool limits ==</code>, <code>== model profile ==</code> and
+<code>== digests ==</code>.</p>
+<p>The <code>== digests ==</code> section shows the definition digest and the would-be manifest digest. Its <code>assumes:</code> line lists
+what the manifest digest covers: this task text, the agent's own budget, the built-in tool specs, no sandbox container
+info, and this host's environment and harness version. Its <code>run time only:</code> line lists what the digest does not
+cover, and what makes a real run's digest differ: run ID and time, a <code>--max-*</code> budget override, the sandbox runtime's
+info, MCP tool lists, and a different host or harness build.</p>
+<p>What render does not do:</p>
+<ul>
+<li>It makes no model call, reads no credential and starts no MCP server.</li>
+<li>If the agent has MCP servers, the render prints a note that their tools are not in the request, and the manifest
+  digest reads <code>not computed (MCP tools unknown)</code>. With <code>--format json</code> the note goes to stderr.</li>
+</ul>
+<p><code>--format json</code> is the first request body that a run sends. A test checks that it matches the body the fake model
+receives, compared as canonical JSON.</p>
+<h2 id="ask-a-question-maef-experiment-new">Ask a question: <code>maef experiment new</code><a class="headerlink" href="#ask-a-question-maef-experiment-new" title="Permanent link">¶</a></h2>
+<p><code>maef experiment new</code> writes an experiment spec from a question, so you do not write the YAML by hand. The question
+picks the one factor that differs between arms:</p>
+<div class="highlight"><pre><span></span><code>maef<span class="w"> </span>experiment<span class="w"> </span>new<span class="w"> </span>--agent<span class="w"> </span>hello<span class="w"> </span>--question<span class="w"> </span>skill<span class="w"> </span>--skill<span class="w"> </span>NAME<span class="w"> </span>--task<span class="w"> </span>capitals<span class="w"> </span>--size<span class="w"> </span>smoke
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>question</th>
+<th>flags</th>
+<th>arms compare</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>prompt</code></td>
+<td><code>--a FILE --b FILE</code></td>
+<td>two instructions files. Both must be inside the agent's folder.</td>
+</tr>
+<tr>
+<td><code>model</code></td>
+<td><code>--a PROFILE --b PROFILE</code></td>
+<td>two model profiles</td>
+</tr>
+<tr>
+<td><code>skill</code></td>
+<td><code>--skill NAME</code></td>
+<td>the agent with the skill against the agent without it</td>
+</tr>
+<tr>
+<td><code>setting</code></td>
+<td><code>--setting KEY --values V1,V2</code></td>
+<td>two or more values of one model setting, for example <code>--setting temperature --values 0,0.7</code></td>
+</tr>
+<tr>
+<td><code>harness</code></td>
+<td><code>--a HARNESS --b HARNESS</code></td>
+<td>two harnesses</td>
+</tr>
+</tbody>
+</table>
+<p>Every question also needs <code>--agent</code>, <code>--task</code> and <code>--size</code>. Leave out the flags in a terminal and the command asks
+for each one.</p>
+<p><code>--size</code> sets the seeds and repeats per arm:</p>
+<table>
+<thead>
+<tr>
+<th>size</th>
+<th>seeds x repeats</th>
+<th>smallest difference detected with 80% power</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>smoke</code></td>
+<td>5 x 1</td>
+<td>about 0.53</td>
+</tr>
+<tr>
+<td><code>standard</code></td>
+<td>20 x 2</td>
+<td>about 0.19</td>
+</tr>
+<tr>
+<td><code>thorough</code></td>
+<td>40 x 3</td>
+<td>about 0.11</td>
+</tr>
+</tbody>
+</table>
+<p>These figures assume a spread (SD) of 0.3 on a 0 to 1 pass rate, because no pilot exists yet. Run a pilot, then
+<code>maef experiment power</code> for a measured value. <code>smoke</code> checks that the experiment runs. It does not give a verdict.</p>
+<p>The command writes the arms as <code>overrides:</code> in <code>experiments/&lt;name&gt;.yaml</code>. It never changes <code>agent.yaml</code>. The
+<code>fixed:</code> line lists every other factor, so the spec is refused if an arm changes one of them. The spec uses
+<code>split: dev</code>. Pass <code>--force</code> to overwrite an existing <code>experiments/&lt;name&gt;.yaml</code>.</p>
+<p>Before the command runs anything, it shows the run count, a cost estimate and the lint result, and asks to proceed.
+<code>--yes</code> runs the experiment without asking. <code>--no-run</code> writes the spec and stops.</p>
+<h2 id="experiment-specs">Experiment specs<a class="headerlink" href="#experiment-specs" title="Permanent link">¶</a></h2>
+<p>An experiment spec is a YAML file that says what two or more arms are compared on. The example is
+<code>experiments/examples/skill-ablation.yaml</code>. Its arms use the <code>local-default</code> model profile that <code>maef init</code>
+creates, so in a fresh checkout <code>validate</code> reports that profile as missing - that is expected. Check it, then
+list the runs it expands to. Nothing is run:</p>
+<div class="highlight"><pre><span></span><code>maef<span class="w"> </span>experiment<span class="w"> </span>validate<span class="w"> </span>experiments/examples/skill-ablation.yaml
+maef<span class="w"> </span>experiment<span class="w"> </span>plan<span class="w"> </span>experiments/examples/skill-ablation.yaml
+maef<span class="w"> </span>experiment<span class="w"> </span>plan<span class="w"> </span>experiments/examples/skill-ablation.yaml<span class="w"> </span>--json
+</code></pre></div>
+<p><code>validate</code> prints one line when the spec is valid:</p>
+<div class="highlight"><pre><span></span><code>ok: skill-ablation (2 arms, 90 runs)
+</code></pre></div>
+<p><code>plan</code> prints the arms, the factors that differ between them and the runs, then one row per run:</p>
+<div class="highlight"><pre><span></span><code>experiment: skill-ablation
+question: Does the python-sandbox skill help the TDD engineer?
+arms:
+  with-skill: tdd-engineer
+  without-skill: tdd-engineer@no-python-skill
+factors under test: skills
+runs: 90
+arm seed noise repeat split
+with-skill 1 0 1 -
+without-skill 1 0 1 -
+</code></pre></div>
+<p>Each arm is pinned to a model profile, so the profile must exist. Run <code>maef init</code> once to create
+<code>model-profiles/local-default.yaml</code>. Without it, both commands fail with <code>Model profile not found: local-default</code>
+and exit 2. <code>maef lint</code> shows the same problem as a warning, and it still exits 0.</p>
+<p>Errors go to stderr, one per line as <code>path: message</code>, and the exit code is 2. The rules, the <code>--json</code> shape and
+the exit codes are in <a href="../contracts/">packages/contracts/CONTRACTS.md</a>.</p>
+<p><code>maef experiment estimate</code> prices a spec before anything runs. It uses each arm's model profile and, when the project
+has a ledger, the token use of earlier runs of the same agent and profile. It submits nothing:</p>
+<div class="highlight"><pre><span></span><code>maef<span class="w"> </span>experiment<span class="w"> </span>estimate<span class="w"> </span>experiments/examples/skill-ablation.yaml
+maef<span class="w"> </span>experiment<span class="w"> </span>estimate<span class="w"> </span>experiments/examples/skill-ablation.yaml<span class="w"> </span>--json
+</code></pre></div>
+<p>A cost needs a <code>pricing</code> block on the model profile, in US dollars per million tokens. Copy the numbers from the
+provider's page and fill in <code>source</code> and <code>as_of</code>. Without the block, the arm's cost is <code>unknown</code>, and so is the total.
+A profile on <code>none:local</code> is free, and so is a remote profile with every price at 0 (labelled "priced at $0").
+An arm with inline <code>overrides</code> is priced from the profile its overlay resolves to. <code>examples/model-profiles/openrouter-inkling.yaml</code>
+has a commented example. A spec's <code>ceiling_usd</code> stops the experiment before it would pass that many dollars.</p>
+<h2 id="held-out-splits-dev-validation-and-test">Held-out splits: dev, validation and test<a class="headerlink" href="#held-out-splits-dev-validation-and-test" title="Permanent link">¶</a></h2>
+<p>Every seed belongs to one split: <code>dev</code> (tune on it), <code>validation</code> (choose between candidates) or <code>test</code> (report final
+claims). The split of a seed comes from a hash of the task family and the seed, so it is the same in every
+experiment. For the bowling family, seeds 4, 11 and 16 are <code>validation</code>, and seeds 1, 2 and 3 are <code>test</code>. See
+"Held-out seed splits" in <a href="../contracts/">packages/contracts/CONTRACTS.md</a>, and
+<a href="../STATISTICS/#held-out-splits-why-the-headline-never-uses-dev">docs/STATISTICS.md</a> for why.</p>
+<p>Set <code>split</code> to run one split. With <code>{start, count}</code> seeds, <code>count</code> seeds of that split are taken, scanning upward from
+<code>start</code>. Save this as <code>skill-ablation-validation.yaml</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">schema_version</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">maef.dev/v1alpha1</span>
+<span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">skill-ablation-validation</span>
+<span class="nt">question</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Does the python-sandbox skill help the TDD engineer on validation seeds?</span>
+<span class="nt">arms</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">with-skill</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">agent</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tdd-engineer</span>
+<span class="w">  </span><span class="nt">without-skill</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">agent</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tdd-engineer@no-python-skill</span>
+<span class="nt">fixed</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">model_profile</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">sandbox_profile</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">tools</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">budget</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">instructions</span><span class="p p-Indicator">]</span>
+<span class="nt">task</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">family</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">bowling</span>
+<span class="w">  </span><span class="nt">noise_levels</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">0</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">1</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">2</span><span class="p p-Indicator">]</span>
+<span class="w">  </span><span class="nt">seeds</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">start</span><span class="p">:</span><span class="w"> </span><span class="nv">1</span><span class="p p-Indicator">,</span><span class="nt"> count</span><span class="p">:</span><span class="w"> </span><span class="nv">3</span><span class="p p-Indicator">}</span>
+<span class="nt">split</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">validation</span>
+<span class="nt">repeats</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">3</span>
+<span class="nt">metrics</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">hidden_pass_rate</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">tokens_total</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">cost_usd</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">turns</span><span class="p p-Indicator">]</span>
+<span class="nt">budget_per_run</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">max_tokens</span><span class="p">:</span><span class="w"> </span><span class="nv">300000</span><span class="p p-Indicator">,</span><span class="nt"> max_turns</span><span class="p">:</span><span class="w"> </span><span class="nv">30</span><span class="p p-Indicator">}</span>
+</code></pre></div>
+<p><code>plan</code> shows the split counts. Three seeds times three noise levels, three repeats and two arms is 54 runs:</p>
+<div class="highlight"><pre><span></span><code>experiment: skill-ablation-validation
+...
+runs: 54
+splits (runs): validation 54 runs/3 seeds
+arm seed noise repeat split
+with-skill 4 0 1 validation
+without-skill 4 0 1 validation
+...
+</code></pre></div>
+<p><code>validate</code> and <code>plan --json</code> (<code>split_counts</code>) give the same counts.</p>
+<p><strong>Test split.</strong> A plan that includes a <code>test</code> seed does not run until you acknowledge it. Save the same spec with
+<code>split: test</code> (and a new <code>id</code>), then give the reason:</p>
+<div class="highlight"><pre><span></span><code>maef<span class="w"> </span>experiment<span class="w"> </span>run<span class="w"> </span>skill-ablation-test.yaml<span class="w"> </span>--use-test-split<span class="w"> </span>--reason<span class="w"> </span><span class="s2">"final claim: python skill, held-out seeds"</span>
+</code></pre></div>
+<p>Without both flags the command prints an error and exits 2, and nothing is created. The use is recorded with its reason
+and audited. <code>maef experiment status &lt;id&gt;</code> shows <code>test split used K times (J unacknowledged)</code> for the same agents and
+task family. Resuming a run with <code>--resume</code> is not a new use.</p>
+<p><strong>Legacy specs.</strong> A spec with neither <code>split</code> nor <code>splits</code> runs every seed, as before. If its seeds include <code>test</code>
+seeds, the plan and the run print a warning, and the use is recorded as unacknowledged. For example, the
+<code>skill-ablation.yaml</code> example (seeds 1 to 5) prints:</p>
+<div class="highlight"><pre><span></span><code>3 of 5 seeds are in the held-out test split; this use is recorded. Set `split:` to avoid it
+</code></pre></div>
+<p>To avoid the warning, set <code>split:</code> to the split you mean to run, such as <code>validation</code>. A spec that sets <code>split</code> and
+plans test seeds then needs <code>--use-test-split --reason</code> instead.</p>
+<h2 id="factorial-designs-and-attribution">Factorial designs and attribution<a class="headerlink" href="#factorial-designs-and-attribution" title="Permanent link">¶</a></h2>
+<p>A factorial spec sets <code>design: factorial</code> and names a base agent and factors instead of arms. Each factor has two or
+more levels, and each level is an inline overlay with the same fields as a variant. The arms are generated, one per
+combination of levels, so you do not write <code>arms</code>. An arm name joins the factor and level names with <code>--</code>, for
+example <code>skill-with-skill--tool-without-tool</code>. Save this as <code>tdd-factors.yaml</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">schema_version</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">maef.dev/v1alpha1</span>
+<span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tdd-factors</span>
+<span class="nt">question</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Which part of the TDD engineer drives the hidden pass rate, the python skill or the file-reading tool?</span>
+<span class="nt">base</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tdd-engineer</span>
+<span class="nt">factors</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">skill</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">with-skill</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">The python-sandbox skill is loaded.</span>
+<span class="w">    </span><span class="nt">without-skill</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">The python-sandbox skill is removed.</span>
+<span class="w">      </span><span class="nt">skills</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">remove</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">skills/python-sandbox.md</span><span class="p p-Indicator">]}</span>
+<span class="w">  </span><span class="nt">tool</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">with-tool</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">The agent can read its own files.</span>
+<span class="w">    </span><span class="nt">without-tool</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">The read_agent_file tool is removed.</span>
+<span class="w">      </span><span class="nt">tools</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">remove</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">read_agent_file</span><span class="p p-Indicator">]}</span>
+<span class="nt">design</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">factorial</span>
+<span class="nt">task</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">family</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">bowling</span>
+<span class="w">  </span><span class="nt">noise_levels</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">0</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">1</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">2</span><span class="p p-Indicator">]</span>
+<span class="w">  </span><span class="nt">seeds</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">start</span><span class="p">:</span><span class="w"> </span><span class="nv">1</span><span class="p p-Indicator">,</span><span class="nt"> count</span><span class="p">:</span><span class="w"> </span><span class="nv">5</span><span class="p p-Indicator">}</span>
+<span class="nt">repeats</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">3</span>
+<span class="nt">metrics</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">success</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">hidden_pass_rate</span><span class="p p-Indicator">]</span>
+<span class="nt">budget_per_run</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">max_tokens</span><span class="p">:</span><span class="w"> </span><span class="nv">300000</span><span class="p p-Indicator">,</span><span class="nt"> max_turns</span><span class="p">:</span><span class="w"> </span><span class="nv">30</span><span class="p p-Indicator">}</span>
+</code></pre></div>
+<p>Check it and list its runs. Nothing is run. The base profile <code>local-default</code> must exist, as for the other specs:</p>
+<div class="highlight"><pre><span></span><code>maef<span class="w"> </span>experiment<span class="w"> </span>validate<span class="w"> </span>tdd-factors.yaml
+maef<span class="w"> </span>experiment<span class="w"> </span>plan<span class="w"> </span>tdd-factors.yaml
+</code></pre></div>
+<p><code>plan</code> shows the generated arms, the factors and the run count, here 4 arms times 3 noise levels, 5 seeds and 3
+repeats, which is 180 runs:</p>
+<div class="highlight"><pre><span></span><code>experiment: tdd-factors
+question: Which part of the TDD engineer drives the hidden pass rate, the python skill or the file-reading tool?
+arms:
+  skill-with-skill--tool-with-tool: tdd-engineer
+  skill-with-skill--tool-without-tool: tdd-engineer
+  skill-without-skill--tool-with-tool: tdd-engineer
+  skill-without-skill--tool-without-tool: tdd-engineer
+factors under test: skills, tools
+design: factorial
+  factor skill: with-skill, without-skill
+  factor tool: with-tool, without-tool
+full factorial: every combination of levels
+runs: 180
+arm seed noise repeat split
+</code></pre></div>
+<p>The rules, in short:</p>
+<ul>
+<li>Two factors must not change the same field. A list edit such as <code>skills</code> or <code>tools</code> counts as one field. A factor
+  and <code>base_overrides</code> (an overlay shared by every arm) are checked the same way.</li>
+<li><code>fixed</code> still applies. A factor you name there must not be one that the factors change.</li>
+<li>A fraction, <code>fraction: 1/2</code> (or <code>1/4</code> and so on), runs part of the full design. Every factor needs exactly two
+  levels, and up to seven factors are supported. The plan prints the generators, the defining relation, the
+  resolution and which effects are aliased with each other. See
+  <a href="../STATISTICS/#which-part-drives-the-result-factorial-designs-and-attribution">docs/STATISTICS.md</a> for what
+  aliasing means.</li>
+</ul>
+<p>After a factorial experiment has finished, <code>attribute</code> says which factor, or pair of factors, moved a metric:</p>
+<div class="highlight"><pre><span></span><code>maef<span class="w"> </span>experiment<span class="w"> </span>attribute<span class="w"> </span>&lt;id&gt;<span class="w"> </span>--metric<span class="w"> </span>success<span class="w"> </span>--format<span class="w"> </span>text
+</code></pre></div>
+<p>The metric must be one of the spec's <code>metrics</code>. The command fits the model on your machine from the table the
+server returns, so the server does not need statsmodels. It needs the <code>stats</code> extra: <code>uv sync --extra stats</code> in a
+checkout, or <code>uv pip install 'maef-control-plane[stats]'</code> for an installed copy. Without it the command prints the
+install hint and exits 1. <code>--format json</code> prints the whole report. The text report has this shape (the values are
+elided here):</p>
+<div class="highlight"><pre><span></span><code>experiment: &lt;id&gt;
+metric: success (binary; log-odds (population averaged))
+model: logistic GEE, exchangeable correlation clustered by instance
+intervals: 95% Wald interval from the bias-reduced (Mancl-DeRouen) sandwich covariance
+observations: ... runs over ... instances
+
+effects (effect coded; the first level of each factor is the -1 level):
+  ...
+variance shares (0/1 outcome (linear mixed model on cell means)): factors ..., instance ..., residual ...
+cells:
+  ...
+</code></pre></div>
+<p>Factorial experiments run end to end. <code>maef experiment run</code> accepts a factorial spec, and each generated arm's runs carry
+their overlay, so <code>attribute</code> reads the finished experiment's runs.</p>
+<h2 id="run-an-experiment">Run an experiment<a class="headerlink" href="#run-an-experiment" title="Permanent link">¶</a></h2>
+<p><code>maef experiment run</code> creates the experiment from the spec and drives it to the end, from this machine, through the
+API. The token needs <code>read</code> (for reads), <code>runs:write</code> (to submit the runs) and <code>experiments:write</code> (to create the
+experiment and record its status and scores):</p>
+<div class="highlight"><pre><span></span><code><span class="nb">export</span><span class="w"> </span><span class="nv">MAEF_API_TOKEN</span><span class="o">=</span><span class="k">$(</span>maef<span class="w"> </span>admin<span class="w"> </span>token<span class="w"> </span>create<span class="w"> </span>--name<span class="w"> </span>exp<span class="w"> </span>--scopes<span class="w"> </span>read,runs:write,experiments:write<span class="k">)</span>
+maef<span class="w"> </span>experiment<span class="w"> </span>estimate<span class="w"> </span>experiments/examples/skill-ablation.yaml<span class="w">          </span><span class="c1"># what it is likely to cost</span>
+maef<span class="w"> </span>experiment<span class="w"> </span>run<span class="w"> </span>experiments/examples/skill-ablation.yaml<span class="w">               </span><span class="c1"># asks to proceed; --yes skips that</span>
+maef<span class="w"> </span>experiment<span class="w"> </span>status<span class="w"> </span>&lt;id&gt;<span class="w">      </span><span class="c1"># progress by arm, spend, ceiling and ETA</span>
+maef<span class="w"> </span>experiment<span class="w"> </span>report<span class="w"> </span>&lt;id&gt;<span class="w">      </span><span class="c1"># the statistical report as Markdown (the default)</span>
+maef<span class="w"> </span>experiment<span class="w"> </span>report<span class="w"> </span>&lt;id&gt;<span class="w"> </span>--format<span class="w"> </span>json<span class="w">   </span><span class="c1"># the same report as JSON</span>
+maef<span class="w"> </span>experiment<span class="w"> </span>list<span class="w">            </span><span class="c1"># stored experiments, newest first</span>
+</code></pre></div>
+<p><code>run</code> prints <code>experiment: &lt;id&gt;</code> first. Keep that id for <code>status</code>, <code>report</code> and <code>--resume</code>.</p>
+<p><code>report</code> compares each arm with the first arm of the spec, on the instances the arms share. It prints paired
+differences with 95% intervals, effect sizes, corrected verdicts, the losses and the cost. The first lines of a report
+look like this (from the fake-data fixture in <a href="../experiments/example-report/">example-report.md</a>, so the numbers mean
+nothing):</p>
+<div class="highlight"><pre><span></span><code><span class="gu">## Comparisons against the baseline</span>
+
+| metric | comparison | diff [95% CI] | d<span class="ge">_z | p_</span>adj | verdict |
+| --- | --- | --- | --- | --- | --- |
+| success@2 | b vs a | +0.688 [+0.562, +0.875] | 2.66 | 0.0234 | better |
+| turns@1 | b vs a | 0 [0, 0] | 0 | 1 | within_noise |
+| style | b vs a | +0.75 [+0.675, +0.825] | 6.27 | 0.0234 | higher |
+
+<span class="k">-</span><span class="w"> </span>b vs a on success: +0.69 (95% CI +0.56 to +0.88), better (n=8 instances)
+</code></pre></div>
+<p>The statistics behind the verdicts are in <a href="../STATISTICS/">STATISTICS.md</a>. The report sections are described in
+"Experiment report" in <a href="../contracts/">CONTRACTS.md</a>.</p>
+<p>Stopping and resuming:</p>
+<ul>
+<li><strong><code>maef experiment stop &lt;id&gt; [--reason TEXT]</code></strong> stops the experiment from any shell, with a token that has
+  <code>experiments:write</code>. It prints <code>&lt;id&gt;: stopped (&lt;reason&gt;)</code>; the reason defaults to <code>stopped_by_user</code>. A running
+  <code>run</code> submits nothing more, runs already submitted keep going, and the experiment can be resumed. The raw route is
+  <code>POST /api/v1/experiments/&lt;id&gt;/stop</code>.</li>
+<li><strong>Ctrl+C</strong> during a run does the same and prints the resume command.</li>
+<li><code>maef experiment run --resume &lt;id&gt;</code> continues a stopped or interrupted experiment, including one whose CLI process
+  died. A finished experiment is not run again.</li>
+<li><code>--timeout SECONDS</code> stops submitting after that long and exits 3. Resume it the same way.</li>
+<li><code>--concurrency N</code> (default 1) sets how many runs are in flight at once.</li>
+</ul>
+<p>Exit codes for <code>maef experiment run</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>Finished, with no abandoned slots (or a resume of an experiment that had already finished)</td>
+</tr>
+<tr>
+<td>1</td>
+<td>Stopped (the cost ceiling, a refused run, a stop from elsewhere, Ctrl+C during the run), finished with abandoned slots, the cost was declined, or an API or file error</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Invalid spec, or wrong arguments (both a spec and <code>--resume</code>, or neither)</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>--timeout</code> elapsed</td>
+</tr>
+<tr>
+<td>130</td>
+<td>Ctrl+C at the cost prompt. Nothing is created</td>
+</tr>
+</tbody>
+</table>
+<p>At the cost prompt, a closed stdin counts as a decline. The CLI prints <code>no answer (stdin closed); pass --yes to run
+non-interactively</code>, creates nothing and exits 1. Scripts should pass <code>--yes</code>.</p>
+<h2 id="when-an-experiment-stops-on-a-configuration-failure">When an experiment stops on a configuration failure<a class="headerlink" href="#when-an-experiment-stops-on-a-configuration-failure" title="Permanent link">¶</a></h2>
+<p>A configuration failure repeats on every attempt: a provider refuses the key or a setting, a sandbox profile cannot
+start, or the agent definition no longer matches its digest. The scheduler does not retry these runs. When two slots
+end with the same reason, the experiment stops with that reason. The stop line is followed by a hint:</p>
+<div class="highlight"><pre><span></span><code>stopped: provider_auth_failed: the provider refused the call (401, 403 or an early 400): check the API key and settings
+resume with: maef experiment run --resume tdd-factors
+</code></pre></div>
+<p>The command exits 1. To continue:</p>
+<ol>
+<li>Read the hint and fix its cause. For a key, export the corrected value in the worker's terminal, because the worker
+   reads model keys from its own environment. Restart the worker if it was already running.</li>
+<li>Resume the experiment with the same command: <code>maef experiment run --resume &lt;id&gt;</code>.</li>
+</ol>
+<p>On resume, the slots abandoned for a configuration failure get a fresh attempt. Slots that used up their infrastructure
+attempts stay abandoned. If the cause is still there, the experiment stops again after two more endings.</p>
+<p>Grading: after each finished run, the CLI grades it on this machine, the way <code>maef bench run</code> does. Grading needs
+<code>podman</code> or <code>docker</code> locally. Without one, the run is still recorded, but it gets no <code>hidden_pass_rate</code> score, and the
+CLI prints a <code>grading failed</code> line for it. <code>--no-grade</code> skips grading altogether.</p>
+<h2 id="the-harness-comparison">The harness comparison<a class="headerlink" href="#the-harness-comparison" title="Permanent link">¶</a></h2>
+<p><code>experiments/examples/harness-comparison.yaml</code> compares the three harnesses (MAEF's own loop, Deep Agents and Strands)
+with one model. The arms differ only in <code>runtime.harness</code>, and the spec lists every other factor as fixed. See
+<a href="../HARNESSES/#running-the-comparison">HARNESSES.md</a> for the design. The run makes paid model calls, so it waits for
+the owner's approval of the model (<code>examples/model-profiles/openrouter-harness.yaml</code>).</p>
+<p>The key goes in <code>~/.config/maef/openrouter.key</code>, as the bare key with mode 600. The script refuses a file with
+control characters, such as a pasted terminal marker. Then run the pilot first:</p>
+<div class="highlight"><pre><span></span><code>scripts/run-harness-comparison.sh<span class="w"> </span>--pilot<span class="w">     </span><span class="c1"># 9 runs, $0.30 ceiling</span>
+scripts/run-harness-comparison.sh<span class="w">             </span><span class="c1"># 135 runs, $1.50 ceiling, after the pilot looks right</span>
+</code></pre></div>
+<p>The script starts a fresh project and API under <code>runs/harness-comparison-&lt;date&gt;-&lt;suffix&gt;/</code>, and the directory must
+not exist yet. It checks the factors (<code>plan</code> must print <code>factors under test: harness</code>), prints the estimate, runs
+the experiment and writes the report to <code>docs/experiments/&lt;date&gt;-harness-comparison.md</code> (for the pilot,
+<code>docs/experiments/&lt;date&gt;-harness-comparison-pilot.md</code>). Environment:
+<code>MAEF_PORT</code> (default 8765), <code>CONCURRENCY</code> (default 2) and <code>MAEF_CONTAINER_RUNTIME</code> (podman, docker or nerdctl,
+detected by default).</p>
+<p><strong>Cost.</strong> The ceilings are $0.30 for the pilot and $1.50 for the full run. The worst case, where every run uses its full
+budget, is $0.25 for the pilot and $3.78 for the full run. The expected spend is about $0.03 and $0.45. That expectation
+is extrapolated from the reasoning-effort pilot, and the external harnesses may use more tokens than that, so check
+<code>maef experiment estimate</code> and <code>maef experiment status</code> as the run goes.</p>
+<p><strong>Unpinned images.</strong> The Deep Agents and Strands images are built locally, so their tags are not pinned by digest. The
+script sets <code>MAEF_ALLOW_UNPINNED_IMAGES=1</code> for that reason. A shipped image is pinned by digest and does not need the
+variable (see the harness rules in <a href="../HARNESSES/">HARNESSES.md</a>).</p>
+<h2 id="metrics">Metrics<a class="headerlink" href="#metrics" title="Permanent link">¶</a></h2>
+<p>Each run is scored with the metrics in the registry when it finishes, and the scores are stored per metric and version.
+<code>maef metrics list</code> shows them, with the version, group, unit, direction and description. It runs locally and needs no
+token.</p>
+<div class="highlight"><pre><span></span><code>maef<span class="w"> </span>metrics<span class="w"> </span>list<span class="w">                                          </span><span class="c1"># the registry: name, version, group, unit, better</span>
+maef<span class="w"> </span>metrics<span class="w"> </span>rescore<span class="w"> </span>--run<span class="w"> </span>&lt;run-id&gt;<span class="w">                        </span><span class="c1"># score one finished run again</span>
+maef<span class="w"> </span>metrics<span class="w"> </span>rescore<span class="w"> </span>--experiment<span class="w"> </span>&lt;id&gt;<span class="w"> </span>--metric<span class="w"> </span>success<span class="w">    </span><span class="c1"># one metric, every finished run of the experiment</span>
+</code></pre></div>
+<p><code>rescore</code> needs <code>MAEF_API_URL</code> and a token with <code>experiments:write</code>. It calls no model and starts no sandbox. Older
+rows are kept. It exits 1 and prints each failed metric if any metric could not be scored.</p>
+<p>In <code>maef experiment report</code>, each metric is labelled with the registry version it was read at, for example
+<code>tokens_total@1</code>. After a metric's version is bumped, the next report or rescore writes the new version. The old rows
+stay in the store. <code>GET /api/v1/runs/&lt;id&gt;/scores</code> returns the latest version of each metric, and
+<code>?all_versions=true</code> returns every stored version.</p>
+<h2 id="exporting-an-experiment">Exporting an experiment<a class="headerlink" href="#exporting-an-experiment" title="Permanent link">¶</a></h2>
+<p><code>maef experiment export</code> writes a finished experiment as a bundle that opens without MAEF: JSON, JSONL, CSV, YAML and
+Markdown, plus the run artifacts as their original bytes. The layout is in
+<a href="../contracts/">packages/contracts/CONTRACTS.md</a> ("Experiment export"). It needs a token with <code>read</code>:</p>
+<div class="highlight"><pre><span></span><code>maef<span class="w"> </span>experiment<span class="w"> </span><span class="nb">export</span><span class="w"> </span>&lt;id&gt;<span class="w"> </span>-o<span class="w"> </span>exports/&lt;id&gt;.tar.gz<span class="w">     </span><span class="c1"># one file, exactly as the server built it</span>
+maef<span class="w"> </span>experiment<span class="w"> </span><span class="nb">export</span><span class="w"> </span>&lt;id&gt;<span class="w"> </span>-o<span class="w"> </span>exports/&lt;id&gt;/<span class="w">           </span><span class="c1"># unpacked into a new or empty folder</span>
+maef<span class="w"> </span>experiment<span class="w"> </span><span class="nb">export</span><span class="w"> </span>&lt;id&gt;<span class="w"> </span>-o<span class="w"> </span>out.tar.gz<span class="w"> </span>--allow-running<span class="w">   </span><span class="c1"># partial bundle of an experiment still running</span>
+</code></pre></div>
+<p>The export is deterministic: exporting the same experiment again gives identical bytes. An experiment that never ran
+exits 2, and so does an unfinished one unless you pass <code>--allow-running</code>.</p>
+<p>Every bundle also holds <code>ro-crate-metadata.json</code> (RO-Crate 1.1, with the provenance of each run, the scoring and the
+report) and <code>CITATION.cff</code>. To name the author and set the licence, pass them when you export:</p>
+<div class="highlight"><pre><span></span><code>maef<span class="w"> </span>experiment<span class="w"> </span><span class="nb">export</span><span class="w"> </span>&lt;id&gt;<span class="w"> </span>-o<span class="w"> </span>exports/&lt;id&gt;/<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--author-name<span class="w"> </span><span class="s2">"Ada Lovelace"</span><span class="w"> </span>--author-orcid<span class="w"> </span><span class="m">0000</span>-0002-1825-0097<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--author-affiliation<span class="w"> </span><span class="s2">"Analytical Engines"</span><span class="w"> </span>--license<span class="w"> </span>MIT
+</code></pre></div>
+<p><code>--author-orcid</code> and <code>--author-affiliation</code> need <code>--author-name</code>, and the ORCID must be a valid iD. Otherwise the export
+exits 2. <code>--license</code> takes an SPDX id or an http(s) URL. Without it, the bundle uses the project's licence
+(Apache-2.0).</p>
+<p>The author is only the person you name. MAEF does not read your name, email or ORCID from git config, your OS user or
+the environment. Without <code>--author-name</code>, the bundle names no person, and <code>CITATION.cff</code> cites "The MAEF Authors".</p>
+<p>To validate the crate, unpack the bundle into a folder and run the RO-Crate validator on it. The <code>dev</code> group installs it:</p>
+<div class="highlight"><pre><span></span><code>uv<span class="w"> </span>run<span class="w"> </span>rocrate-validator<span class="w"> </span>validate<span class="w"> </span>--profile-identifier<span class="w"> </span>ro-crate-1.1<span class="w"> </span>--requirement-severity<span class="w"> </span>required<span class="w"> </span>exports/&lt;id&gt;/
+</code></pre></div>
+<p>The validator reports every failing check. The test suite runs the same profile and level when <code>roc-validator</code> is
+installed.</p>
+<p>To check a bundle, unpack the tarball into an empty folder, then run the checksums from inside the experiment's folder:</p>
+<div class="highlight"><pre><span></span><code>mkdir<span class="w"> </span>check<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>tar<span class="w"> </span>-xzf<span class="w"> </span>exports/&lt;id&gt;.tar.gz<span class="w"> </span>-C<span class="w"> </span>check
+<span class="nb">cd</span><span class="w"> </span>check/&lt;id&gt;<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>sha256sum<span class="w"> </span>-c<span class="w"> </span>SHA256SUMS
+</code></pre></div>
+<p>Every file should print <code>OK</code>. A changed file fails the check.</p>
+<p>If a file holds the value of a secret the exporter can see (a key from an <code>env:NAME</code> profile reference, or any variable
+named like a key or token), the export is refused and names the files, never the value. Nothing is written. Pass
+<code>--redact</code> to replace those values with <code>[REDACTED]</code>. The bundle's README then lists the redacted files, and the
+checksums cover the redacted files. Redaction only covers values the exporting process can see.</p>
+<h2 id="finding-experiments-and-runs">Finding experiments and runs<a class="headerlink" href="#finding-experiments-and-runs" title="Permanent link">¶</a></h2>
+<p><code>maef experiment list</code> and <code>maef runs search</code> take the same filters: <code>--agent</code>, <code>--model</code>, <code>--family</code>, <code>--metric</code>,
+<code>--since</code> and <code>--until</code> (UTC days, <code>YYYY-MM-DD</code>). <code>runs search</code> adds <code>--arm</code>, <code>--experiment</code> and <code>--ending</code>, where
+<code>--ending</code> is <code>agent</code>, <code>infrastructure</code>, <code>configuration</code> or a terminal reason. The filters combine with AND.
+<code>--limit</code> and <code>--offset</code> page the results, newest first. <code>--json</code> prints the records.</p>
+<div class="highlight"><pre><span></span><code>maef<span class="w"> </span>experiment<span class="w"> </span>list<span class="w"> </span>--family<span class="w"> </span>arith<span class="w"> </span>--metric<span class="w"> </span>accuracy<span class="w">            </span><span class="c1"># experiments on a task family that score accuracy</span>
+maef<span class="w"> </span>experiment<span class="w"> </span>list<span class="w"> </span>--model<span class="w"> </span>openrouter-harness<span class="w"> </span>--since<span class="w"> </span><span class="m">2026</span>-12-01<span class="w"> </span>--limit<span class="w"> </span><span class="m">10</span>
+maef<span class="w"> </span>runs<span class="w"> </span>search<span class="w"> </span>--agent<span class="w"> </span>research-analyst@tight<span class="w"> </span>--ending<span class="w"> </span>infrastructure<span class="w">   </span><span class="c1"># lost runs of one variant</span>
+maef<span class="w"> </span>runs<span class="w"> </span>search<span class="w"> </span>--ending<span class="w"> </span>configuration<span class="w"> </span>--since<span class="w"> </span><span class="m">2026</span>-12-01<span class="w"> </span>--json<span class="w">          </span><span class="c1"># deterministic rejections, as JSON</span>
+</code></pre></div>
+<p><code>experiment list</code> prints each experiment's arm and run counts, and its headline (the first comparison of its newest
+stored report, or the comparison for the <code>--metric</code> given). The headline is blank until a report is stored. A date
+that is not <code>YYYY-MM-DD</code> exits 2. A search with no match exits 0 and prints <code>[]</code> with <code>--json</code>.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden="">
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"></path></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.top", "search.highlight", "content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  
+<script id="init-glightbox">const lightbox = GLightbox({"touchNavigation": true, "loop": false, "zoomable": true, "draggable": true, "openEffect": "zoom", "closeEffect": "zoom", "slideEffect": "slide"});
+document$.subscribe(()=>{ lightbox.reload(); });
+</script></body></html>

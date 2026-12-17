@@ -1,0 +1,1327 @@
+<!DOCTYPE html><html lang="en" class="no-js"><head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Modular Agent Execution Framework - documentation">
+      
+      
+      
+        <link rel="canonical" href="https://aleknitka.github.io/maef/SECURITY/">
+      
+      
+        <link rel="prev" href="../ARCHITECTURE/">
+      
+      
+        <link rel="next" href="../contracts/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Security - MAEF</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  <link href="../assets/stylesheets/glightbox.min.css" rel="stylesheet"><script src="../assets/javascripts/glightbox.min.js"></script><style id="glightbox-style">
+            html.glightbox-open { overflow: initial; height: 100%; }
+            .gslide-title { margin-top: 0px; user-select: text; }
+            .gslide-desc { color: #666; user-select: text; }
+            .gslide-image img { background: white; }
+            .gscrollbar-fixer { padding-right: 15px; }
+            .gdesc-inner { font-size: 0.75rem; }
+            body[data-md-color-scheme="slate"] .gdesc-inner { background: var(--md-default-bg-color); }
+            body[data-md-color-scheme="slate"] .gslide-title { color: var(--md-default-fg-color); }
+            body[data-md-color-scheme="slate"] .gslide-desc { color: var(--md-default-fg-color); }
+        </style></head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="lime">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#threat-model-and-security-requirements" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="MAEF" class="md-header__button md-logo" aria-label="MAEF" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"></path></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"></path></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            MAEF
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Security
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="lime" aria-hidden="true" type="radio" name="__palette" id="__palette_0">
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required="">
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"></path></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"></path></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix="">
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/aleknitka/maef" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="MAEF" class="md-nav__button md-logo" aria-label="MAEF" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"></path></svg>
+
+    </a>
+    MAEF
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/aleknitka/maef" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix="">
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../QUICKSTART/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quickstart
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../COOKBOOK/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cookbook
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../MANUAL/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CONCEPTS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Concepts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ANALYSIS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Analyse results in Python
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../FAQ/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    FAQ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../TASKS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bring your own task
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../RUNNING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running MAEF
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../WORKING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Giving agents work
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../HARNESSES/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Harnesses
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../COMPONENTS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Components
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../DECISION_MODELS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Decision models
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../STATISTICS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Statistics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../BENCHMARKS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Benchmarks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../BUDGETS_OBSERVABILITY/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Budgets and observability
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ARCHITECTURE/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#trust-boundaries" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Trust boundaries
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#status-of-the-controls" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Status of the controls
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Status of the controls">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#known-gap-dns-rebinding-on-direct-http-calls" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Known gap: DNS rebinding on direct HTTP calls
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#auth-hardening-64" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Auth hardening (6.4)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#known-gaps-for-unattended-or-shared-deployments-r7-r8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Known gaps for unattended or shared deployments (R7, R8)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#readiness-status" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Readiness status
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#additional-concerns" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Additional concerns
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#signing-and-provenance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Signing and provenance
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#desktop-constraints" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Desktop constraints
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#review-process" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Review process
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_19">
+        
+          
+          <label class="md-nav__link" for="__nav_19" id="__nav_19_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_19_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_19">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contracts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contracts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#trust-boundaries" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Trust boundaries
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#status-of-the-controls" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Status of the controls
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Status of the controls">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#known-gap-dns-rebinding-on-direct-http-calls" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Known gap: DNS rebinding on direct HTTP calls
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#auth-hardening-64" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Auth hardening (6.4)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#known-gaps-for-unattended-or-shared-deployments-r7-r8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Known gaps for unattended or shared deployments (R7, R8)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#readiness-status" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Readiness status
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#additional-concerns" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Additional concerns
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#signing-and-provenance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Signing and provenance
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#desktop-constraints" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Desktop constraints
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#review-process" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Review process
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="threat-model-and-security-requirements">Threat model and security requirements<a class="headerlink" href="#threat-model-and-security-requirements" title="Permanent link">¶</a></h1>
+<p>What MAEF protects, how, and what it does not protect yet. The controls are described as the code implements them;
+"not implemented" means the requirement stands but nothing enforces it today.</p>
+<h2 id="trust-boundaries">Trust boundaries<a class="headerlink" href="#trust-boundaries" title="Permanent link">¶</a></h2>
+<p>(1) Browser -&gt; control-plane API; (2) control plane -&gt; worker; (3) worker -&gt; sandbox; (4) sandbox -&gt; model endpoint/tool/MCP; (5) worker -&gt; artifact store; (6) untrusted Git/skill/tool source -&gt; runtime.</p>
+<h2 id="status-of-the-controls">Status of the controls<a class="headerlink" href="#status-of-the-controls" title="Permanent link">¶</a></h2>
+<p>Each line says what the code does today and where. "Not implemented" means the requirement stands but nothing enforces it yet.</p>
+<table>
+<thead>
+<tr>
+<th>Control</th>
+<th>Status</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Authentication, authorisation, audit for network-accessible deployments</td>
+<td><strong>Partly met.</strong> Scoped bearer tokens (hashed, constant-time compare) on every <code>/api/v1/*</code> route; per-worker credentials bound to a lease; append-only <code>audit_log</code>. Hardened for unattended use (see "Auth hardening" below): optional token expiry, per-token and per-IP rate limits, event streams re-check their token, strict <code>Bearer</code> parsing, a TLS bind guard. Remaining gap: limits are per process.</td>
+<td><code>auth.py</code>, <code>main.py</code> (<code>authorize</code>, <code>_audit</code>), <code>ledger.py</code></td>
+</tr>
+<tr>
+<td>Immutable Git definition</td>
+<td><strong>Met for the pin.</strong> A run records the commit and a digest of the definition files; dirty or unknown git state is refused unless <code>allow_dirty</code> is set and recorded.</td>
+<td><code>ledger.py</code> (<code>pinned.dirty</code>), <code>definitions.py</code></td>
+</tr>
+<tr>
+<td>Signed or approved registries</td>
+<td><strong>Partly met.</strong> Artifacts can be signed: <code>maef push --sign</code> attaches a cosign signature and SLSA provenance, and a <code>[registry] require_signed</code> policy makes <code>maef pull</code> refuse an unsigned or wrongly signed artifact before writing anything (see "Signing and provenance"). Sandbox images are still only pinned by digest, and MCP manifests are compared by value.</td>
+<td><code>signing.py</code>, <code>oci.py</code>, <code>models.py</code> (<code>is_pinned_image</code>), <code>sandbox.py</code></td>
+</tr>
+<tr>
+<td>Capabilities granted explicitly per agent</td>
+<td><strong>Met for network and tools.</strong> Network is <code>none</code> unless the agent permits it and the MCP manifest asks for it; a worker runs only the tools the lease names.</td>
+<td><code>models.py</code> (<code>AgentPermissions</code>), <code>sandbox.py</code>, <code>worker.py</code></td>
+</tr>
+<tr>
+<td>No docker socket in generated-code containers</td>
+<td><strong>Met.</strong> The sandbox shells out to the runtime CLI and mounts nothing into the container.</td>
+<td><code>sandbox.py</code> (module docstring)</td>
+</tr>
+<tr>
+<td>Resource limits and bounded execution</td>
+<td><strong>Met.</strong> Memory, pids, tmpfs size, read-only root, all capabilities dropped, per-command timeout, per-stream output byte cap (the command is stopped on overflow, result marked <code>truncated</code>), run budget of tokens, turns and seconds. No CPU-seconds or storage ceiling.</td>
+<td><code>sandbox.py</code> (<code>run_capped</code>, <code>_OciSession</code>), <code>tools.py</code>, <code>guard.py</code></td>
+</tr>
+<tr>
+<td>Rootless supervisor, policy-aware sandbox</td>
+<td><strong>Met by refusal.</strong> A rootful runtime is refused when the profile requires rootless; an unpinned image is refused unless an env override is set.</td>
+<td><code>sandbox.py</code> (<code>require_rootless</code>, <code>unpinned_image</code>)</td>
+</tr>
+<tr>
+<td>Egress restrictions verified by integration tests</td>
+<td><strong>Met on Linux.</strong> <code>tests/test_sandbox_oci.py</code> covers network <code>none</code> and the allowlist proxy; it runs in CI on Ubuntu with rootless podman (<code>.github/workflows/containers.yml</code>) and locally with <code>make test-oci</code>. Not run in CI on macOS (no podman machine on GitHub's runners).</td>
+<td><code>tests/test_sandbox_oci.py</code>, <code>tests/test_egress_proxy.py</code></td>
+</tr>
+<tr>
+<td>Secrets through a broker, redacted from logs, traces and artefacts</td>
+<td><strong>Partly met; no redaction.</strong> Secrets are resolved only by the worker, from its own environment, are never in a lease, and events, spans and log lines carry sizes and ids, not values. Nothing scans text for secrets: with <code>MAEF_RECORD_TRANSCRIPT=1</code> the transcript artefact holds raw tool output, and an agent can write any value it can read into an artefact.</td>
+<td><code>worker.py</code> (module docstring, <code>_start_mcp</code>), <code>credentials.py</code>, <code>otel.py</code></td>
+</tr>
+<tr>
+<td>Workspace attachment policy</td>
+<td><strong>Met by absence.</strong> No host path is ever mounted. Draft writes reject <code>..</code>, absolute paths and symlinks.</td>
+<td><code>sandbox.py</code>, <code>drafts.py</code></td>
+</tr>
+<tr>
+<td>Explicit approval for destructive actions, side effects, publishing</td>
+<td><strong>Not implemented.</strong> There is no approval flow. A draft shows a permission diff and a human merges the branch in Git; a release over an existing version must pass the regression gate and an alias move needs experiment evidence, but neither is an approval of the action.</td>
+<td><code>drafts.py</code> (permission diff), <code>release.py</code>, <code>aliases.py</code></td>
+</tr>
+<tr>
+<td>Deny launch if budget and pricing policy cannot be evaluated</td>
+<td><strong>Not implemented as written.</strong> Budgets are integer tokens; there is no price table, so nothing is "unpriced". Admission fails closed when the token reservation does not fit.</td>
+<td><code>ledger.py</code> (admission), <code>runs.py</code></td>
+</tr>
+<tr>
+<td>Endpoint allowlist and SSRF protection</td>
+<td><strong>Partly met; see the DNS-rebinding gap.</strong> Model endpoints, the worker channel, the client and the OTLP exporter resolve the name, deny if any address is loopback (unless allowed), private (unless allowed) or link-local/metadata, and never follow redirects. MCP servers on <code>network: allowlist</code> go through a proxy that resolves the name itself and connects to the vetted IP. <code>network: open</code> is unfiltered.</td>
+<td><code>egress.py</code>, <code>adapters/http.py</code>, <code>egress_proxy.py</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="known-gap-dns-rebinding-on-direct-http-calls">Known gap: DNS rebinding on direct HTTP calls<a class="headerlink" href="#known-gap-dns-rebinding-on-direct-http-calls" title="Permanent link">¶</a></h3>
+<p><code>EgressPolicy.check</code> resolves the host and vets every address, then <code>urllib</code> resolves it again when it connects. A DNS server that answers a public address first and a private or metadata address second passes the check and reaches the private address. Affected callers are every user of <code>EgressPolicy.check</code> that then opens a connection with <code>urllib</code>: the model adapters (<code>adapters/http.py</code>), the worker's channel to the API (<code>channel.py</code>), <code>MaefClient</code> (<code>client.py</code>) and the OTLP exporter (<code>otel.py</code>). The S3 artefact store vets its endpoint once at construction and boto3 resolves on its own. Not affected: MCP servers behind the allowlist proxy, which connects only to the IP it vetted. The names concerned are operator-configured (model profiles, <code>MAEF_OTLP_ENDPOINT</code>, the API URL), so exploiting it needs a hostname the operator chose to be attacker-controlled. Until the callers connect to the vetted IP, use IP literals or hostnames you trust.</p>
+<h3 id="auth-hardening-64">Auth hardening (6.4)<a class="headerlink" href="#auth-hardening-64" title="Permanent link">¶</a></h3>
+<ul>
+<li><strong>Token expiry.</strong> <code>maef admin token create --ttl 30d|12h|90m</code> sets <code>api_tokens.expires_at</code> (migration 19 SQLite, 12 Postgres; <code>NULL</code> means never, so existing tokens keep working). An expired token gets the same 401 body as a revoked or unknown one. An unparseable or timezone-less <code>expires_at</code> counts as expired. <code>maef admin token list</code> shows it. Worker credentials do not expire (revoke them).</li>
+<li><strong>Rate limits (in memory, per API process; a second process has its own counters).</strong> Fixed one-minute window. <code>MAEF_RATE_LIMIT_PER_MINUTE</code> (default 600) is the per-API-token limit; over it, 429 with an integer <code>Retry-After</code> (seconds to the window end). <code>MAEF_AUTH_FAIL_LIMIT_PER_MINUTE</code> (default 30) limits failed authentications per client address (API and worker routes); once an address has used up its failures, further failing attempts get 429 (not 401) until the window ends. Requests whose token or worker credential verifies are still served, subject to their own per-token limit, so a looping client with a stale token cannot lock out the CLI or workers on the same host. Both knobs ignore unset, malformed or non-positive values and use the default. Worker routes with a valid credential have no request limit. Behind a proxy the client address is the proxy's; the per-IP limit then covers all clients behind it.</li>
+<li><strong>Bounded audit.</strong> Rejected (429) requests write no row. When a window that had rejections ends, one row is written: principal = the token (<code>rate_limited</code>) or <code>anonymous</code> (<code>auth_failures_rate_limited</code>), outcome <code>rate_limited:&lt;count&gt;</code>. The first failures of a window (at most the limit per address) still write their <code>denied:401</code> row. Limiter state holds at most 10,000 keys (expired ones are dropped, then the oldest). A window's row is written by the next request after it ends, so a quiet server can hold an unwritten count in memory, and it is lost on restart.</li>
+<li><strong>Event streams.</strong> <code>GET /runs/{id}/events</code> re-verifies its token every <code>MAEF_SSE_RECHECK_SECONDS</code> (default 30) and closes the stream when the token is revoked, expired or no longer allowed to read. The <code>MAEF_AUTH_DISABLED</code> loopback dev principal has no token and is not re-checked.</li>
+<li><strong>Strict <code>Authorization</code> parsing.</strong> Exactly <code>Bearer &lt;token&gt;</code>: scheme <code>Bearer</code> (case-sensitive), one space, the token (<code>[A-Za-z0-9_-]</code>, 1 to 200 characters), nothing else. Anything else (lowercase scheme, extra or tab whitespace, trailing space, two tokens, other characters, empty token) is a 401 with the same body as an unknown token. <code>maef</code> clients send <code>Bearer &lt;token&gt;</code> after stripping surrounding whitespace from the configured token. The model proxy's run key (<code>proxy.py</code>) has its own, older parser and is not covered.</li>
+<li><strong>Bind guard.</strong> <code>maef api</code> refuses to start on a non-loopback <code>--host</code> (anything but 127.0.0.0/8, <code>::1</code>, <code>localhost</code>) unless TLS is configured with <code>--ssl-certfile</code> (and <code>--ssl-keyfile</code>) or <code>MAEF_ALLOW_INSECURE_BIND=1</code> is set (for example when TLS ends at a reverse proxy). Launching <code>uvicorn maef_api.main:app</code> directly bypasses the guard; the shipped scripts and <code>make dev</code> bind 127.0.0.1.</li>
+<li><strong>Mutation testing.</strong> <code>scripts/mutate-auth.sh</code> runs mutmut on <code>auth.py</code> with <code>tests/test_auth_hardening.py</code> and <code>tests/test_auth.py</code>; the target is a killed ratio of at least 80%.</li>
+</ul>
+<h3 id="known-gaps-for-unattended-or-shared-deployments-r7-r8">Known gaps for unattended or shared deployments (R7, R8)<a class="headerlink" href="#known-gaps-for-unattended-or-shared-deployments-r7-r8" title="Permanent link">¶</a></h3>
+<p>Open: limits are per process, with no shared store across API replicas; the per-address limit trusts the socket address, not <code>X-Forwarded-For</code>; the model proxy run-key parser is not strict; worker credentials do not expire. The rest of R8 is closed by "Auth hardening" above.</p>
+<h3 id="readiness-status">Readiness status<a class="headerlink" href="#readiness-status" title="Permanent link">¶</a></h3>
+<p>Fixed in phase 1: R1 token accounting (reported usage is clamped to the reservation with a <code>budget.overreport</code> event; lease expiry charges recorded usage or the whole reservation; <code>ledger.py</code> <code>_settle</code>, <code>expire_leases</code>). R2 worker resilience (sends retry with backoff to the lease deadline; runs end with a classified reason, <code>endings.py</code>). R3 gateway escaping (fresh random delimiter per result, closing tags neutralised; <code>gateway.py</code>). R4 sandbox output cap (<code>sandbox.py</code> <code>run_capped</code>). R7 credentials and fetch (worker resolves <code>env:</code> names only when a local profile, MCP manifest or <code>MAEF_WORKER_ALLOWED_CREDENTIALS</code> names them; profile credentials are bound to their endpoint; MCP secrets are bound to the worker's local manifest; the shipped <code>fetch</code> server lists hosts; <code>credentials.py</code>, <code>worker.py</code>, <code>mcp-servers/fetch.yaml</code>). R8 above is open.</p>
+<h2 id="additional-concerns">Additional concerns<a class="headerlink" href="#additional-concerns" title="Permanent link">¶</a></h2>
+<p>MCP server descriptions are not trusted instructions. An MCP tool may be compromised or return malicious text. Image digests are pinned and manifests are compared by value (see below); artifact signatures exist (see "Signing and provenance"), but approving what an alias points at is a separate rule (the evidence check in <code>aliases.py</code>). MCP servers do not inherit parent MCP configuration. Even rootless containers share a host kernel. For hostile third-party code, evaluate gVisor/Firecracker microVMs or remote hosts with stronger separation. Limit access to local files and cloud metadata credentials.</p>
+<h2 id="signing-and-provenance">Signing and provenance<a class="headerlink" href="#signing-and-provenance" title="Permanent link">¶</a></h2>
+<p>Cosign signs an artifact's manifest digest; the signature and an in-toto attestation with SLSA provenance are attached to it as OCI referrers in the same registry (<code>signing.py</code>, <code>oci.py</code>).</p>
+<ul>
+<li><code>maef push &lt;path&gt; &lt;ref&gt; --sign [--key cosign.key]</code> signs what it pushed and attaches provenance: the source git commit and origin URL, MAEF's version, and the pushed component digests.</li>
+<li>Verification is offline (<code>--insecure-ignore-tlog</code>): no transparency log is used, so a signature proves that the key holder signed these bytes - not that the key was uncompromised at the time. Keyless/Sigstore signing is not wired: it needs an interactive OIDC login.</li>
+<li>A policy in <code>maef.toml</code> (<code>[registry] require_signed = true</code>, <code>cosign_pub = "cosign.pub"</code>) makes <code>maef pull</code> refuse an unsigned or wrongly signed artifact before anything is written.</li>
+<li>What it does not cover: the private key is yours to protect (never commit <code>cosign.key</code>); provenance is a claim by the builder, not a proof of how the artifact was made; and the policy applies to the CLI's pull, not to every library caller.</li>
+</ul>
+<h2 id="desktop-constraints">Desktop constraints<a class="headerlink" href="#desktop-constraints" title="Permanent link">¶</a></h2>
+<p>On macOS and Windows Docker usually executes inside a VM; Linux execution semantics differ. The sandbox refuses a rootful runtime and unpinned images instead of downgrading; it does not yet record worker OS or architecture per run.</p>
+<h2 id="review-process">Review process<a class="headerlink" href="#review-process" title="Permanent link">¶</a></h2>
+<p>A definition change is reviewed as code. A draft computes a permission diff (tools, MCP servers, new secrets, open network, budget increases, runtime changes; <code>drafts.py</code> <code>PermissionDiff</code>) and a human merges the branch. Drafts can write only under <code>agents/&lt;id&gt;/</code>, so they cannot edit MCP manifests or model profiles; those change through normal Git review, and nothing forces a re-review when they do.</p>
+<p>MCP manifest binding. Before resolving any secret for an MCP server, the worker requires its own project's <code>mcp-servers/&lt;id&gt;.yaml</code> to equal the manifest in the lease (every field: image and digest, command, env, secrets mapping, network mode, hosts and ports, user, and so on). On a mismatch or a missing local file the server is not started and the run ends <code>mcp_manifest_mismatch:&lt;id&gt;</code> (infrastructure); the log names the differing fields, never values. Servers with no <code>secrets</code> are exempt, so a worker with no project folder can still run them; they hold nothing to steal and stay inside their sandbox and network mode.</p>
+<p>Worker credentials. The worker resolves an <code>env:NAME</code> reference only when NAME appears in the project's own <code>model-profiles/</code> or <code>mcp-servers/</code> files or in <code>MAEF_WORKER_ALLOWED_CREDENTIALS</code>; a lease cannot make it read any other variable (for example its own token or cloud keys). <code>aws:default-chain</code> is not an environment read: Bedrock calls go to AWS only, signed by the worker's default boto3 chain.</p>
+<p>Fetch server. Anything an agent can fetch is also a place it can send data (a URL can carry conversation text). The shipped <code>fetch</code> manifest therefore lists a few documentation hosts instead of <code>*</code>, and <code>maef lint</code> warns on <code>*</code>. Widen the list only for tasks that need it.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden="">
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"></path></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.top", "search.highlight", "content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  
+<script id="init-glightbox">const lightbox = GLightbox({"touchNavigation": true, "loop": false, "zoomable": true, "draggable": true, "openEffect": "zoom", "closeEffect": "zoom", "slideEffect": "slide"});
+document$.subscribe(()=>{ lightbox.reload(); });
+</script></body></html>

@@ -1,0 +1,1963 @@
+<!DOCTYPE html><html lang="en" class="no-js"><head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Modular Agent Execution Framework - documentation">
+      
+      
+      
+        <link rel="canonical" href="https://aleknitka.github.io/maef/TASKS/">
+      
+      
+        <link rel="prev" href="../FAQ/">
+      
+      
+        <link rel="next" href="../RUNNING/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Bring your own task - MAEF</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  <link href="../assets/stylesheets/glightbox.min.css" rel="stylesheet"><script src="../assets/javascripts/glightbox.min.js"></script><style id="glightbox-style">
+            html.glightbox-open { overflow: initial; height: 100%; }
+            .gslide-title { margin-top: 0px; user-select: text; }
+            .gslide-desc { color: #666; user-select: text; }
+            .gslide-image img { background: white; }
+            .gscrollbar-fixer { padding-right: 15px; }
+            .gdesc-inner { font-size: 0.75rem; }
+            body[data-md-color-scheme="slate"] .gdesc-inner { background: var(--md-default-bg-color); }
+            body[data-md-color-scheme="slate"] .gslide-title { color: var(--md-default-fg-color); }
+            body[data-md-color-scheme="slate"] .gslide-desc { color: var(--md-default-fg-color); }
+        </style></head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="lime">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#bring-your-own-task" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="MAEF" class="md-header__button md-logo" aria-label="MAEF" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"></path></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"></path></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            MAEF
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Bring your own task
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="lime" aria-hidden="true" type="radio" name="__palette" id="__palette_0">
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required="">
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"></path></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"></path></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix="">
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/aleknitka/maef" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="MAEF" class="md-nav__button md-logo" aria-label="MAEF" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"></path></svg>
+
+    </a>
+    MAEF
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/aleknitka/maef" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix="">
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../QUICKSTART/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quickstart
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../COOKBOOK/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cookbook
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../MANUAL/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CONCEPTS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Concepts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ANALYSIS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Analyse results in Python
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../FAQ/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    FAQ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bring your own task
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bring your own task
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#start-in-one-minute" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Start in one minute
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#commands" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Commands
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#import-an-existing-dataset" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Import an existing dataset
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Import an existing dataset">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#import-an-inspect-ai-task" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Import an Inspect AI task
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#taskyaml" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        task.yaml
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#casesjsonl" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        cases.jsonl
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#graders" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Graders
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Graders">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#which-grader" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which grader?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#built-in-graders" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Built-in graders
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#code-graders-and-a-judge" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Code graders and a judge
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Code graders and a judge">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#custom-grading-image" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Custom grading image
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#model-as-judge-costs-and-biases" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Model as judge: costs and biases
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-the-agent-must-output" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the agent must output
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-seeds-map-to-cases" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How seeds map to cases
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="How seeds map to cases">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#running-every-case-seeds-all" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running every case: seeds: all
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cases_per_run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        cases_per_run
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#pinning" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pinning
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limits
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#maef-lint" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        maef lint
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#where-this-fits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where this fits
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../RUNNING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running MAEF
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../WORKING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Giving agents work
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../HARNESSES/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Harnesses
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../COMPONENTS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Components
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../DECISION_MODELS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Decision models
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../STATISTICS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Statistics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../BENCHMARKS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Benchmarks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../BUDGETS_OBSERVABILITY/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Budgets and observability
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ARCHITECTURE/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../SECURITY/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_19">
+        
+          
+          <label class="md-nav__link" for="__nav_19" id="__nav_19_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_19_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_19">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contracts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contracts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#start-in-one-minute" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Start in one minute
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#commands" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Commands
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#import-an-existing-dataset" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Import an existing dataset
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Import an existing dataset">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#import-an-inspect-ai-task" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Import an Inspect AI task
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#taskyaml" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        task.yaml
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#casesjsonl" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        cases.jsonl
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#graders" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Graders
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Graders">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#which-grader" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which grader?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#built-in-graders" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Built-in graders
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#code-graders-and-a-judge" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Code graders and a judge
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Code graders and a judge">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#custom-grading-image" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Custom grading image
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#model-as-judge-costs-and-biases" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Model as judge: costs and biases
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-the-agent-must-output" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the agent must output
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-seeds-map-to-cases" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How seeds map to cases
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="How seeds map to cases">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#running-every-case-seeds-all" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running every case: seeds: all
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cases_per_run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        cases_per_run
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#pinning" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pinning
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limits
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#maef-lint" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        maef lint
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#where-this-fits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where this fits
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="bring-your-own-task">Bring your own task<a class="headerlink" href="#bring-your-own-task" title="Permanent link">¶</a></h1>
+<p>A task suite is a folder of files that turns your own problem into an experiment. Put it under <code>tasks/</code> in your
+project, name it as the experiment's <code>task.family</code>, and MAEF runs every arm on your cases and grades the answers.
+You write no Python and need no container. The suite replaces nothing built in: <code>bowling</code>, <code>settings</code> and <code>demo</code> still
+work, and a suite may not reuse their names.</p>
+<p>A worked example is in <code>examples/tasks/capitals/</code>: twenty public geography questions graded with <code>exact</code>.</p>
+<div class="highlight"><pre><span></span><code>tasks/
+  capitals/
+    task.yaml      what to ask and how to grade it
+    cases.jsonl    one case per line: the inputs and the expected answer
+</code></pre></div>
+<h2 id="start-in-one-minute">Start in one minute<a class="headerlink" href="#start-in-one-minute" title="Permanent link">¶</a></h2>
+<ol>
+<li>Scaffold a suite with the grader you need:</li>
+</ol>
+<div class="highlight"><pre><span></span><code>maef<span class="w"> </span>task<span class="w"> </span>new<span class="w"> </span>mytask<span class="w"> </span>--grader<span class="w"> </span>exact
+</code></pre></div>
+<p><code>--grader</code> is one of <code>exact</code>, <code>contains</code>, <code>regex</code>, <code>number</code>, <code>choice</code>, <code>json_fields</code>, or the code graders <code>python</code>,
+   <code>command</code> and <code>judge</code>. The code graders also write <code>grade.py</code> (python) or <code>rubric.md</code> (judge); the command
+   scaffold is a small coding task with its test inside <code>task.yaml</code>. For <code>judge</code>, <code>grader.profile</code> is set to your first
+   model profile in <code>model-profiles/</code>, or to the placeholder <code>set-your-profile</code> when there is none. In that case set it
+   yourself: <code>maef task lint</code> fails until you do. The command prints that, and warns that judging costs money and is noisy.</p>
+<ol>
+<li>Edit <code>tasks/mytask/task.yaml</code> (the question and the grader) and <code>tasks/mytask/cases.jsonl</code> (one case per line).</li>
+<li>Check the suite:</li>
+</ol>
+<div class="highlight"><pre><span></span><code>maef<span class="w"> </span>task<span class="w"> </span>lint<span class="w"> </span>mytask
+</code></pre></div>
+<ol>
+<li>See the exact text an agent gets for one seed:</li>
+</ol>
+<div class="highlight"><pre><span></span><code>maef<span class="w"> </span>task<span class="w"> </span>preview<span class="w"> </span>mytask<span class="w"> </span>--seed<span class="w"> </span><span class="m">1</span>
+</code></pre></div>
+<p>To start from a finished example instead, copy <code>examples/tasks/capitals/</code> into <code>tasks/</code>.</p>
+<h2 id="commands">Commands<a class="headerlink" href="#commands" title="Permanent link">¶</a></h2>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>What it does</th>
+<th>Key flags</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>maef task new ID</code></td>
+<td>Writes <code>tasks/ID/task.yaml</code> and <code>cases.jsonl</code> with a starting template, plus <code>grade.py</code> or <code>rubric.md</code> for <code>python</code> and <code>judge</code>.</td>
+<td><code>--grader</code> (<code>exact</code>, <code>contains</code>, <code>regex</code>, <code>number</code>, <code>choice</code>, <code>json_fields</code>, <code>python</code>, <code>command</code>, <code>judge</code>), <code>--dir</code></td>
+</tr>
+<tr>
+<td><code>maef task lint ID\|PATH</code></td>
+<td>Checks a suite and lists every problem.</td>
+<td><code>--json</code>, <code>--dir</code></td>
+</tr>
+<tr>
+<td><code>maef task preview ID\|PATH</code></td>
+<td>Shows the task text an agent gets for a seed, and the expected answers.</td>
+<td><code>--seed</code>, <code>--noise</code>, <code>--dir</code></td>
+</tr>
+<tr>
+<td><code>maef task import ID FILE</code></td>
+<td>Makes a suite from a local CSV or JSONL file.</td>
+<td><code>--input</code>, <code>--expected</code>, <code>--id</code>, <code>--tags</code>, <code>--grader</code>, <code>--delimiter</code>, <code>--force</code>, <code>--dir</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>--dir</code> sets the tasks folder. By default it is <code>tasks/</code> under the project root: the folder named by <code>MAEF_HOME</code>, else
+the nearest parent directory that holds a <code>maef.toml</code>, else the current directory.</p>
+<p><code>maef task lint</code> exits 0 when the suite is clean. It exits 1 when there are problems. Each problem prints as
+<code>file:line</code>, the message, and a <code>fix:</code> line. Add <code>--json</code> for a machine-readable report with an <code>ok</code> flag and a list of
+<code>problems</code>.</p>
+<h2 id="import-an-existing-dataset">Import an existing dataset<a class="headerlink" href="#import-an-existing-dataset" title="Permanent link">¶</a></h2>
+<p>To turn a table you already have into a suite, use <code>maef task import</code>:</p>
+<div class="highlight"><pre><span></span><code>maef<span class="w"> </span>task<span class="w"> </span>import<span class="w"> </span>qa<span class="w"> </span>data.csv<span class="w"> </span>--input<span class="w"> </span>question<span class="w"> </span>--expected<span class="w"> </span>answer
+</code></pre></div>
+<ul>
+<li>Only local files are read. The command never fetches a URL. The file is CSV or JSONL.</li>
+<li><code>--input</code> names the columns that become prompt fields. Use a comma to list more than one.</li>
+<li><code>--expected</code> names the column with the expected answer.</li>
+<li><code>--delimiter</code> sets the CSV delimiter. The default is a comma.</li>
+<li><code>--id</code> names the column that holds the case id. Without it, ids are numbered.</li>
+<li><code>--tags</code> names a column of tags. Split tags on <code>;</code> or <code>|</code>.</li>
+<li>Column names must be letters, digits and underscores.</li>
+<li><code>--grader</code> takes <code>exact</code>, <code>contains</code>, <code>number</code>, <code>choice</code>, <code>python</code> or <code>judge</code>. <code>python</code> and <code>judge</code> also write a starting <code>grade.py</code> or <code>rubric.md</code> (an existing one is kept); for <code>judge</code> see the profile note under <a href="#start-in-one-minute">Start in one minute</a>. <code>command</code> is refused: its test checks the files an agent writes, which a table of cases cannot supply, so use <code>maef task new ID --grader command</code>. <code>regex</code> and <code>json_fields</code> need a hand-written <code>task.yaml</code>.</li>
+<li>An existing suite folder is not overwritten unless you pass <code>--force</code>. <code>--force</code> replaces the two files only.</li>
+<li>The command runs lint on the new suite and reports its problems.</li>
+</ul>
+<h3 id="import-an-inspect-ai-task">Import an Inspect AI task<a class="headerlink" href="#import-an-inspect-ai-task" title="Permanent link">¶</a></h3>
+<p><a href="https://inspect.aisi.org.uk/">Inspect AI</a> is another evaluation framework, and <code>inspect_evals</code> has thousands of
+ready tasks. With the optional <code>inspect</code> extra installed (<code>uv sync --extra inspect</code>), MAEF can turn one into a
+suite:</p>
+<div class="highlight"><pre><span></span><code>maef<span class="w"> </span>task<span class="w"> </span>import<span class="w"> </span>--inspect<span class="w"> </span>inspect_evals/hellaswag<span class="w"> </span>--limit<span class="w"> </span><span class="m">50</span>
+</code></pre></div>
+<ul>
+<li>The dataset becomes the cases: a sample's input is the question, its target the expected answer, and scalar
+  metadata becomes tags.</li>
+<li>The scorer becomes the grader: <code>exact</code>, <code>match</code>, <code>includes</code>, <code>choice</code>, <code>pattern</code> and the <code>answer</code> scorers are
+  mapped to a built-in grader, and <code>model_graded_qa</code>/<code>model_graded_fact</code> to a <code>judge</code> (which needs a model
+  profile). A scorer MAEF has no equivalent for is refused with its name, not guessed.</li>
+<li>Multiple-choice samples get their options in the prompt, formatted <code>A) ...</code> as Inspect does.</li>
+<li>The solver must be a plain generation loop (<code>generate()</code>). An agentic or tool-using solver is refused: MAEF's
+  own loop runs the agent, so importing it would hide the agent.</li>
+<li><code>--limit N</code> keeps the first N cases; <code>--first-target</code> keeps the first answer when a case accepts several;
+  <code>--sandbox PROFILE</code> records a sandbox profile in <code>source:</code>; <code>--force</code> overwrites an existing folder.</li>
+<li>The suite records where it came from in <code>source:</code> (the task, the Inspect versions, a dataset revision when one
+  is known), and the command prints every part it could not represent - nothing is dropped silently.</li>
+</ul>
+<p>The import downloads the dataset (Inspect caches it) but never a model, and never calls one.</p>
+<h2 id="taskyaml">task.yaml<a class="headerlink" href="#taskyaml" title="Permanent link">¶</a></h2>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Required</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>yes</td>
+<td>Must equal the folder name. Lowercase letters, digits and hyphens, no leading, trailing or doubled hyphen, at most 63 characters.</td>
+</tr>
+<tr>
+<td><code>description</code></td>
+<td>yes</td>
+<td>One or two sentences, shown to the agent at the top of the task.</td>
+</tr>
+<tr>
+<td><code>prompt</code></td>
+<td>yes</td>
+<td>The question, with <code>{field}</code> placeholders filled from a case.</td>
+</tr>
+<tr>
+<td><code>instructions</code></td>
+<td>no</td>
+<td>Text shown before the prompt (plain text, no placeholders).</td>
+</tr>
+<tr>
+<td><code>answer_format</code></td>
+<td>no</td>
+<td>A sentence telling the agent how to write the answer (plain text).</td>
+</tr>
+<tr>
+<td><code>grader</code></td>
+<td>yes</td>
+<td><code>type</code> and its options. See the table below.</td>
+</tr>
+<tr>
+<td><code>noise</code></td>
+<td>no</td>
+<td>A list of prompt templates, one per noise level (at most 10). Level 0 is <code>prompt</code>; level 1 is <code>noise[0]</code>, and so on.</td>
+</tr>
+<tr>
+<td><code>cases_per_run</code></td>
+<td>no</td>
+<td>How many cases one run answers. Default 1.</td>
+</tr>
+<tr>
+<td><code>metrics</code></td>
+<td>no</td>
+<td>Metric names for your own notes. The experiment spec's <code>metrics:</code> decides what is reported.</td>
+</tr>
+<tr>
+<td><code>source</code></td>
+<td>no</td>
+<td>Where the cases came from (written by <code>maef task import --inspect</code>): a mapping such as <code>kind: inspect</code>, the task, the versions. Informational; it is shown by <code>maef task lint</code> and <code>maef task preview</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>Placeholders are plain names only: <code>{country}</code> works, <code>{country.name}</code>, <code>{a[0]}</code>, <code>{a!r}</code> and <code>{a:&gt;5}</code> are refused. Write
+a literal brace as <code>{{</code>. A value that is not a string is written as JSON. <code>{expected}</code> is refused, so a prompt cannot
+show the answer. Every placeholder must exist in every case.</p>
+<h2 id="casesjsonl">cases.jsonl<a class="headerlink" href="#casesjsonl" title="Permanent link">¶</a></h2>
+<p>One JSON object per line. Blank lines are skipped.</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"c01"</span><span class="p">,</span><span class="w"> </span><span class="nt">"country"</span><span class="p">:</span><span class="w"> </span><span class="s2">"France"</span><span class="p">,</span><span class="w"> </span><span class="nt">"expected"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Paris"</span><span class="p">,</span><span class="w"> </span><span class="nt">"tags"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"geography"</span><span class="p">]}</span>
+</code></pre></div>
+<ul>
+<li><code>expected</code> is required. Its type depends on the grader.</li>
+<li><code>id</code> is optional: a string or an integer. The default is the case's number among the cases read (1, 2, 3, ...), so
+  blank lines do not count. Ids are unique. They appear in grading errors and in the seed mapping, so keep them stable
+  when you edit the file.</li>
+<li><code>tags</code> is an optional list of strings.</li>
+<li>Every other key is an input field for the prompt. Names are letters, digits and underscores, and do not start with a
+  digit.</li>
+</ul>
+<h2 id="graders">Graders<a class="headerlink" href="#graders" title="Permanent link">¶</a></h2>
+<p>Every task has one grader. It checks each answer against the case's <code>expected</code> value, or against a rule you write.
+The run reports <code>hidden_pass_rate</code>: the share of cases that pass.</p>
+<h3 id="which-grader">Which grader?<a class="headerlink" href="#which-grader" title="Permanent link">¶</a></h3>
+<p>Pick the cheapest grader that can check the answer.</p>
+<ul>
+<li><strong>Built-in</strong> (<code>exact</code>, <code>contains</code>, <code>regex</code>, <code>number</code>, <code>choice</code>, <code>json_fields</code>). Use these when a rule can check the
+  answer. They are free, fast and deterministic: the same answer always gets the same verdict. Most factual, numeric
+  and multiple-choice tasks fit here.</li>
+<li><strong><code>python</code></strong>. Use this when a rule is not enough, but you can write the check in code. For example, accept several
+  spellings, or compute a value from the answer. It runs in an isolated container.</li>
+<li><strong><code>command</code></strong>. Use this for coding tasks. The agent writes files, and a shell command decides pass or fail.</li>
+<li><strong><code>judge</code></strong>. Use this for open-ended answers that no rule or code can check. It costs money and is noisy. Read
+  <a href="#model-as-judge-costs-and-biases">Model as judge: costs and biases</a> before you use it.</li>
+</ul>
+<p>If you can write the check as a rule, use a built-in grader. Use <code>judge</code> last.</p>
+<h3 id="built-in-graders">Built-in graders<a class="headerlink" href="#built-in-graders" title="Permanent link">¶</a></h3>
+<p>The six built-in graders are deterministic. They run inside MAEF's own process: no network, no container, and no code
+of yours. The three code graders (<code>python</code>, <code>command</code>, <code>judge</code>) are described under
+<a href="#code-graders-and-a-judge">Code graders and a judge</a>.</p>
+<table>
+<thead>
+<tr>
+<th><code>type</code></th>
+<th>Passes when</th>
+<th>Options</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>exact</code></td>
+<td>The answer equals <code>expected</code> after normalising both.</td>
+<td><code>normalize</code>: a list of <code>case</code>, <code>whitespace</code>, <code>punctuation</code>. Default <code>[whitespace]</code> (trim and collapse runs of whitespace).</td>
+</tr>
+<tr>
+<td><code>contains</code></td>
+<td><code>expected</code> appears in the answer.</td>
+<td><code>ignore_case</code>: true or false (default false).</td>
+</tr>
+<tr>
+<td><code>regex</code></td>
+<td>The pattern matches the answer. <code>{expected}</code> in the pattern is replaced by the escaped expected value.</td>
+<td><code>pattern</code> (required, at most 200 characters), <code>flags</code> (<code>ignorecase</code>, <code>multiline</code>, <code>dotall</code>), <code>mode</code> (<code>search</code>, the default, or <code>fullmatch</code>).</td>
+</tr>
+<tr>
+<td><code>number</code></td>
+<td>The answer is within tolerance of <code>expected</code>.</td>
+<td><code>abs_tol</code>, <code>rel_tol</code> (both default 0; the larger allowance applies), <code>extract</code>: <code>whole</code> (default; the whole answer must be a number, commas allowed) or <code>last_number</code> (the last number in the text).</td>
+</tr>
+<tr>
+<td><code>choice</code></td>
+<td>The letter A-Z the answer picks equals <code>expected</code>.</td>
+<td>None. It reads <code>B</code>, <code>(b)</code>, <code>B.</code>, <code>Answer: B</code>, <code>the answer is B</code>, or the last line starting <code>B)</code>, <code>B.</code> or <code>B:</code>.</td>
+</tr>
+<tr>
+<td><code>json_fields</code></td>
+<td>Every listed field of the answer's JSON equals the same field of <code>expected</code> (an object).</td>
+<td><code>fields</code>: names, with dots for nesting (<code>address.city</code>). A <code>```json</code> fence or text around the object is tolerated.</td>
+</tr>
+</tbody>
+</table>
+<p>Answers are cut to 20,000 characters before any pattern runs. A <code>regex</code> with a repeated group inside a repeat (such as
+<code>(a+)+</code>) is refused, so a hostile pattern or answer cannot hang the grader.</p>
+<p>A grading result has the same shape as the container graders': <code>passed</code>, <code>failed</code>, <code>total</code> and a short list of <code>errors</code>
+(case, expected, got). So <code>hidden_pass_rate</code>, the report and the statistics work unchanged: the metric is
+<code>passed / total</code> over the cases the run answered. At most 20 errors are listed.</p>
+<h3 id="code-graders-and-a-judge">Code graders and a judge<a class="headerlink" href="#code-graders-and-a-judge" title="Permanent link">¶</a></h3>
+<table>
+<thead>
+<tr>
+<th><code>type</code></th>
+<th>Passes when</th>
+<th>Options</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>python</code></td>
+<td>Your <code>grade(output, case)</code> returns <code>{"passed": true}</code>.</td>
+<td><code>file</code> (required, in the suite folder), <code>function</code> (default <code>grade</code>), <code>timeout_s</code> (per case, default 10, at most 600), <code>image</code> (see <a href="#custom-grading-image">Custom grading image</a>).</td>
+</tr>
+<tr>
+<td><code>command</code></td>
+<td>The command exits 0 in a copy of the agent's workspace.</td>
+<td><code>run</code> (required, for example <code>python -m unittest</code>), <code>timeout_s</code> (required), <code>image</code> (optional). One case per run: <code>cases_per_run</code> must be 1.</td>
+</tr>
+<tr>
+<td><code>judge</code></td>
+<td>A model's JSON verdict says <code>passed</code>.</td>
+<td><code>profile</code> (a model profile id, required), <code>rubric</code> (a file in the suite folder, required), <code>repeats</code> (default 1, at most 9).</td>
+</tr>
+</tbody>
+</table>
+<p><code>expected</code> may be left out of <code>cases.jsonl</code> for these three graders.</p>
+<p><strong><code>python</code>.</strong> The grader file lives in the suite folder. MAEF calls <code>grade(output, case)</code> with the agent's answer as a
+string, and the case's fields plus <code>id</code>, <code>expected</code> and <code>tags</code>. Return a dict with <code>passed</code> (a bool). <code>score</code> (0 to 1)
+and <code>note</code> are optional. The grader runs in an isolated container: no network, a read-only file system, no Linux
+capabilities, a non-root user, 256 MB of memory, and a time limit per case. MAEF never imports your file in its own
+process. It only checks at load time that the function exists.</p>
+<div class="highlight"><pre><span></span><code><span class="nt">grader</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">python</span>
+<span class="w">  </span><span class="nt">file</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">grade.py</span>
+<span class="w">  </span><span class="nt">timeout_s</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">10</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">grade</span><span class="p">(</span><span class="n">output</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">case</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+    <span class="n">needed</span> <span class="o">=</span> <span class="n">case</span><span class="p">[</span><span class="s2">"expected"</span><span class="p">]</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+    <span class="n">found</span> <span class="o">=</span> <span class="p">[</span><span class="n">w</span> <span class="k">for</span> <span class="n">w</span> <span class="ow">in</span> <span class="n">needed</span> <span class="k">if</span> <span class="n">w</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">in</span> <span class="n">output</span><span class="o">.</span><span class="n">lower</span><span class="p">()]</span>
+    <span class="n">passed</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">found</span><span class="p">)</span> <span class="o">==</span> <span class="nb">len</span><span class="p">(</span><span class="n">needed</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">"passed"</span><span class="p">:</span> <span class="n">passed</span><span class="p">,</span> <span class="s2">"score"</span><span class="p">:</span> <span class="nb">len</span><span class="p">(</span><span class="n">found</span><span class="p">)</span> <span class="o">/</span> <span class="nb">len</span><span class="p">(</span><span class="n">needed</span><span class="p">),</span> <span class="s2">"note"</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"found </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">found</span><span class="p">)</span><span class="si">}</span><span class="s2"> of </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">needed</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">}</span>
+</code></pre></div>
+<p>An exception, a timeout or a wrong return value is a grading error for that case. It is listed in <code>errors</code> with an
+<code>error</code> text and counted in <code>grading_errors</code>. It counts neither as passed nor as failed. If every case errors, the run
+has no <code>hidden_pass_rate</code>. A grading error is never counted as an agent failure. The mean <code>score</code> is reported as the
+<code>grader_score</code> metric.</p>
+<p><strong><code>command</code>.</strong> For coding tasks. The command runs with <code>sh -c</code> in the same kind of container, in a scratch copy of the
+files the agent left in its workspace. Only those files are copied. Your suite folder is not copied, so the command
+must check what the agent wrote. It cannot read a test file you keep next to <code>task.yaml</code>. The image is Python 3.12 with
+the standard library and <code>unittest</code>. It has no <code>pytest</code>, so use <code>python -m unittest</code> with the default image, or a
+<a href="#custom-grading-image">custom image</a> that has <code>pytest</code>. Exit 0 passes. Any
+other exit fails, and a command that runs past <code>timeout_s</code> is killed and fails. Exit codes 125, 126 and 127 mean the
+runtime could not start the command. That is a grading error, not a failed case.</p>
+<p>The agent controls every file in that copy, so do not let them decide how the test runs. Write the test outside the
+workspace (for example <code>/tmp/maef-test/</code>), run it with <code>python -I</code>, and add the workspace to <code>sys.path</code> only after the
+standard library is imported. Otherwise a file the agent leaves behind, such as <code>unittest.py</code> or <code>conftest.py</code>, can
+replace the test machinery and fake a pass. <code>maef task new --grader command</code> writes a test that does this.</p>
+<div class="highlight"><pre><span></span><code><span class="nt">cases_per_run</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
+<span class="nt">grader</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">command</span>
+<span class="w">  </span><span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">python -c "from solution import add; assert add(2, 3) == 5"</span>
+<span class="w">  </span><span class="nt">timeout_s</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">30</span>
+</code></pre></div>
+<h4 id="custom-grading-image">Custom grading image<a class="headerlink" href="#custom-grading-image" title="Permanent link">¶</a></h4>
+<p>The default image has only the Python standard library. A <code>python</code> or <code>command</code> grader can name its own image with
+<code>image:</code> when it needs more, such as <code>pytest</code>. For example, a <code>Containerfile</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="k">FROM</span><span class="w"> </span><span class="s">python:3.12-slim</span>
+<span class="k">RUN</span><span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>--no-cache-dir<span class="w"> </span><span class="nv">pytest</span><span class="o">==</span><span class="m">8</span>.3.4
+</code></pre></div>
+<p>Build it and push it to a registry, then read its digest:</p>
+<div class="highlight"><pre><span></span><code>docker build -t registry.example/graders/py-pytest -f Containerfile .
+docker push registry.example/graders/py-pytest
+docker inspect --format '{{index .RepoDigests 0}}' registry.example/graders/py-pytest
+</code></pre></div>
+<p>With podman, use <code>podman image inspect --format '{{index .RepoDigests 0}}' IMAGE</code>. Then reference the digest:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">grader</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">command</span>
+<span class="w">  </span><span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">python -m pytest -q</span>
+<span class="w">  </span><span class="nt">timeout_s</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">60</span>
+<span class="w">  </span><span class="nt">image</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">registry.example/graders/py-pytest@sha256:&lt;64 hex digits&gt;</span>
+</code></pre></div>
+<p>The image must be pinned by digest, as sandbox profile images are. <code>maef task lint</code> refuses a tag, with a fix hint,
+unless <code>MAEF_ALLOW_UNPINNED_IMAGES=1</code> is set (for a local image). <code>image</code> is refused for the other grader types. The
+<code>python</code> grader runs <code>python3 -I</code>, so the image needs <code>python3</code> on <code>PATH</code>. An image that does not exist or lacks
+<code>python3</code> is a grading error, not an agent failure.</p>
+<p>The security model does not change: the container has no network, a read-only file system, no capabilities, user
+65534:65534, and the same memory, process and time limits. The image reference is part of the suite digest and is
+recorded in the run manifest (<code>conditions.task.grader_image</code>).</p>
+<p><strong><code>judge</code>.</strong> A model reads your rubric, the case and the agent's answer, and returns one JSON object:
+<code>{"passed": true, "score": 0.8, "reason": "..."}</code>. The model is the one in <code>profile</code>, a profile id from
+<code>model-profiles/</code>. A reply that is not that object is a grading error for that case. With <code>repeats: N</code>, a case passes
+on a strict majority of the N verdicts. The judge is called by the API server, with the server's credentials (the
+model-profile variables the server's project names). <code>maef experiment run</code> only asks the server to judge each finished
+run, so the machine running it needs no model key. Those keys are never given to a container.</p>
+<div class="highlight"><pre><span></span><code><span class="nt">grader</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">judge</span>
+<span class="w">  </span><span class="nt">profile</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">local-default</span>
+<span class="w">  </span><span class="nt">rubric</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">rubric.md</span>
+<span class="w">  </span><span class="nt">repeats</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">3</span>
+</code></pre></div>
+<p>A rubric is plain text with pass and fail criteria. For example, <code>rubric.md</code>:</p>
+<div class="highlight"><pre><span></span><code>Pass only if the answer names the root cause in one sentence and gives one fix that the case's logs support.
+Fail if it names a cause that is not in the case, or if it gives more than one fix.
+</code></pre></div>
+<h4 id="model-as-judge-costs-and-biases">Model as judge: costs and biases<a class="headerlink" href="#model-as-judge-costs-and-biases" title="Permanent link">¶</a></h4>
+<p><strong>Costs.</strong> Each answered case is one model call, times <code>repeats</code>. The judge's tokens and cost are recorded apart from
+the agent's. They appear as <code>judge_tokens_total</code> and <code>judge_cost_usd</code>. <code>tokens_total</code> and <code>cost_usd</code> stay the agent's
+numbers. The judge's cost counts toward the experiment's <code>ceiling_usd</code>: once the spend reaches the ceiling, the server
+refuses to judge more runs (409 <code>ceiling_reached</code>) and those runs stay ungraded. <code>maef experiment run</code> includes the judge in its cost estimate as an upper bound. <code>maef task lint</code> and
+<code>maef lint</code> warn that a judge costs money.</p>
+<p><strong>Noise.</strong> The same answer can get a different verdict on another day. Set <code>repeats</code> to 3 or more for any result you
+will report. Read <code>judge_agreement</code>. It is the average share of repeats that matched the majority. A low value means
+the rubric is vague, or the case is borderline.</p>
+<p><strong>Biases.</strong> A judge model tends to:</p>
+<ul>
+<li>prefer longer answers;</li>
+<li>prefer answers written in the style of its own model family;</li>
+<li>be swayed by the order of options in the case or the rubric;</li>
+<li>accept a confident answer, even when it is wrong.</li>
+</ul>
+<p><strong>Mitigations.</strong></p>
+<ul>
+<li>Write a rubric with explicit pass and fail criteria. Avoid words like "good" or "clear" without a test for them.</li>
+<li>Use a judge from a different model family than the agent under test.</li>
+<li>Read a sample of the verdicts by hand, both passes and fails. Do this again whenever you change the rubric or the model.</li>
+<li>Prefer a rule grader when one works. A rule does not drift, and it does not need a sample check.</li>
+</ul>
+<p><strong>Pinning.</strong> The grader file and the rubric are part of the suite digest. A judge adds <code>conditions.task.judge</code>
+(<code>profile_id</code>, <code>profile_digest</code>, <code>rubric_digest</code>, <code>repeats</code>) to the run manifest. A changed judge or rubric therefore
+gives a different manifest.</p>
+<h2 id="what-the-agent-must-output">What the agent must output<a class="headerlink" href="#what-the-agent-must-output" title="Permanent link">¶</a></h2>
+<p>The agent's answer is the run's <code>output.md</code>, which is the model's final reply. With one case per run the whole reply is
+the answer, so the task text tells the agent to reply with the answer itself (plus your <code>answer_format</code>). With
+<code>cases_per_run: N</code> the task lists the questions as <code>Q1</code> to <code>QN</code> and asks for one line per question:</p>
+<div class="highlight"><pre><span></span><code>Q1: Paris
+Q2: Tokyo
+</code></pre></div>
+<p>An answer may continue on the lines below its <code>Qk:</code> line. A missing question scores as failed.</p>
+<h2 id="how-seeds-map-to-cases">How seeds map to cases<a class="headerlink" href="#how-seeds-map-to-cases" title="Permanent link">¶</a></h2>
+<p>A run is one seed. The mapping is fixed by the files, so the same seed picks the same case every time:</p>
+<ol>
+<li>The cases are put in a fixed order by sorting on <code>sha256("&lt;suite id&gt;:&lt;case id&gt;")</code>. It looks shuffled, and it does not
+   change when you append cases (only the new cases find their place).</li>
+<li>Seed <code>s</code> takes the <code>cases_per_run</code> (N) consecutive cases starting at position <code>s * N</code>, wrapping around at the end.
+   With N = 1 that is case <code>order[s mod n]</code>.</li>
+</ol>
+<p>Editing a case's text or <code>expected</code> changes the suite digest (below) but not the mapping. Adding, removing or renaming
+ids changes the mapping, so treat such an edit as a new suite version.</p>
+<p><code>split_of("&lt;suite id&gt;:&lt;seed&gt;")</code> is the family-wide rule that assigns dev, validation and test: it works on the seed, not
+the case, and is unchanged. See <a href="../STATISTICS/">Statistics</a> for splits.</p>
+<h3 id="running-every-case-seeds-all">Running every case: <code>seeds: all</code><a class="headerlink" href="#running-every-case-seeds-all" title="Permanent link">¶</a></h3>
+<div class="highlight"><pre><span></span><code><span class="nt">task</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">family</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">capitals</span>
+<span class="w">  </span><span class="nt">noise_levels</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">0</span><span class="p p-Indicator">]</span>
+<span class="w">  </span><span class="nt">seeds</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">all</span><span class="w">          </span><span class="c1"># or: seeds: {all: true}</span>
+</code></pre></div>
+<p><code>all</code> expands to seeds <code>0 .. ceil(n / N) - 1</code>: one seed per case when N is 1, so each case runs once per arm and
+repeat. If n is not a multiple of N the last run wraps to the first cases. <code>all</code> needs a task suite: a built-in family has
+no case count, so it gives no seeds. With a <code>split:</code> the seeds of that range are filtered by the same hash rule as any list of seeds: the run covers
+the cases whose seed falls in the chosen split, not every case.</p>
+<h2 id="cases_per_run">cases_per_run<a class="headerlink" href="#cases_per_run" title="Permanent link">¶</a></h2>
+<p>A run with one case passes or fails: its pass rate is 0 or 1, which is a noisy measurement. Set <code>cases_per_run: N</code> to ask
+N questions per run (the demo asks six). The run's pass rate is then the share of the N answers that are right, and an
+experiment of a few dozen runs becomes statistically usable. N may not exceed the number of cases.</p>
+<h2 id="pinning">Pinning<a class="headerlink" href="#pinning" title="Permanent link">¶</a></h2>
+<p>The suite's content digest (the components tree digest over <code>task.yaml</code> and <code>cases.jsonl</code>) is recorded in every
+experiment run's manifest as <code>conditions.task</code> (<code>suite</code>, <code>digest</code>, <code>cases</code>, <code>cases_per_run</code>). The section is absent for
+built-in families, so their manifest digests are unchanged. Two runs with the same manifest digest saw the same suite.
+<code>maef.lock</code> models agents and components, not tasks, so the lock does not cover suites; the manifest is where the digest
+is kept. The server reads the suite from its own project folder when the run is admitted.</p>
+<h2 id="limits">Limits<a class="headerlink" href="#limits" title="Permanent link">¶</a></h2>
+<table>
+<thead>
+<tr>
+<th>Limit</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cases.jsonl</code> size</td>
+<td>10 MiB</td>
+</tr>
+<tr>
+<td>Cases per suite</td>
+<td>100,000</td>
+</tr>
+<tr>
+<td><code>task.yaml</code> size</td>
+<td>64 KiB</td>
+</tr>
+<tr>
+<td><code>cases_per_run</code></td>
+<td>100</td>
+</tr>
+<tr>
+<td>Answer length graded</td>
+<td>20,000 characters</td>
+</tr>
+<tr>
+<td><code>regex</code> pattern length</td>
+<td>200 characters</td>
+</tr>
+<tr>
+<td><code>prompt</code> length</td>
+<td>20,000 characters</td>
+</tr>
+<tr>
+<td><code>description</code> length</td>
+<td>2,000 characters</td>
+</tr>
+<tr>
+<td><code>noise</code> templates</td>
+<td>10</td>
+</tr>
+<tr>
+<td>Errors listed per grading</td>
+<td>20</td>
+</tr>
+<tr>
+<td><code>grade.py</code> size</td>
+<td>256 KiB</td>
+</tr>
+<tr>
+<td><code>rubric</code> size</td>
+<td>64 KiB</td>
+</tr>
+</tbody>
+</table>
+<p>Suites are read as data: <code>yaml.safe_load</code> for the YAML, JSON for the cases, no imports and no code from the files
+(<code>grade.py</code> is only parsed, and runs in the container). The
+folder and both files must be regular files inside the project's <code>tasks/</code> (links are refused), and the id is only ever used
+as a folder name after it matches <code>^[a-z0-9]+(-[a-z0-9]+)*$</code>.</p>
+<h2 id="maef-lint"><code>maef lint</code><a class="headerlink" href="#maef-lint" title="Permanent link">¶</a></h2>
+<p><code>maef lint</code> checks every folder under <code>tasks/</code>: a missing or unknown key, bad grader options, a placeholder with no
+matching field, a <code>{expected}</code> in the prompt, an empty or oversized cases file, an <code>expected</code> of the wrong type for the
+grader, duplicate ids, and a bad JSON line (reported as <code>tasks/&lt;id&gt;/cases.jsonl: line 7: not valid JSON ...</code>). A suite
+whose id equals a built-in family (<code>bowling</code>, <code>settings</code>, <code>demo</code>) is refused, and an experiment that names it says so.</p>
+<h2 id="where-this-fits">Where this fits<a class="headerlink" href="#where-this-fits" title="Permanent link">¶</a></h2>
+<p><code>maef bench run</code> still takes only the built-in families; suites run through experiments (<code>maef experiment run</code>). To see how
+an experiment is planned and read, see <a href="../CONCEPTS/">Concepts</a> and <a href="../STATISTICS/">Statistics</a>. To compare arms on your suite, make
+the task with <code>maef task new</code>, then run <code>maef experiment new --task &lt;id&gt;</code> to write the experiment.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden="">
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"></path></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.top", "search.highlight", "content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  
+<script id="init-glightbox">const lightbox = GLightbox({"touchNavigation": true, "loop": false, "zoomable": true, "draggable": true, "openEffect": "zoom", "closeEffect": "zoom", "slideEffect": "slide"});
+document$.subscribe(()=>{ lightbox.reload(); });
+</script></body></html>

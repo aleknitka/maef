@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>How MAEF fits together</title>
+<style>
+  body { background: #14171c; margin: 0; padding: 3rem 2rem; display: flex; justify-content: center; }
+  .frame { max-width: 1200px; width: 100%; }
+  svg { width: 100%; height: auto; }
+</style>
+</head>
+<body>
+<div class="frame">
+<svg xmlns="http://www.w3.org/2000/svg" width="817" height="730" viewBox="-1 -20 817 750" role="img" aria-label="How MAEF fits together">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#8b94a3"/></marker><marker id="arrow-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#ff7b72"/></marker></defs>
+<rect x="-1" y="-20" width="817" height="750" fill="#14171c"/>
+<text x="0" y="0" fill="#e4e7ec" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="15" font-weight="600">How MAEF fits together</text>
+<rect x="291" y="6" width="542" height="322" rx="12" fill="none" stroke="#3a4250" stroke-width="1.2" stroke-dasharray="2 5"/>
+<text x="305" y="22" fill="#6b7482" font-family="'Geist Mono', ui-monospace, monospace" font-size="11" letter-spacing="0.14em">CONTROL PLANE</text>
+<rect x="-18" y="324" width="580" height="322" rx="12" fill="none" stroke="#3a4250" stroke-width="1.2" stroke-dasharray="2 5"/>
+<text x="-4" y="340" fill="#6b7482" font-family="'Geist Mono', ui-monospace, monospace" font-size="11" letter-spacing="0.14em">WORKER MACHINE</text>
+<rect x="0" y="140" width="197" height="76" rx="7" fill="#1c2027" stroke="#3a4250" stroke-width="1.2"/>
+<text x="16" y="163" fill="#e4e7ec" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="15" font-weight="600">Clients</text>
+<text x="16" y="174" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">maef CLI · TUI</text>
+<text x="16" y="191" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">Claude Code · maef mcp</text>
+<rect x="309" y="132" width="174" height="93" rx="7" fill="#1a2432" stroke="#5b9bff" stroke-width="1.2"/>
+<text x="325" y="154" fill="#e4e7ec" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="15" font-weight="600">MAEF API</text>
+<text x="325" y="166" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">Control plane</text>
+<text x="325" y="182" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">Admission · budgets</text>
+<text x="325" y="200" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">Leases · auth</text>
+<rect x="603" y="46" width="204" height="76" rx="7" fill="#221d13" stroke="#e3b341" stroke-width="1.2"/>
+<text x="619" y="69" fill="#e4e7ec" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="15" font-weight="600">Ledger</text>
+<text x="619" y="80" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">SQLite or Postgres</text>
+<text x="619" y="97" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">Runs · events · budgets</text>
+<rect x="610" y="140" width="190" height="76" rx="7" fill="#221d13" stroke="#e3b341" stroke-width="1.2"/>
+<text x="626" y="163" fill="#e4e7ec" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="15" font-weight="600">Artifact store</text>
+<text x="626" y="174" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">Local folder or S3</text>
+<text x="626" y="191" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">Files named by sha256</text>
+<rect x="595" y="234" width="220" height="76" rx="7" fill="#221d13" stroke="#e3b341" stroke-width="1.2"/>
+<text x="611" y="257" fill="#e4e7ec" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="15" font-weight="600">Agent definitions</text>
+<text x="611" y="268" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">agents/&lt;id&gt;/ in Git</text>
+<text x="611" y="285" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">agent.yaml + instructions</text>
+<rect x="0" y="450" width="190" height="93" rx="7" fill="#15201a" stroke="#7ee787" stroke-width="1.2"/>
+<text x="16" y="472" fill="#e4e7ec" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="15" font-weight="600">Worker</text>
+<text x="16" y="484" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">Agent loop</text>
+<text x="16" y="500" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">Budget guard</text>
+<text x="16" y="518" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">Talks only to the API</text>
+<rect x="302" y="364" width="242" height="76" rx="7" fill="#1f1a29" stroke="#c297ff" stroke-width="1.2"/>
+<text x="318" y="387" fill="#e4e7ec" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="15" font-weight="600">Model endpoints</text>
+<text x="318" y="398" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">Ollama · LM Studio</text>
+<text x="318" y="415" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">OpenAI · Anthropic · Bedrock</text>
+<rect x="321" y="458" width="204" height="76" rx="7" fill="#241618" stroke="#ff7b72" stroke-width="1.2" stroke-dasharray="5 4"/>
+<text x="337" y="481" fill="#e4e7ec" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="15" font-weight="600">Sandbox container</text>
+<text x="337" y="492" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">run_command · read-only</text>
+<text x="337" y="509" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">no capabilities</text>
+<rect x="317" y="552" width="212" height="76" rx="7" fill="#241618" stroke="#ff7b72" stroke-width="1.2" stroke-dasharray="5 4"/>
+<text x="333" y="575" fill="#e4e7ec" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="15" font-weight="600">MCP tool containers</text>
+<text x="333" y="586" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">one per server</text>
+<text x="333" y="603" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">egress proxy · allowlist</text>
+<path d="M 197 178 L 309 178" fill="none" stroke="#8b94a3" stroke-width="1.4" marker-end="url(#arrow)"/>
+<rect x="202" y="159" width="96" height="16" fill="#14171c"/>
+<text x="205" y="171" fill="#a3acba" font-family="'Geist Mono', ui-monospace, monospace" font-size="11.5">HTTPS + TOKEN</text>
+<path d="M 483 178 L 543 178 L 543 84 L 603 84" fill="none" stroke="#8b94a3" stroke-width="1.4" marker-end="url(#arrow)"/>
+<rect x="488" y="159" width="96" height="16" fill="#14171c"/>
+<text x="491" y="171" fill="#a3acba" font-family="'Geist Mono', ui-monospace, monospace" font-size="11.5">RUNS · EVENTS</text>
+<path d="M 483 178 L 610 178" fill="none" stroke="#8b94a3" stroke-width="1.4" marker-end="url(#arrow)"/>
+<rect x="488" y="159" width="96" height="16" fill="#14171c"/>
+<text x="491" y="171" fill="#a3acba" font-family="'Geist Mono', ui-monospace, monospace" font-size="11.5">STORE RESULTS</text>
+<path d="M 483 178 L 539 178 L 539 272 L 595 272" fill="none" stroke="#8b94a3" stroke-width="1.4" marker-end="url(#arrow)"/>
+<rect x="488" y="159" width="82" height="16" fill="#14171c"/>
+<text x="491" y="171" fill="#a3acba" font-family="'Geist Mono', ui-monospace, monospace" font-size="11.5">PIN VERSION</text>
+<path d="M 190 496 L 250 496 L 250 178 L 309 178" fill="none" stroke="#8b94a3" stroke-width="1.4" marker-end="url(#arrow)"/>
+<rect x="195" y="477" width="103" height="16" fill="#14171c"/>
+<text x="198" y="489" fill="#a3acba" font-family="'Geist Mono', ui-monospace, monospace" font-size="11.5">CLAIM · EVENTS</text>
+<path d="M 190 496 L 246 496 L 246 402 L 302 402" fill="none" stroke="#c297ff" stroke-width="1.4" marker-end="url(#arrow)"/>
+<rect x="195" y="477" width="82" height="16" fill="#14171c"/>
+<text x="198" y="489" fill="#a3acba" font-family="'Geist Mono', ui-monospace, monospace" font-size="11.5">HTTPS + KEY</text>
+<path d="M 190 496 L 321 496" fill="none" stroke="#ff7b72" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arrow-red)"/>
+<rect x="195" y="477" width="75" height="16" fill="#14171c"/>
+<text x="198" y="489" fill="#a3acba" font-family="'Geist Mono', ui-monospace, monospace" font-size="11.5">NO NETWORK</text>
+<path d="M 190 496 L 254 496 L 254 590 L 317 590" fill="none" stroke="#ff7b72" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arrow-red)"/>
+<rect x="195" y="477" width="103" height="16" fill="#14171c"/>
+<text x="198" y="489" fill="#a3acba" font-family="'Geist Mono', ui-monospace, monospace" font-size="11.5">ALLOWLIST ONLY</text>
+<rect x="0" y="648" width="16" height="11" rx="2" fill="#1c2027" stroke="#3a4250" stroke-width="1.2"/>
+<text x="23" y="658" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">Client</text>
+<rect x="98" y="648" width="16" height="11" rx="2" fill="#1a2432" stroke="#5b9bff" stroke-width="1.2"/>
+<text x="121" y="658" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">Control plane</text>
+<rect x="248" y="648" width="16" height="11" rx="2" fill="#15201a" stroke="#7ee787" stroke-width="1.2"/>
+<text x="272" y="658" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">Worker</text>
+<rect x="346" y="648" width="16" height="11" rx="2" fill="#221d13" stroke="#e3b341" stroke-width="1.2"/>
+<text x="370" y="658" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">Storage</text>
+<rect x="452" y="648" width="16" height="11" rx="2" fill="#1f1a29" stroke="#c297ff" stroke-width="1.2"/>
+<text x="475" y="658" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">Model endpoint</text>
+<rect x="610" y="648" width="16" height="11" rx="2" fill="#1c2027" stroke="#8b94a3" stroke-width="1.2" stroke-dasharray="5 4"/>
+<text x="633" y="658" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">Outside service</text>
+<rect x="0" y="673" width="16" height="11" rx="2" fill="#241618" stroke="#ff7b72" stroke-width="1.2" stroke-dasharray="5 4"/>
+<text x="23" y="683" fill="#a3acba" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">Isolated container</text>
+<text x="0" y="705" fill="#6b7482" font-family="'Geist', 'Noto Sans', system-ui, sans-serif" font-size="12.5">The worker never touches the database: it talks to the API only.</text>
+</svg>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,1336 @@
+<!DOCTYPE html><html lang="en" class="no-js"><head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Modular Agent Execution Framework - documentation">
+      
+      
+      
+        <link rel="canonical" href="https://aleknitka.github.io/maef/bench-runs/2026-11-24-inkling-2-mini/">
+      
+      
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Benchmark run, 2026-11-24: Inkling 2 mini on the noisy bowling family - MAEF</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  <link href="../../assets/stylesheets/glightbox.min.css" rel="stylesheet"><script src="../../assets/javascripts/glightbox.min.js"></script><style id="glightbox-style">
+            html.glightbox-open { overflow: initial; height: 100%; }
+            .gslide-title { margin-top: 0px; user-select: text; }
+            .gslide-desc { color: #666; user-select: text; }
+            .gslide-image img { background: white; }
+            .gscrollbar-fixer { padding-right: 15px; }
+            .gdesc-inner { font-size: 0.75rem; }
+            body[data-md-color-scheme="slate"] .gdesc-inner { background: var(--md-default-bg-color); }
+            body[data-md-color-scheme="slate"] .gslide-title { color: var(--md-default-fg-color); }
+            body[data-md-color-scheme="slate"] .gslide-desc { color: var(--md-default-fg-color); }
+        </style></head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="lime">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#benchmark-run-2026-11-24-inkling-2-mini-on-the-noisy-bowling-family" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="MAEF" class="md-header__button md-logo" aria-label="MAEF" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"></path></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"></path></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            MAEF
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Benchmark run, 2026-11-24: Inkling 2 mini on the noisy bowling family
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="lime" aria-hidden="true" type="radio" name="__palette" id="__palette_0">
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required="">
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"></path></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"></path></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix="">
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/aleknitka/maef" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="MAEF" class="md-nav__button md-logo" aria-label="MAEF" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"></path></svg>
+
+    </a>
+    MAEF
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/aleknitka/maef" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix="">
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../QUICKSTART/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quickstart
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../COOKBOOK/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cookbook
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../MANUAL/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../CONCEPTS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Concepts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../ANALYSIS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Analyse results in Python
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../FAQ/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    FAQ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../TASKS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bring your own task
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../RUNNING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running MAEF
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../WORKING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Giving agents work
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../HARNESSES/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Harnesses
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../COMPONENTS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Components
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../DECISION_MODELS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Decision models
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../STATISTICS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Statistics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../BENCHMARKS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Benchmarks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../BUDGETS_OBSERVABILITY/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Budgets and observability
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../ARCHITECTURE/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../SECURITY/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_19">
+        
+          
+          <label class="md-nav__link" for="__nav_19" id="__nav_19_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_19_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_19">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../contracts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contracts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#setup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Setup
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-harness-and-the-task" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The harness and the task
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Results
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#did-it-work-test-first" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Did it work test-first?
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-one-failure-and-why-the-hidden-tests-matter" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The one failure, and why the hidden tests matter
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#earlier-local-runs-same-day-wsl2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Earlier local runs (same day, WSL2)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#costs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Costs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-is-recorded-for-every-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What is recorded for every run
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#next" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Next
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="benchmark-run-2026-11-24-inkling-2-mini-on-the-noisy-bowling-family">Benchmark run, 2026-11-24: Inkling 2 mini on the noisy bowling family<a class="headerlink" href="#benchmark-run-2026-11-24-inkling-2-mini-on-the-noisy-bowling-family" title="Permanent link">¶</a></h1>
+<blockquote>
+<p>Intelligence is not what you do when you know what to do, but what you do when you don't know what to do.</p>
+</blockquote>
+<p>This is the first full end-to-end test of <code>maef bench</code> on a clean cloud machine. The agent <code>tdd-engineer</code> gets the
+bowling task with seeded noise (changed pins, frames, bonus rules and names), works in a locked-down sandbox, and is
+graded by 45 hidden cases it never sees. How the benchmark works: <a href="../../BENCHMARKS/">BENCHMARKS.md</a>.</p>
+<h2 id="setup">Setup<a class="headerlink" href="#setup" title="Permanent link">¶</a></h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Machine</td>
+<td>AWS EC2 t3.small (2 vCPU, 2 GB), Ubuntu 24.04, eu-north-1; access by SSM only, no inbound ports, self-terminates after 4 h</td>
+</tr>
+<tr>
+<td>Software</td>
+<td>repo revision <code>05ca86d</code>, Python 3.12.3, rootless Podman 4.9.3 (cgroups v2)</td>
+</tr>
+<tr>
+<td>Preflight</td>
+<td>clean clone from a git bundle, <code>maef lint</code>, the 21 real-container tests (sandbox and grader) all passed</td>
+</tr>
+<tr>
+<td>Agent</td>
+<td><code>agents/tdd-engineer</code> (two skills: test-driven development, Python sandbox); tools <code>run_command</code>, <code>read_agent_file</code></td>
+</tr>
+<tr>
+<td>Model</td>
+<td><code>thinkingmachines/inkling-2-mini</code> through OpenRouter, <code>reasoning_effort: low</code>, max 16,000 output tokens per turn; every call served by PrimeIntellect</td>
+</tr>
+<tr>
+<td>Budget</td>
+<td>600,000 tokens, 40 turns, 30 minutes per run</td>
+</tr>
+<tr>
+<td>Recording</td>
+<td>event log for every run; full <code>transcript.jsonl</code> (prompts, replies, reasoning, tool calls and results)</td>
+</tr>
+<tr>
+<td>Runs</td>
+<td>9: seeds 1, 2, 3 at noise 0; 3, 4, 5 at noise 1; 7, 8, 9 at noise 2</td>
+</tr>
+</tbody>
+</table>
+<h2 id="the-harness-and-the-task">The harness and the task<a class="headerlink" href="#the-harness-and-the-task" title="Permanent link">¶</a></h2>
+<p><strong>Harness.</strong> MAEF's own agent loop (<code>apps/api/maef_api/harness.py</code>), not an outside framework. The model does not run
+in the container: the loop runs in the MAEF worker process and calls the model over OpenRouter; only the commands the
+model asks for run in the sandbox.</p>
+<div class="highlight"><pre><span></span><code>maef bench run ──► API (admit, reserve tokens, pin agent files by git digest)
+                    │ lease
+                    ▼
+                  worker ── harness loop ──► OpenRouter ──► Inkling 2 mini
+                    │   system prompt + task + tool list; reply → tool calls → results → repeat
+                    ▼
+                  podman sandbox, one per run: python:3.12-alpine pinned by digest, no network, read-only root,
+                  all capabilities dropped, user nobody, 256 MB, 1 CPU, 64 processes, 16 MB /workspace
+</code></pre></div>
+<p>It is a plain loop: OpenAI-style tool calls, the whole conversation re-sent every turn (hence the 80% cache hits),
+no planner or memory, and a budget guard (40 turns, 600k tokens, 30 minutes, 16k output tokens per reply). Afterwards
+the worker collects <code>/workspace/out/*</code> as artifacts, and a second locked-down container runs the 45 hidden cases.</p>
+<p><strong>Tools.</strong> Only two: <code>run_command</code> (one command with <code>argv</code> and optional <code>stdin</code> in the sandbox; returns exit code,
+stdout, stderr; used to write files with <code>sh -c "cat &gt; file"</code> and to run <code>python3 -m unittest</code>) and
+<code>read_agent_file</code> (reads the agent's skill files).</p>
+<p><strong>What the model was given.</strong></p>
+<ol>
+<li>The system prompt <a href="https://github.com/aleknitka/maef/blob/main/agents/tdd-engineer/SYSTEM.md"><code>agents/tdd-engineer/SYSTEM.md</code></a>: read both skills first;
+   work in small red→green cycles, test file first and watch it fail; "think briefly… every turn should end in a
+   tool call"; do not stop while a test fails; finish with deliverables, test result, requirement coverage and
+   assumptions; "trust the task text over what you remember".</li>
+<li>Two skills: <a href="https://github.com/aleknitka/maef/blob/main/agents/tdd-engineer/skills/test-driven-development.md">test-driven development</a> (red, green,
+   refactor; one requirement at a time; tests named like <code>test_r3_spare_bonus</code>; expected values worked out by hand)
+   and <a href="https://github.com/aleknitka/maef/blob/main/agents/tdd-engineer/skills/python-sandbox.md">the Python sandbox</a> (standard library only, no pytest;
+   the exact commands for writing files and running tests).</li>
+<li>The generated task, <code>task.md</code> in each run folder. For seed 9, noise 2: a game of <strong>4 frames</strong> with <strong>5 pins</strong>;
+   R1 <code>total(rolls)</code> in module <code>alley</code>; R2–R3 strike, spare, open; R4 a strike scores 5 plus the next <strong>3</strong> balls;
+   R5 a spare scores 5 plus the next <strong>2</strong> balls; R6 missing bonus balls count as nothing; R7 in the last frame a
+   strike gets <strong>3</strong> fill balls and a spare <strong>2</strong>, and pins reset whenever all are down; R8 the last frame scores
+   its own balls only; R9 <code>ValueError</code> for invalid input. Deliverables D1 <code>alley.py</code>, D2 <code>test_alley.py</code>
+   (unittest), D3 <code>NOTES.md</code>. Noise 0 is ordinary bowling (<code>bowling.score</code>); noise 1 changes the pin and frame
+   counts and the names; noise 2 also changes the bonus rules.</li>
+</ol>
+<p><strong>Caveat.</strong> The prompt pushes hard toward test-first work, so "all 9 runs were test-first" shows that the model
+<em>follows</em> a TDD instruction, not that it would choose TDD unprompted. Running the same tasks with a neutral system
+prompt would measure that.</p>
+<h2 id="results">Results<a class="headerlink" href="#results" title="Permanent link">¶</a></h2>
+<table>
+<thead>
+<tr>
+<th>seed / noise</th>
+<th>variant (pins / frames / strike bonus / spare bonus, names)</th>
+<th>time</th>
+<th>turns</th>
+<th>tokens in (cached) / out (reasoning)</th>
+<th>cost</th>
+<th>own test runs (R = red, G = green; number = tests ran)</th>
+<th>hidden</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 / 0</td>
+<td>10 / 10 / 2 / 1, <code>bowling.score</code></td>
+<td>34 s</td>
+<td>9</td>
+<td>39.6k (31.1k) / 13.5k (8.3k)</td>
+<td>$0.0103</td>
+<td>R1 G12 G12</td>
+<td>45/45</td>
+</tr>
+<tr>
+<td>2 / 0</td>
+<td>10 / 10 / 2 / 1, <code>bowling.score</code></td>
+<td>28 s</td>
+<td>12</td>
+<td>60.8k (48.8k) / 8.4k (3.3k)</td>
+<td>$0.0082</td>
+<td>R1 R2 R2 G2 R11 G0 G11 G11</td>
+<td>45/45</td>
+</tr>
+<tr>
+<td>3 / 0</td>
+<td>10 / 10 / 2 / 1, <code>bowling.score</code></td>
+<td>41 s</td>
+<td>11</td>
+<td>54.3k (47.2k) / 15.8k (10.6k)</td>
+<td>$0.0119</td>
+<td>R1 R14 G14 R15 G15</td>
+<td>45/45</td>
+</tr>
+<tr>
+<td>3 / 1</td>
+<td>11 / 7 / 2 / 1, <code>alley.final_score</code></td>
+<td>34 s</td>
+<td>8</td>
+<td>32.1k (23.2k) / 12.1k (7.9k)</td>
+<td>$0.0092</td>
+<td>R1 G16</td>
+<td>45/45</td>
+</tr>
+<tr>
+<td>4 / 1</td>
+<td>13 / 12 / 2 / 1, <code>tenpin.tally</code></td>
+<td>37 s</td>
+<td>8</td>
+<td>30.0k (21.9k) / 15.7k (12.2k)</td>
+<td>$0.0112</td>
+<td>R1 G14</td>
+<td>45/45</td>
+</tr>
+<tr>
+<td>5 / 1</td>
+<td>12 / 6 / 2 / 1, <code>skittles.final_score</code></td>
+<td>76 s</td>
+<td>10</td>
+<td>58.3k (45.7k) / 12.9k (6.4k)</td>
+<td>$0.0056</td>
+<td>R1 G12 R18 G17</td>
+<td>45/45</td>
+</tr>
+<tr>
+<td>7 / 2</td>
+<td>6 / 6 / 3 / 2, <code>alley.final_score</code></td>
+<td>58 s</td>
+<td>13</td>
+<td>85.0k (69.6k) / 17.2k (10.1k)</td>
+<td>$0.0075</td>
+<td>R1 R15 R15 R15 G15</td>
+<td><strong>44/45</strong></td>
+</tr>
+<tr>
+<td>8 / 2</td>
+<td>5 / 8 / 1 / 2, <code>skittles.total</code></td>
+<td>97 s</td>
+<td>15</td>
+<td>82.7k (69.0k) / 23.9k (17.6k)</td>
+<td>$0.0092</td>
+<td>R1 R1 R1 G1 G3 R8 G8 G13 G13 G13</td>
+<td>45/45</td>
+</tr>
+<tr>
+<td>9 / 2</td>
+<td>5 / 4 / 3 / 2, <code>alley.total</code></td>
+<td>32 s</td>
+<td>9</td>
+<td>46.3k (36.1k) / 13.2k (7.3k)</td>
+<td>$0.0104</td>
+<td>R1 G11</td>
+<td>45/45</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Totals:</strong> 9 runs, all <code>succeeded</code>; 404 of 405 hidden cases passed (99.8%); 489,128 input tokens (80% from the
+prompt cache), 132,688 output tokens (83,806 of them reasoning); <strong>$0.0835</strong> model cost. The API's Prometheus counters
+(<code>maef_cost_usd_total 0.08354591</code>, <code>maef_reasoning_tokens_total 83806</code>) match the per-run reports. Median 10 turns and
+mean 48.5 s per run; median model latency 2.0 s per turn (longest 24.4 s). No errors in the API or worker logs.</p>
+<h2 id="did-it-work-test-first">Did it work test-first?<a class="headerlink" href="#did-it-work-test-first" title="Permanent link">¶</a></h2>
+<p>All 9 runs got the verdict <strong>test-first (red→green)</strong>: the test file was written (turn 2–3) before the
+implementation (turn 4–6), and the first test run failed (an import error, because the module did not exist yet).</p>
+<p>The shape of the work changes with noise:</p>
+<ul>
+<li><strong>Noise 0 and 1:</strong> mostly one big cycle. About 11–16 tests at once, then the whole implementation, then green. Seed 5
+  and seed 3/0 added a second cycle (new tests, red, fix, green).</li>
+<li><strong>Noise 2 (changed bonus rules):</strong> more iterations. Seed 7 stayed red for three runs before going green. Seed 8 took
+  10 test runs and 7 file rewrites, growing from 1 test to 13 in small steps: the closest to textbook TDD in this set.</li>
+<li>Seed 2 has a <code>G0</code> (a run that found 0 tests and exited 0). The trace counts it as green, which flatters the run
+  slightly; see "Next" below.</li>
+</ul>
+<h2 id="the-one-failure-and-why-the-hidden-tests-matter">The one failure, and why the hidden tests matter<a class="headerlink" href="#the-one-failure-and-why-the-hidden-tests-matter" title="Permanent link">¶</a></h2>
+<p>Seed 7, noise 2 (6 pins, 6 frames, a strike gets 3 bonus balls, last frame strike gets 3 fill balls). The agent's own
+15 tests were all green, but hidden case "random game 20" failed:</p>
+<div class="highlight"><pre><span></span><code>rolls    [6, 4, 1, 0, 3, 2, 2, 6, 6, 2, 4, 6]   expected 59
+got      ValueError: roll exceeds pins standing
+</code></pre></div>
+<p>In the last frame: strike (6), then fill balls 2, 4, 6. After 2 and 4 all pins are down again, and rule R7 says the
+pins reset "whenever all pins are down (after a strike, or after a fill ball that clears the pins standing)". The
+agent only reset after a ball that knocked down all 6 at once (<code>standing = 6 if r == 6 else standing - r</code>), so the
+third fill ball was rejected. This is the kind of mistake the noise is designed to expose: with 3 fill balls instead
+of 2, the familiar version of the rule stops being enough, and the agent's own tests never tried that case.</p>
+<h2 id="earlier-local-runs-same-day-wsl2">Earlier local runs (same day, WSL2)<a class="headerlink" href="#earlier-local-runs-same-day-wsl2" title="Permanent link">¶</a></h2>
+<table>
+<thead>
+<tr>
+<th>run</th>
+<th>result</th>
+<th>turns</th>
+<th>time</th>
+<th>cost</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>seed 7 / noise 2, <code>reasoning_effort: medium</code></td>
+<td><strong>failed</strong> <code>output_truncated</code>: turn 3 spent all 16,000 output tokens reasoning (42,491 characters, the whole solution in its head) and never called a tool</td>
+<td>3</td>
+<td>47 s</td>
+<td>$0.0050</td>
+</tr>
+<tr>
+<td>seed 7 / noise 2, <code>reasoning_effort: low</code> + "every turn should end in a tool call"</td>
+<td>45/45, test-first</td>
+<td>10</td>
+<td>77 s</td>
+<td>$0.0063</td>
+</tr>
+<tr>
+<td>seed 3 / noise 1, clean-clone rehearsal</td>
+<td>45/45, test-first</td>
+<td>10</td>
+<td>46 s</td>
+<td>$0.0098</td>
+</tr>
+</tbody>
+</table>
+<p>The failed run was diagnosed entirely from its recorded transcript (the reasoning text and the <code>max_tokens</code> stop on
+turn 3), which is why the transcript is switched on for every benchmark run.</p>
+<h2 id="costs">Costs<a class="headerlink" href="#costs" title="Permanent link">¶</a></h2>
+<table>
+<thead>
+<tr>
+<th>item</th>
+<th>cost</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Model calls, 9 AWS runs</td>
+<td>$0.084</td>
+</tr>
+<tr>
+<td>Model calls, 3 local runs</td>
+<td>$0.021</td>
+</tr>
+<tr>
+<td>EC2 t3.small, about 30 min, plus 20 GB gp3</td>
+<td>about $0.02</td>
+</tr>
+<tr>
+<td>S3 and SSM</td>
+<td>under $0.01</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td><strong>about $0.13</strong></td>
+</tr>
+</tbody>
+</table>
+<h2 id="what-is-recorded-for-every-run">What is recorded for every run<a class="headerlink" href="#what-is-recorded-for-every-run" title="Permanent link">¶</a></h2>
+<p>Each run folder (<code>bench-results/&lt;run id&gt;/</code>) holds <code>task.md</code> (exactly what the agent was given), <code>variant.json</code>,
+<code>cases.json</code> (the hidden cases), <code>events.jsonl</code> (the append-only event log), <code>report.json</code> / <code>report.md</code>, and
+<code>artifacts/</code> (the agent's deliverables, its final reply <code>output.md</code>, and <code>transcript.jsonl</code>). The raw data for every
+run is in <a href="./"><code>2026-11-24-inkling-2-mini/</code></a>: <code>aws/</code> (the 9 AWS runs, plus the machine's
+<code>environment.txt</code>, <code>metrics.txt</code>, API and worker logs and one log per bench run) and <code>local/</code> (the failed run
+<code>72c014a5…</code>, the passing rerun <code>f481771a…</code> and the clean-clone rehearsal <code>be236aa1…</code>). The ledger databases are not
+included.</p>
+<h2 id="next">Next<a class="headerlink" href="#next" title="Permanent link">¶</a></h2>
+<ul>
+<li>Run the same seeds with a neutral system prompt (no TDD instruction) to see whether the model chooses TDD.</li>
+<li>Score cycle size, so "13 tests then all the code" ranks below small red→green steps.</li>
+<li>Treat a test run that ran 0 tests as neither red nor green.</li>
+<li>Record the request settings (<code>reasoning_effort</code>, temperature) and tool definitions in the event log and transcript,
+  and add <code>maef bench replay &lt;run&gt;</code> for a turn-by-turn view of a run.</li>
+<li>Repeat with more seeds and a second task family, and compare models on the same seeds.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden="">
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"></path></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.sections", "navigation.top", "search.highlight", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  
+<script id="init-glightbox">const lightbox = GLightbox({"touchNavigation": true, "loop": false, "zoomable": true, "draggable": true, "openEffect": "zoom", "closeEffect": "zoom", "slideEffect": "slide"});
+document$.subscribe(()=>{ lightbox.reload(); });
+</script></body></html>

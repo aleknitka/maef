@@ -1,0 +1,2001 @@
+<!DOCTYPE html><html lang="en" class="no-js"><head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Modular Agent Execution Framework - documentation">
+      
+      
+      
+        <link rel="canonical" href="https://aleknitka.github.io/maef/CONCEPTS/">
+      
+      
+        <link rel="prev" href="../MANUAL/">
+      
+      
+        <link rel="next" href="../ANALYSIS/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Concepts - MAEF</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  <link href="../assets/stylesheets/glightbox.min.css" rel="stylesheet"><script src="../assets/javascripts/glightbox.min.js"></script><style id="glightbox-style">
+            html.glightbox-open { overflow: initial; height: 100%; }
+            .gslide-title { margin-top: 0px; user-select: text; }
+            .gslide-desc { color: #666; user-select: text; }
+            .gslide-image img { background: white; }
+            .gscrollbar-fixer { padding-right: 15px; }
+            .gdesc-inner { font-size: 0.75rem; }
+            body[data-md-color-scheme="slate"] .gdesc-inner { background: var(--md-default-bg-color); }
+            body[data-md-color-scheme="slate"] .gslide-title { color: var(--md-default-fg-color); }
+            body[data-md-color-scheme="slate"] .gslide-desc { color: var(--md-default-fg-color); }
+        </style></head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="lime">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#maef-concepts" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="MAEF" class="md-header__button md-logo" aria-label="MAEF" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"></path></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"></path></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            MAEF
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Concepts
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="lime" aria-hidden="true" type="radio" name="__palette" id="__palette_0">
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required="">
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"></path></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"></path></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix="">
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/aleknitka/maef" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="MAEF" class="md-nav__button md-logo" aria-label="MAEF" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"></path></svg>
+
+    </a>
+    MAEF
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/aleknitka/maef" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix="">
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../QUICKSTART/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quickstart
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../COOKBOOK/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cookbook
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../MANUAL/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Concepts
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Concepts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#from-spec-to-verdict" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        From spec to verdict
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#agent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Agent
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#component-and-lock" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Component and lock
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#variant-agentvariant" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Variant (agent@variant)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#model-profile" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Model profile
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#sandbox-profile" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sandbox profile
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#harness" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Harness
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Run
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#experiment-spec" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Experiment spec
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#arm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Arm
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#factor-and-fixed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Factor and fixed:
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#task-family" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Task family
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#instance-seed-and-noise-level" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Instance, seed and noise level
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#repeat" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Repeat
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#split-dev-validation-test" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Split (dev, validation, test)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#metrics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Metrics
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#effect-interval-and-verdict" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Effect, interval and verdict
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#budget-and-ceiling" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Budget and ceiling
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#if-you-know-ab-testing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        If you know A/B testing
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#glossary" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Glossary
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ANALYSIS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Analyse results in Python
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../FAQ/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    FAQ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../TASKS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bring your own task
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../RUNNING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running MAEF
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../WORKING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Giving agents work
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../HARNESSES/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Harnesses
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../COMPONENTS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Components
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../DECISION_MODELS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Decision models
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../STATISTICS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Statistics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../BENCHMARKS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Benchmarks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../BUDGETS_OBSERVABILITY/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Budgets and observability
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ARCHITECTURE/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../SECURITY/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_19">
+        
+          
+          <label class="md-nav__link" for="__nav_19" id="__nav_19_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_19_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_19">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contracts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contracts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#from-spec-to-verdict" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        From spec to verdict
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#agent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Agent
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#component-and-lock" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Component and lock
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#variant-agentvariant" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Variant (agent@variant)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#model-profile" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Model profile
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#sandbox-profile" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sandbox profile
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#harness" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Harness
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Run
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#experiment-spec" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Experiment spec
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#arm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Arm
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#factor-and-fixed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Factor and fixed:
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#task-family" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Task family
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#instance-seed-and-noise-level" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Instance, seed and noise level
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#repeat" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Repeat
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#split-dev-validation-test" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Split (dev, validation, test)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#metrics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Metrics
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#effect-interval-and-verdict" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Effect, interval and verdict
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#budget-and-ceiling" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Budget and ceiling
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#if-you-know-ab-testing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        If you know A/B testing
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#glossary" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Glossary
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="maef-concepts">MAEF concepts<a class="headerlink" href="#maef-concepts" title="Permanent link">¶</a></h1>
+<p>You changed a prompt, a skill, a model or a setting. Did it help, or was the difference noise? MAEF answers
+that question. It does so like an A/B test with replicates: each setup (an <em>arm</em>) runs on the same task
+instances, each instance runs more than once (<em>repeats</em>), and the report gives a difference with an interval
+and a verdict. Agent runs are not deterministic, so one run per arm tells you very little.</p>
+<p>This page defines the words MAEF uses, in plain terms. Each section links to the deep document. The
+<a href="#glossary">glossary</a> at the end lists every term in one line.</p>
+<h2 id="from-spec-to-verdict">From spec to verdict<a class="headerlink" href="#from-spec-to-verdict" title="Permanent link">¶</a></h2>
+<div class="highlight"><pre><span></span><code>flowchart TD
+    S["Experiment spec (YAML)"] --&gt; A["Arms x task instances&lt;br/&gt;(family, noise level, seed)"]
+    A --&gt; R["Repeats of each instance"]
+    R --&gt; N["Runs"]
+    N --&gt; B["Each run: in a sandbox,&lt;br/&gt;within its budget, recorded"]
+    B --&gt; M["Metrics per run&lt;br/&gt;(hidden_pass_rate, tokens_total, cost_usd, turns)"]
+    M --&gt; REP["Report: per-arm summary,&lt;br/&gt;effect and interval, verdict"]
+</code></pre></div>
+<h2 id="agent">Agent<a class="headerlink" href="#agent" title="Permanent link">¶</a></h2>
+<p>An agent is a folder under <code>agents/</code> with an <code>agent.yaml</code> file and its instruction files. It names the
+model profile, the sandbox profile, the tools, the skills and the budget. The folder is in Git, so every
+change to an agent can be reviewed. You run an agent with <code>maef run</code>.</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># agents/tdd-engineer/agent.yaml (part)</span>
+<span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tdd-engineer</span>
+<span class="nt">instructions</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">SYSTEM.md</span>
+<span class="nt">tools</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">run_command</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">read_agent_file</span><span class="p p-Indicator">]</span>
+<span class="nt">runtime</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">model_profile</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">local-default</span>
+<span class="w">  </span><span class="nt">sandbox_profile</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">python-sandbox</span>
+</code></pre></div>
+<p>Deep dive: <a href="../MANUAL/#the-ideas-you-need">MANUAL.md</a>, <a href="../COMPONENTS/">COMPONENTS.md</a>.</p>
+<h2 id="component-and-lock">Component and lock<a class="headerlink" href="#component-and-lock" title="Permanent link">¶</a></h2>
+<p>A component is a versioned piece that an agent can be built from: a skill, a prompt, a plugin, an MCP
+server, a model profile or a sandbox profile. Each component is a folder with a <code>component.yaml</code> file. Its
+content has a digest (<code>sha256:</code> and a hash of the files), so the digest is the identity and the version
+label is not proof of content.</p>
+<p>An agent lists its components with a constraint such as <code>skill/tdd@^1.2.0</code>. The lock file <code>maef.lock</code>
+records the exact version and digest that each reference resolved to. You create or update it with
+<code>maef lock</code>, and you commit it. When an agent has components, runs use only the locked digests. If the lock
+is missing or stale, the run is refused with <code>lock_missing</code> or <code>lock_stale</code>.</p>
+<div class="highlight"><pre><span></span><code>maef<span class="w"> </span>lock<span class="w">                  </span><span class="c1"># resolve what is missing or changed</span>
+maef<span class="w"> </span>lock<span class="w"> </span>--check<span class="w">          </span><span class="c1"># exit 1 if the lock is stale (for CI)</span>
+</code></pre></div>
+<p>Deep dive: <a href="../COMPONENTS/#lock-file">COMPONENTS.md</a>.</p>
+<h2 id="variant-agentvariant">Variant (<code>agent@variant</code>)<a class="headerlink" href="#variant-agentvariant" title="Permanent link">¶</a></h2>
+<p>A variant is a named change to an agent. It lets you run two setups of the same agent without two agent
+folders. You declare it under <code>variants:</code> in <code>agent.yaml</code>, and you select it with <code>agent@variant</code>.</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># agents/tdd-engineer/agent.yaml (part)</span>
+<span class="nt">variants</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">no-python-skill</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Ablation - without the python-sandbox skill.</span>
+<span class="w">    </span><span class="nt">skills</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">remove</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">skills/python-sandbox.md</span><span class="p p-Indicator">]}</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code>maef<span class="w"> </span>run<span class="w"> </span>tdd-engineer@no-python-skill<span class="w"> </span><span class="s2">"Build the slugify module"</span><span class="w"> </span>--wait
+</code></pre></div>
+<p>A variant can change the instructions, the skills, the runtime (model and sandbox profile) and the budget.
+Deep dive: <a href="../WORKING/#variants">WORKING.md</a>.</p>
+<h2 id="model-profile">Model profile<a class="headerlink" href="#model-profile" title="Permanent link">¶</a></h2>
+<p>A model profile says which model server MAEF calls and how. It is a YAML file in <code>model-profiles/</code>, for
+example <code>local-default.yaml</code>. Each machine has its own profiles. They are never committed, and they hold no
+secrets. An agent names one with <code>runtime.model_profile</code>. A profile can also carry a <code>pricing</code> block, which
+MAEF uses to estimate cost.</p>
+<p>Deep dive: <a href="../MANUAL/#the-ideas-you-need">MANUAL.md</a>, <a href="../RUNNING/">RUNNING.md</a>.</p>
+<h2 id="sandbox-profile">Sandbox profile<a class="headerlink" href="#sandbox-profile" title="Permanent link">¶</a></h2>
+<p>A sandbox profile sets how the container that runs an agent's commands is built. The container is locked
+down: read-only, no network, and no special permissions. Profiles are YAML files in <code>sandbox-profiles/</code>, and
+an agent names one with <code>runtime.sandbox_profile</code>. Containers run with Podman or Docker.</p>
+<p>Deep dive: <a href="../MANUAL/#the-ideas-you-need">MANUAL.md</a>, <a href="../SECURITY/">SECURITY.md</a>.</p>
+<h2 id="harness">Harness<a class="headerlink" href="#harness" title="Permanent link">¶</a></h2>
+<p>A harness is the loop that drives the model. It sends the prompt, reads the model's tool calls, runs the
+tools and sends the results back. MAEF has a built-in harness, <code>maef</code>. It can also run other frameworks as
+sandboxed containers: <code>deepagents</code>, <code>strands</code>, <code>claude-code</code> and <code>codex</code>. Every harness reaches the model
+through the same MAEF proxy, so tokens, cost and budget are counted the same way for all of them. You select
+one with <code>runtime.harness</code>.</p>
+<div class="highlight"><pre><span></span><code><span class="nt">runtime</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">harness</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">deepagents</span><span class="w">        </span><span class="c1"># default: maef</span>
+</code></pre></div>
+<p>Deep dive: <a href="../HARNESSES/">HARNESSES.md</a>.</p>
+<h2 id="run">Run<a class="headerlink" href="#run" title="Permanent link">¶</a></h2>
+<p>A run is one task given to one agent. It has a status, a budget, an event log and result files. You can
+inspect it with <code>maef status &lt;run_id&gt;</code>, <code>maef events &lt;run_id&gt;</code> and <code>maef result &lt;run_id&gt;</code>.</p>
+<p>Each run keeps a manifest. The manifest records the conditions the run used: the agent digest, the variant,
+the components and the budget. A run ends in one of three classes:</p>
+<ul>
+<li><code>agent</code>: the agent's own outcome, for example it ran out of tokens.</li>
+<li><code>infrastructure</code>: the run was lost for a reason that is not the agent's result, for example the worker
+  died, the provider failed or the sandbox failed.</li>
+<li><code>configuration</code>: the setup is wrong and the same failure would repeat on every attempt, for example the
+  provider refuses the key.</li>
+</ul>
+<p>Only the <code>agent</code> ending is the agent's result. Infrastructure and configuration endings are shown apart
+from the score.</p>
+<p>Deep dive: <a href="../MANUAL/#everyday-workflows">MANUAL.md</a>, <a href="../BUDGETS_OBSERVABILITY/">BUDGETS_OBSERVABILITY.md</a>.</p>
+<h2 id="experiment-spec">Experiment spec<a class="headerlink" href="#experiment-spec" title="Permanent link">¶</a></h2>
+<p>An experiment is one YAML file, the spec. It lists the arms, the task, the seeds, the repeats and the
+metrics. The spec expands into many runs. You check it before you pay for it: <code>validate</code> checks the file,
+<code>plan</code> lists every run, and <code>estimate</code> gives the expected cost.</p>
+<div class="highlight"><pre><span></span><code><span class="nt">schema_version</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">maef.dev/v1alpha1</span>
+<span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">skill-ablation</span>
+<span class="nt">question</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Does the python-sandbox skill help the TDD engineer?</span>
+<span class="nt">arms</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">with-skill</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">agent</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tdd-engineer</span>
+<span class="w">  </span><span class="nt">without-skill</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">agent</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tdd-engineer@no-python-skill</span>
+<span class="nt">fixed</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">model_profile</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">sandbox_profile</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">tools</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">budget</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">instructions</span><span class="p p-Indicator">]</span>
+<span class="nt">task</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">family</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">bowling</span>
+<span class="w">  </span><span class="nt">noise_levels</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">0</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">1</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">2</span><span class="p p-Indicator">]</span>
+<span class="w">  </span><span class="nt">seeds</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">start</span><span class="p">:</span><span class="w"> </span><span class="nv">1</span><span class="p p-Indicator">,</span><span class="nt"> count</span><span class="p">:</span><span class="w"> </span><span class="nv">5</span><span class="p p-Indicator">}</span>
+<span class="nt">repeats</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">3</span>
+<span class="nt">metrics</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">hidden_pass_rate</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">tokens_total</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">cost_usd</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">turns</span><span class="p p-Indicator">]</span>
+<span class="nt">budget_per_run</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">max_tokens</span><span class="p">:</span><span class="w"> </span><span class="nv">300000</span><span class="p p-Indicator">,</span><span class="nt"> max_turns</span><span class="p">:</span><span class="w"> </span><span class="nv">30</span><span class="p p-Indicator">}</span>
+<span class="nt">ceiling_usd</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2.0</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code>maef<span class="w"> </span>experiment<span class="w"> </span>validate<span class="w"> </span>experiments/examples/skill-ablation.yaml
+maef<span class="w"> </span>experiment<span class="w"> </span>plan<span class="w"> </span>experiments/examples/skill-ablation.yaml
+maef<span class="w"> </span>experiment<span class="w"> </span>run<span class="w"> </span>experiments/examples/skill-ablation.yaml<span class="w"> </span>--yes
+</code></pre></div>
+<p>Deep dive: <a href="../MANUAL/#run-an-experiment">MANUAL.md</a>, <a href="../RUNNING/">RUNNING.md</a>.</p>
+<h2 id="arm">Arm<a class="headerlink" href="#arm" title="Permanent link">¶</a></h2>
+<p>An arm is one setup in the experiment, such as <code>with-skill</code> or <code>without-skill</code> above. Each arm names an agent
+or a variant. The first arm is the baseline. Every other arm is compared with it. An arm is the thing you
+change on purpose, so it is the treatment in the A/B sense.</p>
+<p>Deep dive: <a href="../STATISTICS/#in-the-experiment-report">STATISTICS.md</a>.</p>
+<h2 id="factor-and-fixed">Factor and <code>fixed:</code><a class="headerlink" href="#factor-and-fixed" title="Permanent link">¶</a></h2>
+<p>A factor is a dimension that you vary on purpose in a factorial design. Each factor has two or more levels,
+and the arms are the combinations of those levels. A factorial spec uses <code>design: factorial</code> and <code>factors:</code>
+instead of <code>arms:</code>. With factors, MAEF can separate the effect of one factor from another, and it can show
+an interaction between them.</p>
+<p><code>fixed:</code> lists the things that must not change between arms, such as <code>model_profile</code> or <code>budget</code>. A factor
+that you name in <code>fixed:</code> cannot also be a factor that the spec changes.</p>
+<p>Deep dive: <a href="../STATISTICS/#which-part-drives-the-result-factorial-designs-and-attribution">STATISTICS.md</a>,
+<a href="../RUNNING/">RUNNING.md</a>.</p>
+<h2 id="task-family">Task family<a class="headerlink" href="#task-family" title="Permanent link">¶</a></h2>
+<p>A task family is a generator of task variants. It has a task text, a set of parameters that can change and a
+reference solution. The bowling family is a TDD version of the bowling-score kata. The settings family parses
+a small INI-like format. You choose one with <code>task.family</code>.</p>
+<p>Families exist so that an agent cannot pass by remembering a public answer. The variant that an agent sees
+is generated for each seed.</p>
+<p>You can also bring your own task: a folder of files under <code>tasks/</code> (a prompt template, a grader and a file of cases)
+works as a task family, with no code. See <a href="../TASKS/">Bring your own task</a>.</p>
+<p>Deep dive: <a href="../BENCHMARKS/#task-families-and-noise-levels">BENCHMARKS.md</a>.</p>
+<h2 id="instance-seed-and-noise-level">Instance, seed and noise level<a class="headerlink" href="#instance-seed-and-noise-level" title="Permanent link">¶</a></h2>
+<p>An instance is one task variant: a pair of a seed and a noise level, written <code>(seed, noise)</code>. A seed picks
+the variant. A noise level says how far the variant moves from the well-known task. Level 0 is the classic
+task. Higher levels change more rules, such as pin counts or bonus rules for bowling.</p>
+<div class="highlight"><pre><span></span><code><span class="nt">task</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">family</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">bowling</span>
+<span class="w">  </span><span class="nt">noise_levels</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">0</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">1</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">2</span><span class="p p-Indicator">]</span>
+<span class="w">  </span><span class="nt">seeds</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">start</span><span class="p">:</span><span class="w"> </span><span class="nv">1</span><span class="p p-Indicator">,</span><span class="nt"> count</span><span class="p">:</span><span class="w"> </span><span class="nv">5</span><span class="p p-Indicator">}</span><span class="w">     </span><span class="c1"># 5 seeds x 3 noise levels = 15 instances</span>
+</code></pre></div>
+<p>Both arms get the same instances. This is why the comparison is paired: the two arms are never compared on
+different tasks. The hidden acceptance tests for an instance are generated from the reference for that exact
+variant.</p>
+<p>Deep dive: <a href="../BENCHMARKS/#task-families-and-noise-levels">BENCHMARKS.md</a>,
+<a href="../STATISTICS/#why-paired">STATISTICS.md</a>.</p>
+<h2 id="repeat">Repeat<a class="headerlink" href="#repeat" title="Permanent link">¶</a></h2>
+<p>A repeat is one more run of the same arm on the same instance. Agent runs vary from one run to the next, so
+repeats measure the run-to-run noise. The spec sets the number with <code>repeats:</code>. MAEF averages the repeats of
+an instance first, and then compares the averages.</p>
+<p>The number of runs in a spec is arms x seeds x noise levels x repeats. The skill-ablation spec above has
+2 x 5 x 3 x 3 = 90 runs.</p>
+<p>Deep dive: <a href="../STATISTICS/#why-paired">STATISTICS.md</a>.</p>
+<h2 id="split-dev-validation-test">Split (dev, validation, test)<a class="headerlink" href="#split-dev-validation-test" title="Permanent link">¶</a></h2>
+<p>Every seed of a task family belongs to one split. <code>dev</code> is for tuning: about 60% of seeds. <code>validation</code> is
+for choosing between candidates: about 20%. <code>test</code> is for the final claim: about 20%. The split of a seed is
+fixed by a hash, so it is the same in every experiment.</p>
+<p>Tuning on a seed and then reporting on the same seed gives an optimistic result, so the headline comparison
+uses <code>validation</code> and <code>test</code> only. You choose the split with <code>split:</code> in the spec.</p>
+<div class="highlight"><pre><span></span><code><span class="nt">split</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">validation</span>
+</code></pre></div>
+<p>Each use of the test split is recorded, because every use spends some of the test seeds as evidence. If a
+spec uses test seeds without declaring a split, the run is recorded as unacknowledged, and its numbers are
+not a final claim. To use test seeds on purpose, you pass <code>--use-test-split --reason "..."</code>, and the reason
+is recorded.</p>
+<p>Deep dive: <a href="../STATISTICS/#held-out-splits-why-the-headline-never-uses-dev">STATISTICS.md</a>,
+<a href="../WORKING/#held-out-splits-dev-validation-and-test">WORKING.md</a>.</p>
+<h2 id="metrics">Metrics<a class="headerlink" href="#metrics" title="Permanent link">¶</a></h2>
+<p>A metric is a number that MAEF stores for each run. Each metric has a direction: higher is better, lower is
+better, or none. You choose metrics in the spec with <code>metrics:</code>. The main ones are:</p>
+<ul>
+<li><code>hidden_pass_rate</code>: the share of hidden test cases that the agent's code passed. Higher is better. A run
+  lost to an infrastructure failure has no value for this metric.</li>
+<li><code>tokens_total</code>: input plus output tokens. Lower is better.</li>
+<li><code>cost_usd</code>: the cost in US dollars, as the provider reports it, or priced from the model profile. Lower is
+  better.</li>
+<li><code>turns</code>: the number of model turns in the run. Lower is better.</li>
+</ul>
+<p><code>maef metrics list</code> shows every metric with its group, unit and direction.</p>
+<p>Deep dive: <a href="../BENCHMARKS/#metric-reference">BENCHMARKS.md</a>.</p>
+<h2 id="effect-interval-and-verdict">Effect, interval and verdict<a class="headerlink" href="#effect-interval-and-verdict" title="Permanent link">¶</a></h2>
+<p>The effect is the mean of the per-instance differences: for each instance, the other arm's score minus the
+baseline's score, then the mean over instances. The interval is a 95% percentile bootstrap. It resamples
+instances, not repeats. The verdict combines the interval and a permutation p-value. With several
+comparisons, the p-values are corrected with Holm.</p>
+<p>The verdicts are:</p>
+<ul>
+<li><code>better</code> or <code>worse</code>: the interval excludes zero, the corrected p-value is at most 0.05, and the metric has
+  a known direction. <code>higher</code> or <code>lower</code> replaces them when the metric has no direction.</li>
+<li><code>within_noise</code>: the data do not separate the arms. It does not show the arms are equal.</li>
+<li><code>insufficient_data</code>: there are fewer than 2 complete pairs of instances.</li>
+</ul>
+<p>A report line looks like this:</p>
+<div class="highlight"><pre><span></span><code>B vs A on m: +2.00 (95% CI +1.00 to +3.00), better (n=6 instances)
+</code></pre></div>
+<p>The effect size <code>d_z</code> is the mean difference divided by the standard deviation of the per-instance
+differences. It describes how consistent the difference is. The verdict does not use it.</p>
+<p>Deep dive: <a href="../STATISTICS/#verdicts-and-wording">STATISTICS.md</a>,
+<a href="../STATISTICS/#mean-difference-and-its-interval">STATISTICS.md</a>.</p>
+<h2 id="budget-and-ceiling">Budget and ceiling<a class="headerlink" href="#budget-and-ceiling" title="Permanent link">¶</a></h2>
+<p>A budget limits one run: <code>max_tokens</code>, <code>max_turns</code> and <code>max_duration_seconds</code>. Before a run starts, MAEF
+reserves its worst case from the account. A call that does not fit the budget is refused with HTTP 429
+<code>budget_exhausted</code>. The run ends cleanly, and the unused tokens are returned.</p>
+<p>A ceiling limits a whole experiment. <code>ceiling_usd</code> stops the experiment before it would pass that many US
+dollars. <code>maef experiment estimate</code> shows the expected cost before you run it.</p>
+<div class="highlight"><pre><span></span><code><span class="nt">budget_per_run</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">max_tokens</span><span class="p">:</span><span class="w"> </span><span class="nv">300000</span><span class="p p-Indicator">,</span><span class="nt"> max_turns</span><span class="p">:</span><span class="w"> </span><span class="nv">30</span><span class="p p-Indicator">}</span>
+<span class="nt">ceiling_usd</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2.0</span>
+</code></pre></div>
+<p>Deep dive: <a href="../BUDGETS_OBSERVABILITY/">BUDGETS_OBSERVABILITY.md</a>, <a href="../MANUAL/#watch-the-budget">MANUAL.md</a>.</p>
+<h2 id="if-you-know-ab-testing">If you know A/B testing<a class="headerlink" href="#if-you-know-ab-testing" title="Permanent link">¶</a></h2>
+<table>
+<thead>
+<tr>
+<th>A/B testing</th>
+<th>In MAEF</th>
+<th>Note</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Arm, treatment or control</td>
+<td>Arm, one setup in the spec. The first arm is the baseline.</td>
+<td>Same idea. The baseline is the first arm, not a fixed "control".</td>
+</tr>
+<tr>
+<td>Replicate</td>
+<td>Repeat, one more run of an arm on an instance.</td>
+<td>Needed because model output varies on the same task.</td>
+</tr>
+<tr>
+<td>Unit, blocking factor</td>
+<td>Instance, a <code>(seed, noise)</code> pair.</td>
+<td>Each instance is a block. Both arms run on every block, so the comparison is paired.</td>
+</tr>
+<tr>
+<td>Decision, with multiple-comparison correction</td>
+<td>Verdict, after Holm correction across the comparisons of one report.</td>
+<td>MAEF corrects only within one report. Separate experiments are not corrected together.</td>
+</tr>
+</tbody>
+</table>
+<p>Where MAEF differs: the model is noisy, so one run per instance is not enough. You need repeats of the same
+instance. The interval resamples instances, not repeats, because repeats of one instance are not
+independent. The sample size is in instances, and with few instances the smallest achievable p-value is
+large. A directional verdict needs at least 6 instances.</p>
+<p>Deep dive: <a href="../STATISTICS/#how-many-instances-do-i-need">STATISTICS.md</a>.</p>
+<h2 id="glossary">Glossary<a class="headerlink" href="#glossary" title="Permanent link">¶</a></h2>
+<table>
+<thead>
+<tr>
+<th>Term</th>
+<th>Definition</th>
+<th>Link</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Agent</td>
+<td>A folder in <code>agents/</code> with <code>agent.yaml</code> and instruction files, kept in Git.</td>
+<td><a href="../MANUAL/#the-ideas-you-need">MANUAL.md</a></td>
+</tr>
+<tr>
+<td>agent@variant</td>
+<td>Runs a named variant of an agent, for example <code>tdd-engineer@no-python-skill</code>.</td>
+<td><a href="../WORKING/#variants">WORKING.md</a></td>
+</tr>
+<tr>
+<td>Append-only log</td>
+<td>The event record for runs. Events cannot be changed or deleted through the application.</td>
+<td><a href="../ARCHITECTURE/">ARCHITECTURE.md</a></td>
+</tr>
+<tr>
+<td>API</td>
+<td>The service that checks requests, reserves budgets, keeps the log and hands out work. It never runs agent code.</td>
+<td><a href="../MANUAL/#the-ideas-you-need">MANUAL.md</a></td>
+</tr>
+<tr>
+<td>API token</td>
+<td>A bearer token for the API. It has scopes, such as <code>read</code> or <code>runs:write</code>, and it can expire.</td>
+<td><a href="../RUNNING/">RUNNING.md</a></td>
+</tr>
+<tr>
+<td>Arm</td>
+<td>One setup in an experiment. The first arm is the baseline.</td>
+<td><a href="../STATISTICS/#in-the-experiment-report">STATISTICS.md</a></td>
+</tr>
+<tr>
+<td>Artifact</td>
+<td>A result file of a run. It is stored under its sha256 fingerprint and checked when read.</td>
+<td><a href="../MANUAL/#the-ideas-you-need">MANUAL.md</a></td>
+</tr>
+<tr>
+<td>Attribute</td>
+<td><code>maef experiment attribute</code>: splits the effect of a factorial experiment between its factors.</td>
+<td><a href="../STATISTICS/#which-part-drives-the-result-factorial-designs-and-attribution">STATISTICS.md</a></td>
+</tr>
+<tr>
+<td>Bootstrap interval</td>
+<td>A range from resampling the instances many times. The default is 95%.</td>
+<td><a href="../STATISTICS/#mean-difference-and-its-interval">STATISTICS.md</a></td>
+</tr>
+<tr>
+<td>Budget</td>
+<td>Token, turn and duration limits for one run. Reserved before the run starts.</td>
+<td><a href="../BUDGETS_OBSERVABILITY/">BUDGETS_OBSERVABILITY.md</a></td>
+</tr>
+<tr>
+<td>Ceiling (<code>ceiling_usd</code>)</td>
+<td>The cost limit for a whole experiment, in US dollars.</td>
+<td><a href="../RUNNING/">RUNNING.md</a></td>
+</tr>
+<tr>
+<td>Component</td>
+<td>A versioned, content-addressed part of an agent: skill, prompt, plugin, MCP server, or profile.</td>
+<td><a href="../COMPONENTS/">COMPONENTS.md</a></td>
+</tr>
+<tr>
+<td>Container sandbox</td>
+<td>The locked-down container where an agent's commands run.</td>
+<td><a href="../SECURITY/">SECURITY.md</a></td>
+</tr>
+<tr>
+<td>d_z</td>
+<td>The paired effect size: mean difference divided by the standard deviation of the per-instance differences.</td>
+<td><a href="../STATISTICS/#effect-size-d_z">STATISTICS.md</a></td>
+</tr>
+<tr>
+<td>Decision model</td>
+<td>A model that answers typed questions about a state instead of writing text. Run with <code>maef decide</code>.</td>
+<td><a href="../DECISION_MODELS/">DECISION_MODELS.md</a></td>
+</tr>
+<tr>
+<td>Definition digest</td>
+<td>The hash of an agent's files, recorded in the run. It is the bare hex form, not the <code>sha256:</code> component identity.</td>
+<td><a href="../COMPONENTS/#digests">COMPONENTS.md</a></td>
+</tr>
+<tr>
+<td>Digest</td>
+<td>The <code>sha256:</code> hash that identifies a component, an image or a file by its content.</td>
+<td><a href="../COMPONENTS/#digests">COMPONENTS.md</a></td>
+</tr>
+<tr>
+<td>Dev, validation, test</td>
+<td>The three seed splits. Tune on dev, choose on validation, report on test.</td>
+<td><a href="../STATISTICS/#held-out-splits-why-the-headline-never-uses-dev">STATISTICS.md</a></td>
+</tr>
+<tr>
+<td>Draft</td>
+<td><code>maef draft</code>: changes an agent on its own Git branch until a person merges it.</td>
+<td><a href="../MANUAL/#write-your-own-agent">MANUAL.md</a></td>
+</tr>
+<tr>
+<td>Effect</td>
+<td>The mean of the per-instance differences between an arm and the baseline.</td>
+<td><a href="../STATISTICS/#mean-difference-and-its-interval">STATISTICS.md</a></td>
+</tr>
+<tr>
+<td>Egress</td>
+<td>Network traffic that leaves a container. An allowlist proxy decides which destinations are allowed.</td>
+<td><a href="../SECURITY/">SECURITY.md</a></td>
+</tr>
+<tr>
+<td>Event log</td>
+<td>The list of events of one run, shown by <code>maef events</code>.</td>
+<td><a href="../MANUAL/#everyday-workflows">MANUAL.md</a></td>
+</tr>
+<tr>
+<td>Factor</td>
+<td>A dimension varied on purpose in a factorial design.</td>
+<td><a href="../RUNNING/">RUNNING.md</a></td>
+</tr>
+<tr>
+<td><code>fixed:</code></td>
+<td>The spec list of things that must not change between arms.</td>
+<td><a href="../RUNNING/">RUNNING.md</a></td>
+</tr>
+<tr>
+<td>Harness</td>
+<td>The loop that drives the model and runs its tools. <code>maef</code> is built in.</td>
+<td><a href="../HARNESSES/">HARNESSES.md</a></td>
+</tr>
+<tr>
+<td>hidden test, hidden_pass_rate</td>
+<td>Test cases that the agent does not see. <code>hidden_pass_rate</code> is the share it passes.</td>
+<td><a href="../BENCHMARKS/#what-is-measured">BENCHMARKS.md</a></td>
+</tr>
+<tr>
+<td>Holm correction</td>
+<td>The correction for several comparisons. It keeps the chance of any false positive at 5%.</td>
+<td><a href="../STATISTICS/#multiple-comparisons">STATISTICS.md</a></td>
+</tr>
+<tr>
+<td>Infrastructure ending</td>
+<td>A run lost for a reason that is not the agent's result.</td>
+<td><a href="../BUDGETS_OBSERVABILITY/">BUDGETS_OBSERVABILITY.md</a></td>
+</tr>
+<tr>
+<td>Configuration ending</td>
+<td>A run that failed because the setup is wrong. The same failure repeats on every attempt.</td>
+<td><a href="../RUNNING/">RUNNING.md</a></td>
+</tr>
+<tr>
+<td>Instance</td>
+<td>A <code>(seed, noise)</code> pair: one task variant. It is the unit of the paired comparison.</td>
+<td><a href="../STATISTICS/#why-paired">STATISTICS.md</a></td>
+</tr>
+<tr>
+<td>Lock (<code>maef.lock</code>)</td>
+<td>The file with the exact versions and digests of an agent's components.</td>
+<td><a href="../COMPONENTS/#lock-file">COMPONENTS.md</a></td>
+</tr>
+<tr>
+<td>Ledger</td>
+<td>The store for runs, events, token reservations, keys and the audit log.</td>
+<td><a href="../ARCHITECTURE/">ARCHITECTURE.md</a></td>
+</tr>
+<tr>
+<td>Manifest (run)</td>
+<td>The record of the conditions a run used: agent digest, variant, components, budget.</td>
+<td><a href="../COMPONENTS/#the-run-manifest">COMPONENTS.md</a></td>
+</tr>
+<tr>
+<td>MCP server</td>
+<td>A packaged tool, for example a web fetch, that runs in its own container behind a filtering proxy.</td>
+<td><a href="../MANUAL/#the-ideas-you-need">MANUAL.md</a></td>
+</tr>
+<tr>
+<td>Model profile</td>
+<td>The model server that an agent calls, in <code>model-profiles/*.yaml</code>. Never committed.</td>
+<td><a href="../RUNNING/">RUNNING.md</a></td>
+</tr>
+<tr>
+<td>Noise level</td>
+<td>How far a task variant moves from the well-known task. Level 0 is the classic task.</td>
+<td><a href="../BENCHMARKS/#task-families-and-noise-levels">BENCHMARKS.md</a></td>
+</tr>
+<tr>
+<td>OCI runtime</td>
+<td>The low-level program that starts a container. Podman and Docker use one underneath.</td>
+<td><a href="../SECURITY/">SECURITY.md</a></td>
+</tr>
+<tr>
+<td>OpenTelemetry, Prometheus</td>
+<td>Standards for traces and metrics that MAEF can export.</td>
+<td><a href="../BUDGETS_OBSERVABILITY/">BUDGETS_OBSERVABILITY.md</a></td>
+</tr>
+<tr>
+<td>p_adj</td>
+<td>The p-value after Holm correction across the comparisons of one report.</td>
+<td><a href="../STATISTICS/#multiple-comparisons">STATISTICS.md</a></td>
+</tr>
+<tr>
+<td>Paired comparison</td>
+<td>A comparison where each instance gives one difference, so the arms are matched by instance.</td>
+<td><a href="../STATISTICS/#why-paired">STATISTICS.md</a></td>
+</tr>
+<tr>
+<td>Permutation p-value</td>
+<td>The p-value from all sign patterns of the per-instance differences.</td>
+<td><a href="../STATISTICS/#permutation-p-value">STATISTICS.md</a></td>
+</tr>
+<tr>
+<td>Pinned</td>
+<td>Fixed to an exact version, revision or digest, so that it cannot move.</td>
+<td><a href="../ARCHITECTURE/">ARCHITECTURE.md</a></td>
+</tr>
+<tr>
+<td>Podman</td>
+<td>A container tool. MAEF uses it, or Docker, for sandboxes.</td>
+<td><a href="../MANUAL/#what-you-need">MANUAL.md</a></td>
+</tr>
+<tr>
+<td>Power</td>
+<td>The chance of finding an effect of a given size. <code>maef experiment power</code> estimates it from a pilot.</td>
+<td><a href="../STATISTICS/#power-and-sample-size-how-many-seeds-and-repeats">STATISTICS.md</a></td>
+</tr>
+<tr>
+<td>Profile</td>
+<td>Short for model profile or sandbox profile.</td>
+<td><a href="../RUNNING/">RUNNING.md</a></td>
+</tr>
+<tr>
+<td>Repeat</td>
+<td>One more run of the same arm on the same instance.</td>
+<td><a href="../STATISTICS/#why-paired">STATISTICS.md</a></td>
+</tr>
+<tr>
+<td>Rootless</td>
+<td>A container that runs without root rights on the host. Rootless Podman is required by default.</td>
+<td><a href="../SECURITY/">SECURITY.md</a></td>
+</tr>
+<tr>
+<td>Run</td>
+<td>One task given to one agent, with a status, a budget, an event log and result files.</td>
+<td><a href="../MANUAL/#everyday-workflows">MANUAL.md</a></td>
+</tr>
+<tr>
+<td>Sandbox profile</td>
+<td>The settings of a sandbox container, in <code>sandbox-profiles/*.yaml</code>.</td>
+<td><a href="../MANUAL/#the-ideas-you-need">MANUAL.md</a></td>
+</tr>
+<tr>
+<td>Seed</td>
+<td>The number that picks a task variant within a family.</td>
+<td><a href="../BENCHMARKS/#task-families-and-noise-levels">BENCHMARKS.md</a></td>
+</tr>
+<tr>
+<td>Skill</td>
+<td>A folder with <code>SKILL.md</code> and optional scripts and references, loaded into an agent.</td>
+<td><a href="../COMPONENTS/#format">COMPONENTS.md</a></td>
+</tr>
+<tr>
+<td>SSE</td>
+<td>Server-sent events: the live event stream of a run.</td>
+<td><a href="../BUDGETS_OBSERVABILITY/">BUDGETS_OBSERVABILITY.md</a></td>
+</tr>
+<tr>
+<td>Split</td>
+<td>The dev, validation or test role of a seed.</td>
+<td><a href="../STATISTICS/#held-out-splits-why-the-headline-never-uses-dev">STATISTICS.md</a></td>
+</tr>
+<tr>
+<td>Task family</td>
+<td>A generator of task variants, for example <code>bowling</code>.</td>
+<td><a href="../BENCHMARKS/#task-families-and-noise-levels">BENCHMARKS.md</a></td>
+</tr>
+<tr>
+<td>TDD</td>
+<td>Test-driven development: write a failing test, make it pass, then refactor. The TDD trace checks the order.</td>
+<td><a href="../BENCHMARKS/#what-is-measured">BENCHMARKS.md</a></td>
+</tr>
+<tr>
+<td>Tool calling</td>
+<td>A model feature: the model asks for a named tool with arguments, and the worker runs it. Agents with tools need such a model.</td>
+<td><a href="../RUNNING/">RUNNING.md</a></td>
+</tr>
+<tr>
+<td>Verdict</td>
+<td>The result of a comparison: <code>better</code>, <code>worse</code>, <code>higher</code>, <code>lower</code>, <code>within_noise</code> or <code>insufficient_data</code>.</td>
+<td><a href="../STATISTICS/#verdicts-and-wording">STATISTICS.md</a></td>
+</tr>
+<tr>
+<td><code>@2</code> suffix</td>
+<td>The version of a metric's definition in the metric registry, as in <code>success@2</code>. A report shows it so two reports are only compared when they measured the same thing.</td>
+<td><a href="../STATISTICS/">STATISTICS.md</a></td>
+</tr>
+<tr>
+<td>WSL2</td>
+<td>Windows Subsystem for Linux, version 2. The README lists it as a platform for container sandboxes.</td>
+<td><a href="https://github.com/aleknitka/maef#readme">README</a></td>
+</tr>
+<tr>
+<td>Worker</td>
+<td>The process that runs agents: it asks the API for work, calls the model, runs tools and reports back.</td>
+<td><a href="../MANUAL/#the-ideas-you-need">MANUAL.md</a></td>
+</tr>
+<tr>
+<td>Worker credential</td>
+<td>The secret that a worker uses to authenticate to the API. It is bound to its lease.</td>
+<td><a href="../MANUAL/#first-run-in-five-steps">MANUAL.md</a></td>
+</tr>
+<tr>
+<td><code>MAEF_EXECUTION_ENABLED</code></td>
+<td>Set to 1 on the API to allow runs to start. Without it the API answers 501.</td>
+<td><a href="../MANUAL/#first-run-in-five-steps">MANUAL.md</a></td>
+</tr>
+<tr>
+<td><code>MAEF_ALLOW_DIRTY</code> (dirty)</td>
+<td>Set to 1 to allow a checkout with uncommitted changes. Such a run is marked <code>dirty</code>.</td>
+<td><a href="../RUNNING/">RUNNING.md</a></td>
+</tr>
+</tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden="">
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"></path></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.top", "search.highlight", "content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  
+<script id="init-glightbox">const lightbox = GLightbox({"touchNavigation": true, "loop": false, "zoomable": true, "draggable": true, "openEffect": "zoom", "closeEffect": "zoom", "slideEffect": "slide"});
+document$.subscribe(()=>{ lightbox.reload(); });
+</script></body></html>
