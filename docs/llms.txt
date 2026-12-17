@@ -11,7 +11,7 @@
 - [Components](docs/COMPONENTS.md)
 - [MAEF concepts](docs/CONCEPTS.md)
 - [Cookbook: did my change help?](docs/COOKBOOK.md)
-- [Decision models (BACKEND_PLAN step 9)](docs/DECISION_MODELS.md)
+- [Decision models (Jev, Clef)](docs/DECISION_MODELS.md)
 - [FAQ](docs/FAQ.md)
 - [Harnesses: other agent frameworks](docs/HARNESSES.md)
 - [Quickstart: your first experiment](docs/QUICKSTART.md)

@@ -1,4 +1,4 @@
-# Decision models (BACKEND_PLAN step 9)
+# Decision models (Jev, Clef)
 
 Decision models answer typed questions about a `state` (string, object or array) instead of generating text.
 MAEF runs them through the same ledger, token budget, worker and artifact pipeline as agents:
