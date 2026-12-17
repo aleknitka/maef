@@ -58,7 +58,7 @@ def test_an_example_readme_explains_it(spec_path):
 def test_the_cookbook_indexes_every_example():
     page = (ROOT / "docs" / "COOKBOOK.md").read_text()
     for spec_path in EXAMPLES:
-        assert f"../examples/{spec_path.parent.name}/README.md" in page
+        assert f"examples/{spec_path.parent.name}/README.md" in page  # relative or a GitHub URL
 
 
 def test_an_example_runs_end_to_end_on_the_fake_model(live_api, tmp_path, monkeypatch):
