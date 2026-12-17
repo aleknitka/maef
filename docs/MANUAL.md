@@ -246,7 +246,10 @@ The API and worker print to their terminals; a run's own events are in the ledge
 
 | Read this | To learn |
 |---|---|
-| [RUNNING.md](RUNNING.md) | Every setup option: models, containers, Postgres, S3, tokens, CLI, TUI, Claude Code |
+| [RUNNING.md](RUNNING.md) | Every setup option: models, containers, Postgres, S3, tokens, TUI, Claude Code |
+| [WORKING.md](WORKING.md) | Running agents and experiments from the CLI in detail: specs, variants, splits, reports |
+| [TASKS.md](TASKS.md) | Your own task suites, and importing a table or an Inspect AI task |
+| [COOKBOOK.md](COOKBOOK.md) | Worked examples, one per question |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | How the pieces fit together, with diagrams |
 | [SECURITY.md](SECURITY.md) | What is protected, how, and the known gaps |
 | [BUDGETS_OBSERVABILITY.md](BUDGETS_OBSERVABILITY.md) | Token budgets, traces and metrics |
