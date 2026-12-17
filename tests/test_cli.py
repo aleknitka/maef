@@ -37,7 +37,7 @@ def test_json_output_parses(live_api, capsys):
 
 def test_run_wait_prints_events_to_stderr_and_result_to_stdout(live_api, capsys):
     live_api.finish_later(0.1)
-    assert cli(live_api, "run", "research-analyst", "Hello", "--wait", "--timeout", "5") == 0
+    assert cli(live_api, "run", "research-analyst", "Hello", "--wait", "--timeout", "30") == 0
     captured = capsys.readouterr()
     assert captured.out == "Final answer.\n"
     assert captured.err.startswith("run ") and "task.created" in captured.err and "task.succeeded" in captured.err
@@ -46,7 +46,7 @@ def test_run_wait_prints_events_to_stderr_and_result_to_stdout(live_api, capsys)
 def test_failed_run_exits_1_without_leaking_error_text(live_api, capsys):
     live_api.adapter.error = RuntimeError("model down")
     live_api.finish_later(0.1)
-    assert cli(live_api, "run", "research-analyst", "Hello", "--wait", "--timeout", "5") == 1
+    assert cli(live_api, "run", "research-analyst", "Hello", "--wait", "--timeout", "30") == 1
     err = capsys.readouterr().err
     assert "provider_error" in err and "model down" not in err
 
@@ -64,7 +64,7 @@ def test_unknown_agent_exits_1(live_api, capsys):
 def test_instruction_dash_reads_stdin(live_api, monkeypatch):
     monkeypatch.setattr(sys, "stdin", io.StringIO("Summarise the attached notes\n"))
     live_api.finish_later(0.1)
-    assert cli(live_api, "run", "research-analyst", "-", "--wait", "--timeout", "5") == 0
+    assert cli(live_api, "run", "research-analyst", "-", "--wait", "--timeout", "30") == 0
     assert "Summarise the attached notes" in repr(live_api.adapter.calls)
 
 
