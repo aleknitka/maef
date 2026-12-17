@@ -4023,7 +4023,9 @@ Before the command runs anything, it shows the run count, a cost estimate and th
 ## Experiment specs
 
 An experiment spec is a YAML file that says what two or more arms are compared on. The example is
-`experiments/examples/skill-ablation.yaml`. Check it, then list the runs it expands to. Nothing is run:
+`experiments/examples/skill-ablation.yaml`. Its arms use the `local-default` model profile that `maef init`
+creates, so in a fresh checkout `validate` reports that profile as missing - that is expected. Check it, then
+list the runs it expands to. Nothing is run:
 
 ```bash
 maef experiment validate experiments/examples/skill-ablation.yaml
